@@ -127,3 +127,74 @@ non-US restriction.
 
 **Open:** read the post Ramit shared; ask in Bankr's Stocks Maxxing Telegram group what the partner prize rewards
 and whether they want skills submitted to `BankrBot/skills`.
+
+## 5. Bankr already runs index tokens on Base: build on them? (brainstorm, 12 Nov 2026; proposal, not decided)
+
+**Prompt (Ramit):** read https://docs.bankr.bot/token-launching/index-tokens-quickstart/ and think about how to use
+it. Sources: Bankr's index-token docs (overview, quickstart, developers, contracts, auctions for fillers,
+index-paired launches), read 12 Nov, plus onchain reads on Base mainnet.
+
+**What Bankr built** (live on Base mainnet and Robinhood Chain):
+- **An index is an ERC-20 vault** (`IndexVault`, 18 decimals) that holds a basket of 2–20 tokens: Coinbase B20
+  stocks, crypto, or a mix. Anyone can create one.
+- **Trading.** Each index trades on two Uniswap v4 pools (against USDC and against WETH) through one `IndexHook`.
+  A buy purchases every basket token on its own venue and mints shares; a sell does the reverse. Any v4 router can
+  trade it.
+- **Redeem for the basket:** free, at any time, on the vault itself, and no role can pause it.
+- **Prices:** Chainlink feeds where they exist, otherwise prices signed by Bankr. Stocks trade 24/7, using
+  24-hour-market quotes and weekend pool averages.
+- **Rebalancing:** off, manual (the creator proposes) or auto (monthly or on drift). Every rebalance has a 48 h
+  notice, then public Dutch auctions with a 1% loss budget and 5% of value per day at most.
+- **Fees:** the index fee is 0.25–1% per trade. Bankr keeps 40%; the creator splits the rest between themselves
+  and the holders.
+- **Creation:** a first buy of at least $100, the creator's own tokens locked for 24 h, and a basket "Strength"
+  (liquidity) of at least $5,000.
+- **No Bankr account needed.** A public read API covers indexes, NAV, components and auctions. `build-create`,
+  `plan/build-propose` and `mode/build` return unsigned transactions for the user's own wallet.
+- **No onchain location check.** A Bankr-signed buy pass is off by default per index; only Bankr's own app refuses
+  stock-index buys from sanctioned countries. An app built on Bankr indexes must therefore gate the US itself.
+- **Verified onchain, 12 Nov:** `IndexFactory` `0x49a3…46eB` has `creationOpen = true`, a $100 seed floor and
+  **`vaultCount = 4`**. The product is new.
+
+**What it means:** this is Inphinity's core product (user-created stock indexes, NAV, mint and redeem, Chainlink
+prices), already live on mainnet, run by a campaign partner. It adds things we don't have: rebalancing, 24/7
+pricing, real liquidity routing and a pause-proof redeem. Building our own mainnet venue (§3, items 2–5) would mean
+competing head-on with it, with three weeks left.
+
+**Options:**
+
+| | A. Build on Bankr indexes (recommended) | B. Own contracts on mainnet (§3 as written) | C. Hybrid |
+|---|---|---|---|
+| Mainnet engine | Bankr `IndexFactory` / `IndexVault` | Our `IndexFund` plus a new DEX venue adapter, 8-decimal support, pause and staleness checks | Bankr for real stocks; our contracts only on testnet |
+| Contract risk with real money | Bankr's audited, live contracts; we deploy none | New contracts holding user funds | As A |
+| Work to Dec 5 | App and integration | Contracts, venue, security and app | A plus keeping the testnet stack alive |
+| Differentiation | The product layer (below) | Our own design, but similar to Bankr's | As A |
+| Partner fit | Strong: drives Bankr index volume | Competes with a partner | Medium |
+
+**If A, what Inphinity adds on top of Bankr's engine:**
+1. **The app for stock indexes:** theme baskets of the feed-backed stocks, an index explorer with NAV and
+   since-inception performance against a benchmark (e.g. SPY or an equal-weight basket), holdings and drift, and
+   rebalance notices in plain language.
+2. **Create from your own wallet:** `quote-create`, then `build-create`, signed in our UI. We surface the $100
+   minimum, the 24 h lock and the Strength rule before signing.
+3. **Buy, sell and redeem** through the Uniswap Universal Router (quote with `V4Quoter`, which runs the hook), plus
+   redeem-for-basket.
+4. **Builder Code on every transaction,** so creations and buys are attributed to Inphinity onchain (traction is 50%
+   of judging).
+5. **An agent rebalancer:** an AI proposes baskets and rebalances and publishes its reasoning with each 48 h
+   proposal, as Bankr's own guide recommends. This keeps the entry in Programmable Stock Markets.
+6. **SIPs:** recurring buys of an index (our hackathon `SIPManager` idea, rebuilt as a keeper or small contract
+   around the router). Check first whether Bankr already offers this.
+7. **The non-US gate** in the app, with compliance wording.
+8. **"Indian next":** still the story. When Indian tokenized stocks exist on Base, they become components.
+
+**What changes elsewhere if A is chosen:**
+- §3 items 2–4: the mainnet venue adapter and 8-decimal support are replaced by the Bankr integration. Our
+  contracts stay as the testnet demo, with no new work.
+- §4 idea 1: the Bankr-agent skill weakens, because Bankr's own agent can already create and trade indexes. The
+  project page (§4 idea 2) still applies.
+
+**Open questions for Ramit:**
+- A, B or C?
+- If A, is a $100 first buy per created index acceptable (the creator's own money, locked 24 h)?
+- Should Inphinity-created indexes send part of the creator fee to holders (`holderShareBps`)?

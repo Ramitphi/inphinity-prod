@@ -20,10 +20,11 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~04:10 (Wed 22:40) | Verified onchain: the 16 hackathon mock stocks and Circle USDC exist on Base Sepolia; `DeployBaseSepolia.s.sol` simulates cleanly against Base Sepolia (≈14.3M gas, no broadcast) | `contracts/script/DeployBaseSepolia.s.sol` |
 | ~04:20 (Wed 22:50) | **Initial Base boilerplate** (this repo's first commit): core contracts and the web app on Base Sepolia; Arc-only parts dropped (CCTP issuer, Bridge Kit, CCIP/ENS naming, CRE loop, Arc Studio scaffolding, SIPManager). `forge test` 134/134, `bun run build` and `tsc` pass | first commit |
 | ~04:45 (Wed 23:15) | Bankr brainstorm from Bankr's official agent docs: lead idea is an Inphinity skill for Bankr agents (invest in or create funds by prompt) once mainnet funds exist; plus a Bankr project page. Bankr can't be the fund's venue (swaps pay the caller's own wallet) | [DECISIONS §4](DECISIONS.md) |
+| ~05:05 (Wed 23:35) | **Finding:** Bankr already runs user-created index tokens on Base mainnet (stocks and crypto, mint and redeem against the basket, Chainlink and Bankr-signed prices, auction rebalancing), with an API that builds transactions for any wallet. Onchain: `IndexFactory` `0x49a3…46eB` creation open, $100 seed floor, 4 indexes. Proposal: build Inphinity's mainnet product on top of it | [DECISIONS §5](DECISIONS.md), [factory](https://basescan.org/address/0x49a3A6D33110425099A9f070d22f576f592b46eB) |
 
 ## Open items
 
-- [ ] Ramit decides the plan in `DECISIONS.md` §3 (mainnet launch, venue route, US gate)
+- [ ] Ramit decides: build on Bankr indexes (DECISIONS §5 A), own contracts (§3) or hybrid; plus the US gate
 - [ ] Deploy to Base Sepolia (needs Ramit's go and the team wallet)
 - [ ] Register a Builder Code on dashboard.base.org
 - [ ] Start build-in-public posts on X (tag @buildonbase)
