@@ -1,0 +1,13 @@
+.arc-studio/
+node_modules/
+
+# Secrets: never commit env files (templates are fine)
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+contracts/out/
+contracts/cache/
+broadcast/

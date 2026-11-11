@@ -1,0 +1,29 @@
+# Inphinity on Base: build log
+
+Timestamped record of the Base version of Inphinity, built during Base's Stocks Maxxing Season (Quest Period
+5 Nov – 5 Dec 2026). Times are **IST (UTC+5:30)** with UTC in brackets. Every entry links to a commit or an onchain
+transaction where one exists. Testnet unless stated.
+
+**Before this repo:** Inphinity was built at ETHGlobal Mumbai, 5–7 Nov 2026 (first commit 5 Nov 2026, 21:09 UTC, also
+inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That timeline is in
+[Ramitphi/inphinity `docs/BUILD_LOG.md`](https://github.com/Ramitphi/inphinity/blob/main/docs/BUILD_LOG.md).
+
+## Timeline
+
+### Thursday 12 November
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~03:45 (Wed 22:15) | Grounding session: read the hackathon repo and the Base handoff. Session network opened to Base docs, base.org, the Coinbase Tokenized Stocks API and the Base/Arc RPCs; Base docs MCP added (`.mcp.json`) | — |
+| ~03:55 (Wed 22:25) | Finding: judging is 50% traction (verified onchain), 25% product, 25% build in public; projects enabling trading for US users are ineligible; submission is a Loom demo on X tagging @buildonbase by 5 Dec 23:59 UTC | [DECISIONS §3](DECISIONS.md) |
+| ~04:05 (Wed 22:35) | Base docs research (agent): Coinbase B20 stocks are mainnet-only, 8 decimals, 10 with Chainlink feeds; one shared blocklist and no allowlists, so a fund contract can hold them; B20 factory permissionless on Base Sepolia | [`research/BASE_DOCS_MAP.md`](research/BASE_DOCS_MAP.md) |
+| ~04:10 (Wed 22:40) | Verified onchain: the 16 hackathon mock stocks and Circle USDC exist on Base Sepolia; `DeployBaseSepolia.s.sol` simulates cleanly against Base Sepolia (≈14.3M gas, no broadcast) | `contracts/script/DeployBaseSepolia.s.sol` |
+| ~04:20 (Wed 22:50) | **Initial Base boilerplate** (this repo's first commit): core contracts and the web app on Base Sepolia; Arc-only parts dropped (CCTP issuer, Bridge Kit, CCIP/ENS naming, CRE loop, Arc Studio scaffolding, SIPManager). `forge test` 134/134, `bun run build` and `tsc` pass | first commit |
+
+## Open items
+
+- [ ] Ramit decides the plan in `DECISIONS.md` §3 (mainnet launch, venue route, US gate)
+- [ ] Deploy to Base Sepolia (needs Ramit's go and the team wallet)
+- [ ] Register a Builder Code on dashboard.base.org
+- [ ] Start build-in-public posts on X (tag @buildonbase)
+- [ ] Fix the lint errors inherited from the hackathon code (21)
