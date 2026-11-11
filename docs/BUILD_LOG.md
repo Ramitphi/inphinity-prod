@@ -21,11 +21,15 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~04:20 (Wed 22:50) | **Initial Base boilerplate** (this repo's first commit): core contracts and the web app on Base Sepolia; Arc-only parts dropped (CCTP issuer, Bridge Kit, CCIP/ENS naming, CRE loop, Arc Studio scaffolding, SIPManager). `forge test` 134/134, `bun run build` and `tsc` pass | first commit |
 | ~04:45 (Wed 23:15) | Bankr brainstorm from Bankr's official agent docs: lead idea is an Inphinity skill for Bankr agents (invest in or create funds by prompt) once mainnet funds exist; plus a Bankr project page. Bankr can't be the fund's venue (swaps pay the caller's own wallet) | [DECISIONS §4](DECISIONS.md) |
 | ~05:05 (Wed 23:35) | **Finding:** Bankr already runs user-created index tokens on Base mainnet (stocks and crypto, mint and redeem against the basket, Chainlink and Bankr-signed prices, auction rebalancing), with an API that builds transactions for any wallet. Onchain: `IndexFactory` `0x49a3…46eB` creation open, $100 seed floor, 4 indexes. Proposal: build Inphinity's mainnet product on top of it | [DECISIONS §5](DECISIONS.md), [factory](https://basescan.org/address/0x49a3A6D33110425099A9f070d22f576f592b46eB) |
+| ~05:15 (Wed 23:45) | **Decision (Ramit): build Inphinity on Bankr indexes** (DECISIONS §5 A). `api.bankr.bot` and `docs.bankr.bot` allowed in the session network | [DECISIONS §5](DECISIONS.md) |
+| ~05:30 (Thu 00:00) | Bankr integration de-risked: live quote AI12 100 USDC → 30.66 shares (1.44% cost); buy, sell and redeem calldata pass `eth_call` simulation on Base mainnet with state overrides (no key, nothing sent) | `scripts/bankr-smoke.ts`, `scripts/bankr-simulate.ts` |
+| ~05:40 (Thu 00:10) | Separate session started to prepare a market-cap-weighted MAG7 index for Ramit to create in Bankr's app (live weights, ticker check, free quote) | Claude session "MAG7 index on Bankr" |
+| ~06:30 (Thu 01:00) | **App rebuilt on Bankr index tokens (Base mainnet):** Indexes, Index (basket, NAV, fees, rebalancing, Buy/Sell/Redeem), Create (`quote-create` → `build-create`, signed in the user's wallet), Portfolio, Stocks. Builder Code suffix (ERC-8021) on every transaction; non-US eligibility gate before any write. Playwright on live mainnet data: AI12 buy quote 100 USDC → 30.86 AI12, sell and redeem previews, 12 stocks, Mag 7 preset at 100%; no console errors at 1280/390px | this commit |
 
 ## Open items
 
-- [ ] Ramit decides: build on Bankr indexes (DECISIONS §5 A), own contracts (§3) or hybrid; plus the US gate
-- [ ] Deploy to Base Sepolia (needs Ramit's go and the team wallet)
+- [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
+- [ ] Ramit creates the MAG7 index on Bankr (weights from the MAG7 session)
 - [ ] Register a Builder Code on dashboard.base.org
 - [ ] Start build-in-public posts on X (tag @buildonbase)
 - [ ] Bankr: create the Inphinity project page; write the Inphinity skill after the mainnet deploy (DECISIONS §4)

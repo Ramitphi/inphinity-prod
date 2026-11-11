@@ -1,234 +1,147 @@
 import { useState } from 'react'
-import { useAccount, useReadContract, useReadContracts } from 'wagmi'
-import { appChain } from '../config'
-import { isAddress, type Abi, type Address } from 'viem'
-import { EXCHANGE, EXPLORER, USDC, exchangeAbi, fundAbi } from '../lib/contracts'
-import { INCEPTION_TIP, qty, short, sinceInception, ticker, units, usd, parse } from '../lib/format'
+import { type Address } from 'viem'
 import { Link } from '../lib/router'
-import { useTx } from '../lib/tx'
-import { POLL, useFunds, useStocks, useUsdcBalance } from '../hooks/data'
-import { AmountInput, Change, Flash, KV, Num, useDebounced, useNow } from '../components/ui'
+import { EXPLORER, ago, bps, short, ticker, units, usdK, usdN } from '../lib/format'
+import { useIndex, useIndexes, useShareBalance } from '../hooks/bankr'
+import { Change, KV, Num } from '../components/ui'
+import { TradeBox } from '../components/Trade'
+import type { IndexDetail, IndexSummary } from '../lib/bankr'
 
-const chainId = appChain.id
 const SHADES = ['#0a0a0a', '#4a4a4a', '#7a7a7a', '#a5a5a5', '#cfcfcf', '#2a2a2a', '#5f5f5f', '#909090', '#bababa', '#e2e2e2']
+const KIND: Record<IndexSummary['kind'], string> = { stocks: 'Stocks', mixed: 'Stocks + crypto', tokens: 'Crypto' }
 
 export function Indices() {
-  const { funds, count, isLoading } = useFunds()
+  const { data, isLoading, error } = useIndexes()
+  const [all, setAll] = useState(false)
+  const shown = (data ?? []).filter((i) => all || i.kind !== 'tokens')
+  const hidden = (data ?? []).length - shown.length
   return (
     <>
-      <h2 className="title">Index funds from any tokenized stock</h2>
-      <div className="sub">Baskets of tokenized stocks built by anyone. Invest USDC at NAV; the fund buys every stock at its target weight. <Link to="/create">Build your own →</Link></div>
-      {!isLoading && count === 0 ? (
-        <div className="empty">
-          <p style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 600 }}>No index funds yet.</p>
-          <Link to="/create" className="btn solid">Create the first index →</Link>
-        </div>
-      ) : (
-        <table className="board">
-          <thead>
-            <tr>
-              <th>Fund</th>
-              <th className="r">NAV / share</th>
-              <th className="r" title={INCEPTION_TIP}>Since inception</th>
-              <th className="r hide-sm">Fund value</th>
-              <th className="r hide-sm">Fee</th>
-              <th className="r hide-sm">Creator</th>
+      <h2 className="title">Index tokens of tokenized stocks</h2>
+      <div className="sub">
+        One token, a whole basket. Each index holds real Coinbase tokenized stocks on Base, mints and burns against its basket,
+        and can always be redeemed for the stocks themselves. <Link to="/create">Build your own →</Link>
+      </div>
+      {error && <div className="alert">Could not load indexes: {error.message}</div>}
+      <table className="board">
+        <thead>
+          <tr>
+            <th>Index</th><th className="hide-sm">Basket</th><th className="r">NAV</th><th className="r">24h</th>
+            <th className="r hide-sm">Volume 24h</th><th className="r hide-sm" title="Largest trade the basket takes at 2% price impact">Strength</th>
+          </tr>
+        </thead>
+        <tbody>
+          {isLoading && <tr><td colSpan={6}><span className="skel" style={{ width: '100%' }} /></td></tr>}
+          {!isLoading && shown.length === 0 && (
+            <tr><td colSpan={6} className="muted">No stock indexes yet. <Link to="/create">Create the first one →</Link></td></tr>
+          )}
+          {shown.map((i) => (
+            <tr key={i.address} className="click" data-testid={`index-${i.symbol}`}>
+              <td>
+                <Link to={`/index/${i.address}`} style={{ textDecoration: 'none' }}>
+                  <span style={{ fontWeight: 700, fontSize: 19 }}>{i.symbol}</span>{' '}
+                  <span className="name">{i.name !== i.symbol ? i.name : ''}</span>
+                </Link>
+                <div className="eyebrow">{KIND[i.kind]} · {i.componentCount} tokens · {ago(i.createdAt)}</div>
+              </td>
+              <td className="hide-sm mono" style={{ fontSize: 14 }}>
+                {i.componentsPreview.map((c) => ticker(c.symbol)).join(' · ')}{i.componentCount > i.componentsPreview.length ? ' …' : ''}
+              </td>
+              <td className="r mono">{usdK(i.navUsd)}</td>
+              <td className="r"><Change v={i.change24hPct ?? undefined} /></td>
+              <td className="r mono hide-sm">{usdK(i.vol24hUsd)}</td>
+              <td className="r mono hide-sm">{usdK(i.strengthUsd)}</td>
             </tr>
-          </thead>
-          <tbody>
-            {isLoading && <tr><td colSpan={6}><span className="skel" style={{ width: '100%' }} /></td></tr>}
-            {funds.map((f) => (
-              <tr key={f.address} className="click">
-                <td>
-                  <Link to={`/index/${f.address}`} style={{ textDecoration: 'none' }}>
-                    <span style={{ fontWeight: 700, fontSize: 20 }}>{f.name}</span>{' '}
-                    <span className="sym muted" style={{ fontSize: 19 }}>{f.symbol}</span>
-                  </Link>
-                </td>
-                <Flash as="td" className="r" value={f.navPerShare === undefined ? undefined : Number(f.navPerShare)}>
-                  <Link to={`/index/${f.address}`} style={{ textDecoration: 'none' }}><Num value={usd(f.navPerShare)} /></Link>
-                </Flash>
-                <td className="r" title={INCEPTION_TIP}><Change v={sinceInception(f.navPerShare)} /></td>
-                <td className="r mono hide-sm">${usd(f.nav)}</td>
-                <td className="r mono hide-sm">{(f.feeBps / 100).toFixed(2)}%</td>
-                <td className="r mono hide-sm">{short(f.creator)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="note">NAV is the fund's stocks at the exchange's oracle price (mid), plus any idle USDC. Investors pay the 0.5% exchange spread when they invest or redeem. Fees accrue to the creator as new shares, at most 2% a year.</div>
+          ))}
+        </tbody>
+      </table>
+      {hidden > 0 && !all && <div className="note"><button className="btn sm" onClick={() => setAll(true)}>Show {hidden} crypto-only {hidden === 1 ? 'index' : 'indexes'}</button></div>}
+      <div className="note">
+        Indexes run on Bankr's index-token contracts on Base. NAV is the basket at Chainlink or Bankr-signed prices. Every buy and
+        sell pays the index's fee (0.25–1%) plus the basket's pool costs; redeeming for the basket is free.
+      </div>
     </>
   )
 }
 
-export function IndexDetail({ address }: { address: string }) {
-  if (!isAddress(address)) return <div className="alert">That is not a valid fund address.</div>
-  return <FundView fund={address} />
-}
+const MODE: Record<IndexDetail['rebalance']['mode'], string> = { off: 'Off (weights drift)', manual: 'Manual (creator proposes)', auto: 'Auto' }
 
-function FundView({ fund }: { fund: Address }) {
-  const { address: user } = useAccount()
-  const { byToken } = useStocks()
-  const base = { chainId, address: fund, abi: fundAbi } as const
-  const r = useReadContracts({
-    contracts: [
-      { ...base, functionName: 'name' }, { ...base, functionName: 'symbol' }, { ...base, functionName: 'creator' },
-      { ...base, functionName: 'feeBps' }, { ...base, functionName: 'nav' }, { ...base, functionName: 'navPerShare' },
-      { ...base, functionName: 'totalSupply' }, { ...base, functionName: 'holdings' },
-    ],
-    query: { refetchInterval: POLL },
-  })
-  const pos = useReadContracts({
-    contracts: user ? [
-      { ...base, functionName: 'balanceOf', args: [user] }, { ...base, functionName: 'lockedSharesOf', args: [user] },
-      { ...base, functionName: 'unlockTime', args: [user] },
-    ] : [],
-    query: { enabled: !!user, refetchInterval: POLL },
-  })
-  const d = r.data
-  if (r.isLoading) return <div className="sub">Loading fund…</div>
-  if (!d || d[0].status === 'failure') return <div className="alert">Could not load this fund. Is the address an Inphinity index?</div>
-  const name = d[0].result as string, symbol = d[1].result as string, creator = d[2].result as Address
-  const feeBps = Number(d[3].result ?? 0), nav = d[4].result as bigint | undefined, nps = d[5].result as bigint | undefined
-  const supply = d[6].result as bigint | undefined
-  const [hTokens = [], hBalances = [], hWeights = []] = (d[7].result ?? []) as [readonly Address[], readonly bigint[], readonly number[]]
-  const holdings = hTokens.map((t, i) => {
-    const s = byToken.get(t.toLowerCase())
-    const value = s ? (hBalances[i] * s.price) / 10n ** 18n : undefined
-    return { token: t, sym: s ? ticker(s.symbol) : short(t), company: s?.company ?? '', weight: Number(hWeights[i]), units: hBalances[i], value, change: s?.change }
-  })
-  const shares = pos.data?.[0]?.result
-  const locked = pos.data?.[1]?.result
-  const unlock = pos.data?.[2]?.result
-  const refresh = () => { r.refetch(); pos.refetch() }
-
+export function IndexPage({ address }: { address: string }) {
+  const { data: d, isLoading, error } = useIndex(address)
+  const shares = useShareBalance(address as Address)
+  if (isLoading) return <div className="empty"><span className="skel" style={{ width: '60%' }} /></div>
+  if (error || !d) return <div className="alert">Could not load this index: {error?.message ?? 'not found'}. <Link to="/">Back to indexes</Link></div>
+  const mode = d.rebalance.mode === 'auto' ? `Auto (${d.rebalance.rule === 'drift' ? `on ${bps(d.rebalance.driftBps)} drift` : 'monthly'})` : MODE[d.rebalance.mode]
+  const active = d.components.filter((c) => c.lifecycle === 'active')
+  const position = shares.data !== undefined ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
   return (
-    <div className="split">
-      <div>
-        <div className="eyebrow">
-          Index · created by <a href={`${EXPLORER}/address/${creator}`} target="_blank" rel="noopener noreferrer">{short(creator)}</a> ·{' '}
-          <a href={`${EXPLORER}/address/${fund}`} target="_blank" rel="noopener noreferrer">contract ↗</a>
-        </div>
-        <h2 className="title">{name} <span className="sym muted" style={{ fontSize: 18 }}>{symbol}</span></h2>
-        <div className="navbig">
-          <div>
-            <div className="stat">NAV per share</div>
-            <Flash value={nps === undefined ? undefined : Number(nps)} as="div"><Num big value={usd(nps)} /></Flash>
-          </div>
-          <div title={INCEPTION_TIP}><Change v={sinceInception(nps)} /><div className="stat" style={{ marginTop: 4 }}>since inception</div></div>
-          <div className="stat">Fund value<b>${usd(nav)}</b></div>
-          <div className="stat">Fee<b>{(feeBps / 100).toFixed(2)}% / yr</b></div>
-          <div className="stat">Shares out<b>{qty(supply, 2)}</b></div>
-        </div>
-        <table className="board">
-          <thead><tr><th>Holding</th><th className="r">Target</th><th className="r hide-sm">Units</th><th className="r">Value</th><th className="r">Since listing</th></tr></thead>
-          <tbody>
-            {holdings.map((h, i) => (
-              <tr key={h.token}>
-                <td><span className="sym"><i style={{ display: 'inline-block', width: 10, height: 10, background: SHADES[i % SHADES.length], border: '1px solid #0a0a0a', marginRight: 6 }} />{h.sym}</span> <span className="name hide-sm">{h.company}</span></td>
-                <td className="r mono">{(h.weight / 100).toFixed(h.weight % 100 ? 2 : 0)}%</td>
-                <td className="r mono hide-sm">{units(h.units)}</td>
-                <td className="r mono">{usd(h.value)}</td>
-                <td className="r"><Change v={h.change} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="wbar" title="Target weights">
-          {holdings.map((h, i) => <span key={h.token} style={{ width: `${h.weight / 100}%`, background: SHADES[i % SHADES.length] }} />)}
-        </div>
-        {supply === 0n && <div className="info">No investors yet. The first investment sets the starting NAV at 1.00 USDC per share.</div>}
+    <>
+      <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>
+      <h2 className="title" style={{ marginTop: 4 }}>{d.name} {d.name !== d.symbol && <span className="muted mono" style={{ fontSize: 22 }}>{d.symbol}</span>}</h2>
+      {d.description && <div className="sub" style={{ whiteSpace: 'pre-line' }}>{d.description}</div>}
+      <div className="navbig">
+        <div className="stat">NAV per token<b><Num big value={usdN(d.navPerShareUsd)} /></b></div>
+        <div className="stat">24h<b><Change v={d.change24hPct ?? undefined} /></b></div>
+        <div className="stat">Total NAV<b>{usdK(d.navUsd)}</b></div>
+        <div className="stat">Volume 24h<b>{usdK(d.vol24hUsd)}</b></div>
+        <div className="stat">Index fee<b>{bps(d.feeBps)}</b></div>
       </div>
-      <div>
-        <InvestBox fund={fund} symbol={symbol} shares={shares} locked={locked} onDone={refresh} />
-        <div className="box">
-          <h3>Your position</h3>
-          <div className="in">
-            {!user ? <div className="note" style={{ marginTop: 0 }}>Connect a wallet to see your position.</div> : (
-              <>
-                <KV k="Shares">{qty(shares, 4)} {symbol}</KV>
-                <KV k="Value">${shares !== undefined && nps !== undefined ? usd((shares * nps) / 10n ** 18n) : '—'}</KV>
-                {locked !== undefined && locked > 0n && <LockNotice locked={locked} unlock={unlock} symbol={symbol} />}
-              </>
-            )}
+      {d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
+      {d.status.sellsBlocked && <div className="alert">Sells are paused: {d.status.sellsBlocked}. Redeeming still works.</div>}
+      {d.status.navStale && <div className="alert">Some prices are not fresh; trades wait until they are. Redeeming still works.</div>}
+      {!d.status.marketOpen && d.stockBearing && (
+        <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
+      )}
+      <div className="split">
+        <div>
+          <table className="board">
+            <thead><tr><th>Token</th><th className="r">Target</th><th className="r">Now</th><th className="r hide-sm">Price</th><th className="r">Value</th></tr></thead>
+            <tbody>
+              {active.map((c) => (
+                <tr key={c.address}>
+                  <td>
+                    <a className="sym" href={`${EXPLORER}/token/${c.address}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>{c.isStock ? ticker(c.symbol) : c.symbol}</a>{' '}
+                    <span className="name hide-sm">{c.name}</span>
+                    {c.state !== 'ok' && <span className="chg down" style={{ marginLeft: 6, minWidth: 0 }}>{c.state}</span>}
+                  </td>
+                  <td className="r mono">{bps(c.targetBps)}</td>
+                  <td className="r mono">{bps(c.currentBps)}</td>
+                  <td className="r mono hide-sm" title={`Price source: ${c.priceSource}`}>{usdN(c.priceUsd)}</td>
+                  <td className="r mono">{usdK(c.valueUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="wbar" title="Current weights">
+            {active.map((c, i) => <span key={c.address} style={{ width: `${c.currentBps / 100}%`, background: SHADES[i % SHADES.length] }} />)}
+          </div>
+          <div className="box" style={{ marginTop: 16 }}>
+            <h3><span>How this index works</span></h3>
+            <div className="in">
+              <KV k="Rebalancing">{mode}</KV>
+              <KV k="Fee split">Bankr {bps(d.fees.bankrBps)} · creator {bps(d.fees.creatorBps)} · holders {bps(d.fees.holdersBps)}</KV>
+              <KV k="Strength">{usdK(d.strengthUsd)}</KV>
+              <KV k="Creator"><a href={`${EXPLORER}/address/${d.creator}`} target="_blank" rel="noopener noreferrer">{short(d.creator)}</a></KV>
+              <KV k="Contract"><a href={`${EXPLORER}/token/${d.address}`} target="_blank" rel="noopener noreferrer">{short(d.address)} ↗</a></KV>
+              <KV k="Created">{new Date(d.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</KV>
+              <div className="note">
+                Rebalances are announced 48 hours ahead and trade through public auctions with a 1% loss budget.
+                Prices come from Chainlink where a feed exists, otherwise from prices Bankr signs.
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <TradeBox detail={d} />
+          <div className="box">
+            <h3>Your position</h3>
+            <div className="in">
+              <KV k={`${d.symbol} held`}>{units(shares.data, 18)}</KV>
+              <KV k="Value at NAV">{usdN(position)}</KV>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  )
-}
-
-function LockNotice({ locked, unlock, symbol }: { locked: bigint; unlock?: bigint; symbol: string }) {
-  const now = useNow()
-  const left = unlock ? Math.max(0, Math.ceil(Number(unlock) - now / 1000)) : 0
-  return <KV k="Locked (new shares)">{qty(locked, 4)} {symbol}{left > 0 ? ` · ${left}s` : ''}</KV>
-}
-
-function InvestBox({ fund, symbol, shares, locked, onDone }: { fund: Address; symbol: string; shares?: bigint; locked?: bigint; onDone: () => void }) {
-  const { isConnected } = useAccount()
-  const [side, setSide] = useState<'invest' | 'redeem'>('invest')
-  const [amount, setAmount] = useState('')
-  const debounced = useDebounced(amount)
-  const isInvest = side === 'invest'
-  const amt = parse(debounced, isInvest ? 6 : 18)
-  const usdcBal = useUsdcBalance()
-  const { send, ensureAllowance, busy } = useTx()
-  const preview = useReadContract({
-    chainId, address: fund, abi: fundAbi, functionName: isInvest ? 'previewInvest' : 'previewRedeem', args: [amt],
-    query: { enabled: amt > 0n && (!isInvest || amt >= 1_000_000n) },
-  })
-  const out = amt > 0n ? (preview.data) : undefined
-  const minOut = out !== undefined ? (out * 995n) / 1000n : undefined
-  const free = shares !== undefined ? shares - (locked ?? 0n) : undefined
-  const reserve = useReadContract({ chainId, address: EXCHANGE, abi: exchangeAbi, functionName: 'reserveBalance', query: { refetchInterval: POLL, enabled: !isInvest } })
-
-  let problem: string | null = null
-  if (isInvest && amt > 0n && amt < 1_000_000n) problem = 'Minimum investment is 1 USDC.'
-  else if (isInvest && usdcBal.data !== undefined && amt > usdcBal.data) problem = `You only have ${usd(usdcBal.data)} USDC.`
-  else if (!isInvest && free !== undefined && amt > free) problem = locked && locked > 0n
-    ? `Only ${qty(free)} ${symbol} can be redeemed now; ${qty(locked)} are still locked (about 60s after investing).`
-    : `You only have ${qty(free)} ${symbol}.`
-  else if (!isInvest && out !== undefined && reserve.data !== undefined && out > reserve.data) problem = `Exchange reserve too low: the fund sells your stocks back to the exchange, which has only ${usd(reserve.data)} USDC to pay out right now. Try a smaller amount.`
-  else if (preview.error && amt > 0n) problem = 'Could not preview this amount (a stock price may be stale or the exchange short of inventory).'
-
-  async function execute() {
-    if (minOut === undefined || amt === 0n) return
-    if (isInvest && !(await ensureAllowance(USDC, fund, amt, 'USDC'))) return
-    const res = await send(isInvest ? `Invest in ${symbol}` : `Redeem ${symbol}`, {
-      address: fund, abi: fundAbi, functionName: side, args: [amt, minOut],
-    })
-    if (res) { setAmount(''); onDone(); usdcBal.refetch() }
-  }
-
-  return (
-    <div className="box">
-      <div className="seg">
-        <button className={isInvest ? 'on' : ''} onClick={() => { setSide('invest'); setAmount('') }}>Invest</button>
-        <button className={!isInvest ? 'on' : ''} onClick={() => { setSide('redeem'); setAmount('') }}>Redeem</button>
-      </div>
-      <div className="in">
-        <label className="lbl" htmlFor="fund-amt">
-          <span>{isInvest ? 'You pay' : 'You redeem'}</span>
-          {isInvest && usdcBal.data !== undefined && <button onClick={() => setAmount((Number(usdcBal.data) / 1e6).toFixed(2))}>Balance {usd(usdcBal.data)}</button>}
-          {!isInvest && free !== undefined && free > 0n && <button onClick={() => setAmount((Number(free) / 1e18).toString())}>Max {qty(free)}</button>}
-        </label>
-        <AmountInput id="fund-amt" value={amount} onChange={setAmount} unit={isInvest ? 'USDC' : symbol} decimals={isInvest ? 6 : 18} bad={!!problem} />
-        <KV k="You receive (est.)">{out === undefined ? '—' : isInvest ? `${qty(out)} ${symbol}` : `${usd(out)} USDC`}</KV>
-        <KV k="Minimum after 0.5% slippage">{minOut === undefined ? '—' : isInvest ? `${qty(minOut)} ${symbol}` : `${usd(minOut)} USDC`}</KV>
-        <KV k="Trading cost (spread)">0.5%</KV>
-        {problem && <div className="alert">{problem}</div>}
-        {!isConnected ? <div className="info">Connect a wallet to invest.</div> : (
-          <button className="btn solid block" style={{ marginTop: 12 }} disabled={!!busy || amt === 0n || minOut === undefined || !!problem} onClick={execute}>
-            {busy ? `${busy}…` : isInvest ? 'Approve & invest' : 'Redeem for USDC'}
-          </button>
-        )}
-        <div className="note">
-          {isInvest
-            ? 'The fund buys each stock at its target weight from the exchange. New shares can be redeemed after about 60 seconds.'
-            : 'The fund sells your share of every holding back to the exchange and pays you USDC.'}
-        </div>
-      </div>
-    </div>
+    </>
   )
 }

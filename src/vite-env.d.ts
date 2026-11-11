@@ -1,9 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** "base" for Base mainnet; anything else (default) is Base Sepolia. */
-  readonly VITE_CHAIN?: string
+  /** Optional RPC URL for Base mainnet (the public RPC is used otherwise). */
   readonly VITE_RPC_URL?: string
-  readonly VITE_EXCHANGE?: string
-  readonly VITE_FACTORY?: string
+  /** Base Builder Code (bc_…) from dashboard.base.org; appended to every transaction as an ERC-8021 suffix. */
+  readonly VITE_BUILDER_CODE?: string
 }

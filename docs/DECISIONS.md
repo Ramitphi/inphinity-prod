@@ -128,7 +128,7 @@ non-US restriction.
 **Open:** read the post Ramit shared; ask in Bankr's Stocks Maxxing Telegram group what the partner prize rewards
 and whether they want skills submitted to `BankrBot/skills`.
 
-## 5. Bankr already runs index tokens on Base: build on them? (brainstorm, 12 Nov 2026; proposal, not decided)
+## 5. Bankr already runs index tokens on Base: build on them? (12 Nov 2026; **decided: A**)
 
 **Prompt (Ramit):** read https://docs.bankr.bot/token-launching/index-tokens-quickstart/ and think about how to use
 it. Sources: Bankr's index-token docs (overview, quickstart, developers, contracts, auctions for fillers,
@@ -198,3 +198,27 @@ competing head-on with it, with three weeks left.
 - A, B or C?
 - If A, is a $100 first buy per created index acceptable (the creator's own money, locked 24 h)?
 - Should Inphinity-created indexes send part of the creator fee to holders (`holderShareBps`)?
+
+**Decision (Ramit, 12 Nov):** **A. Build Inphinity on Bankr indexes.** Our own contracts stay in the repo as the
+testnet demo, with no new work on them.
+
+**Build plan:**
+1. **Data:** `src/lib/bankr.ts` holds Bankr's public API (CORS-enabled, so the browser calls it directly), the
+   Base addresses, the trimmed ABIs and the Universal Router encoding.
+2. **Read pages:** an index list (stock-bearing first), an index page (basket, NAV, fees, rebalancing), Stocks (the
+   eligible B20 stocks) and Portfolio (the user's index holdings at NAV).
+3. **Write flows, all from the user's own wallet:**
+   - create: `quote-create`, then `build-create`, then sign the returned transactions in order;
+   - buy and sell: quote with `V4Quoter`, then USDC or share approval to Permit2, then Permit2 to the router,
+     then `execute`;
+   - redeem: `previewRedeem`, then `vault.redeem`.
+4. **Builder Code** suffix on every write (`VITE_BUILDER_CODE`), and a non-US attestation before any write.
+
+**Verified before building (no key, nothing sent):**
+- `scripts/bankr-smoke.ts` quotes against live Base: AI12 100 USDC buy → 30.66 shares, 1.44% cost; round trip
+  −2.12%.
+- `scripts/bankr-simulate.ts` runs the real buy, sell and redeem calls through `eth_call` with state overrides; all
+  three pass, and a too-high minimum output reverts.
+
+**Opening:** on 12 Nov there was no stock-only index on Bankr (AI12 is mixed; the other three are crypto). The first
+Inphinity index will be a market-cap-weighted **MAG7**, prepared in a separate session.

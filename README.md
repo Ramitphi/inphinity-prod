@@ -1,40 +1,43 @@
 # Inphinity on Base
 
-**Index funds from any tokenized stock: US today, Indian next.**
+**Index tokens from any tokenized stock: US today, Indian next.**
 
-Anyone creates an index fund from tokenized stocks (2–10 stocks, fixed weights, a creator fee of up to 2% a year)
-and anyone invests in it with USDC. Each fund is an ERC-20 share token, minted and redeemed at NAV. The fund
-contract holds its stocks itself, and nobody can withdraw them.
+Inphinity is the app for building and holding **stock indexes on Base**. Pick tokenized stocks and weights, and one
+transaction deploys an index token that holds the real Coinbase tokenized stocks. Anyone can buy it with USDC, sell it,
+or redeem it for the stocks themselves at any time.
 
-This repo is the **Base** version of Inphinity, built for Base's
-[Stocks Maxxing Season](https://www.base.org/stocksmaxxing) (5 Nov – 5 Dec 2026, track: Programmable Stock
-Markets). It starts from the core of the ETHGlobal Mumbai build ([Ramitphi/inphinity](https://github.com/Ramitphi/inphinity),
-5–7 Nov 2026, on Arc Testnet) and drops the Arc-only plumbing. What changed, and why, is in
-[`docs/DECISIONS.md`](docs/DECISIONS.md); the dated timeline is in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md).
+Under the hood every index is a **Bankr index token** ([docs](https://docs.bankr.bot/token-launching/index-tokens)):
+an ERC-20 vault holding a basket of 2–20 tokens, traded through Uniswap v4 pools with Bankr's hook, priced by
+Chainlink feeds (or Bankr-signed prices), and rebalanced by public auctions. Inphinity adds the stock-index product on
+top: the index explorer, the builder, trading from your own wallet, the eligibility gate and onchain attribution.
 
-> Status: **boilerplate.** Base Sepolia is the default chain. Contracts are not deployed yet, so the app shows a
-> "not deployed" notice until `VITE_EXCHANGE` and `VITE_FACTORY` are set.
+Built for Base's [Stocks Maxxing Season](https://www.base.org/stocksmaxxing) (5 Nov – 5 Dec 2026, track:
+Programmable Stock Markets). It started from the ETHGlobal Mumbai build
+([Ramitphi/inphinity](https://github.com/Ramitphi/inphinity), 5–7 Nov 2026). Why it moved onto Bankr's index tokens:
+[`docs/DECISIONS.md`](docs/DECISIONS.md) §5. Dated timeline: [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md).
 
-## How it works
+> **Base mainnet, real money.** Every transaction is signed by the user's own wallet; the app holds no keys and
+> deploys no contracts. Not available to US persons.
 
-| Piece | What it does | Code |
+## What you can do
+
+| Page | What it does | How |
 |---|---|---|
-| `IndexFactory` | Anyone creates a fund: 2–10 listed stocks, weights summing to 100%, fee ≤ 2%/yr. Has an optional naming hook (off for now). | `contracts/IndexFactory.sol` |
-| `IndexFund` | One ERC-20 per fund. `invest` buys every stock at its weight from the venue and mints shares at NAV; `redeem` sells the holder's slice back. The investor pays the spread; the fee is paid as new shares to the creator. | `contracts/IndexFund.sol` |
-| `IStockVenue` | The boundary between a fund and the market it trades with (`buy`, `sell`, `price`, quotes). Funds only see this interface, so the venue can change per chain. | `contracts/interfaces/IStockVenue.sol` |
-| `StockExchange` | The **testnet venue**: an oracle-priced inventory exchange (mid ± 0.5%, 5% max move per price update, 96 h stale-price freeze). Lists 18-decimal tokens only. | `contracts/StockExchange.sol` |
-| Web app | React + wagmi + viem. Indices (home), Create, Portfolio, a read-only Prices board. | `src/` |
+| **Indexes** (`/`) | Live stock indexes on Base with NAV, 24h change, volume and Strength (liquidity) | Bankr public API |
+| **Index** (`/index/<address>`) | Basket with target vs current weights, prices and values; fees; rebalancing; your position | Bankr API + `IndexLens` / vault reads |
+| **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
+| **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
+| **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100) | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet |
+| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC | `balanceOf` + `IndexLens.navUsdE18` |
+| **Stocks** (`/stocks`) | The tokenized stocks an index can hold, their price source and pool depth | Bankr component registry |
 
-NAV maths: [`docs/NAV.md`](docs/NAV.md).
-
-**Stocks on Base Sepolia.** The 16 mock stocks from the hackathon (tAAPL … tORCL, 18 decimals) already exist on
-Base Sepolia, minted by the team wallet; addresses are in [`src/lib/stocks.ts`](src/lib/stocks.ts). Coinbase's
-real tokenized stocks (B20, 8 decimals) exist on **Base mainnet only**; see
-[`docs/research/BASE_DOCS_MAP.md`](docs/research/BASE_DOCS_MAP.md) for what that means for a fund.
+Every transaction carries the Inphinity **Builder Code** as an ERC-8021 suffix when `VITE_BUILDER_CODE` is set, so
+the activity is attributed to Inphinity onchain. Before the first transaction, each browser confirms it is not a US
+person and not in the US, the UK or a sanctioned region (a self-attestation).
 
 ## Run locally
 
-Requires [bun](https://bun.sh) (npm fails on a peer-range conflict) and [Foundry](https://getfoundry.sh).
+Requires [bun](https://bun.sh) (npm fails on a peer-range conflict).
 
 ```bash
 bun install
@@ -44,45 +47,42 @@ bun install
 bun run dev
 ```
 
+Optional settings go in `.env.local` (see `.env.example`): `VITE_RPC_URL` (a Base RPC; the public one rate-limits)
+and `VITE_BUILDER_CODE` (from dashboard.base.org).
+
+### Checks that send nothing
+
 ```bash
-bun run contracts:test
+bun scripts/bankr-smoke.ts
 ```
 
-`bun run build` builds the app; `bun run typecheck` runs `tsc`.
+Lists the live indexes and quotes a 100 USDC buy and the matching sell through the real hook.
 
-## Deploy (Base Sepolia)
+```bash
+bun scripts/bankr-simulate.ts
+```
 
-1. Simulate first. The script deploys the `StockExchange` and `IndexFactory`, wires them together and lists the
-   16 mock stocks at their catalog prices. Nothing is sent without `--broadcast`.
-
-   ```bash
-   forge script contracts/script/DeployBaseSepolia.s.sol --rpc-url base_sepolia --account <keystore>
-   ```
-
-2. Broadcast it with the same command plus `--broadcast`. Use a Foundry keystore (`cast wallet import`), never a key on
-   the command line or in a committed file.
-3. Stock the venue: transfer stock tokens to the exchange (its inventory) and some Base Sepolia USDC (its reserve
-   for redemptions). The issuer wallet can mint the mock stocks.
-4. Refresh prices with `setPrices` as the owner (Admin price mode; each update moves a price at most 5%).
-5. Copy `.env.example` to `.env.local`, set `VITE_EXCHANGE` and `VITE_FACTORY`, and run the app.
+Runs the app's buy, sell and redeem calldata through `eth_call` on Base mainnet from a fresh address, using state
+overrides for its balances and approvals (no key, no funds), and checks that a too-high minimum output reverts.
 
 ## Repo map
 
 | Path | What's there |
 |---|---|
-| `contracts/` | Solidity (0.8.28) and Foundry tests (134) |
-| `contracts/script/` | Base Sepolia deploy script |
-| `contracts/contract-metadata/` | Contract ABIs; `src/lib/abis.ts` holds the same ABIs for the app (constructors omitted). Update both after an ABI change |
-| `src/` | Web app |
-| `docs/` | Decisions, build log, NAV maths, the Base handoff and Base docs research |
+| `src/lib/bankr.ts` | Bankr and Uniswap addresses on Base, ABI fragments, the Bankr API client, swap encoding |
+| `src/lib/tx.tsx` | Sends transactions: chain switch, simulation, Builder Code suffix, Permit2 approvals |
+| `src/lib/compliance.tsx` | The eligibility gate |
+| `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
+| `src/pages/`, `src/components/` | The app |
+| `scripts/` | The no-send smoke and simulation checks |
+| `contracts/` | The ETHGlobal fund contracts (`IndexFund`, `IndexFactory`, `StockExchange`) with 134 Foundry tests, kept as a testnet demo; not used by the app |
+| `docs/` | Decisions, build log, the Base handoff and Base docs research |
 
 ## Limits
 
-- **Mock tokens, not securities.** The Base Sepolia stocks are testnet tokens that track US share prices. They
-  carry no ownership or rights in the companies, and Inphinity is not affiliated with or endorsed by them, by
-  Coinbase or by Base.
-- **Not for US persons.** Coinbase tokenized stocks are only offered in eligible jurisdictions outside the US.
-- **Prices are admin-set on testnet** until the price source is chosen (see `docs/DECISIONS.md`).
-- **Exchange `buy`/`sell` are public onchain.** The app is index-only, but the contract does not restrict callers
-  to registered funds.
-- **No rebalancing.** Weights are exact at purchase time only.
+- **Not securities advice, not an offer.** Index tokens and tokenized stocks give no ownership, voting or other rights
+  in the companies. Inphinity is not affiliated with or endorsed by Coinbase, Base, Bankr or any listed company.
+- **Not for US persons.** The gate is a self-attestation, not a verification.
+- **Bankr dependency.** Indexes run on Bankr's contracts, prices and API; Bankr can pause buys or sells (redeeming for
+  the basket always works). Creating an index needs a first buy of at least $100, locks the creator's own tokens for 24
+  hours, and the fee can never be changed.

@@ -3,29 +3,25 @@ import { useAccount, useSwitchChain } from 'wagmi'
 import { appChain } from '../config'
 import { Link, usePath } from '../lib/router'
 import { masthead, nyseStatus } from '../lib/market'
-import { pct, short, ticker, usd } from '../lib/format'
-import { useFunds, useStocks, useUsdcBalance } from '../hooks/data'
+import { pct, short, units } from '../lib/format'
+import { useIndexes, useUsdcBalance } from '../hooks/bankr'
 import { useNow } from './ui'
 
 function Tape() {
-  const { stocks } = useStocks()
-  const { funds } = useFunds()
-  const items = [
-    ...stocks.map((s) => ({ k: s.token, sym: ticker(s.symbol), price: usd(s.price), ch: s.dayChange as number | undefined })),
-    ...funds.map((f) => ({ k: f.address, sym: `${f.symbol} NAV`, price: usd(f.navPerShare), ch: undefined as number | undefined })),
-  ]
-  if (!items.length) return <div className="tape"><div className="tape-inner" style={{ animation: 'none', paddingLeft: 24 }}>LOADING PRICES FROM BASE…</div></div>
+  const { data } = useIndexes()
+  const items = (data ?? []).filter((i) => i.kind !== 'tokens')
+  if (!items.length) return <div className="tape"><div className="tape-inner" style={{ animation: 'none', paddingLeft: 24 }}>{data ? 'NO STOCK INDEXES YET · BUILD THE FIRST ONE' : 'LOADING INDEXES FROM BASE…'}</div></div>
   const row = items.map((i) => (
-    <span className="tape-item" key={i.k}>
-      <b>{i.sym}</b>{i.price}{' '}
-      {i.ch !== undefined && (i.ch > -0.005
-        ? <span className="up">▲{pct(Math.abs(i.ch)).slice(1)}</span>
-        : <span className="down">▼{pct(i.ch).slice(1)}</span>)}
+    <span className="tape-item" key={i.address}>
+      <b>{i.symbol}</b>
+      {i.change24hPct === null ? <span className="flat">—</span> : i.change24hPct > -0.005
+        ? <span className="up">▲{pct(Math.abs(i.change24hPct)).slice(1)}</span>
+        : <span className="down">▼{pct(i.change24hPct).slice(1)}</span>}
     </span>
   ))
   return (
     <div className="tape" aria-label="Ticker">
-      <div className="tape-inner" style={{ animationDuration: `${items.length * 5}s` }}>{row}{row}</div>
+      <div className="tape-inner" style={{ animationDuration: `${Math.max(20, items.length * 6)}s` }}>{row}{row}</div>
     </div>
   )
 }
@@ -39,13 +35,13 @@ function Wallet() {
     <>
       {wrong && (
         <button className="wallet warn" disabled={isPending} onClick={() => switchChain({ chainId: appChain.id })}>
-          {isPending ? 'Switching…' : `Switch to ${appChain.name}`}
+          {isPending ? 'Switching…' : 'Switch to Base'}
         </button>
       )}
       <ConnectKitButton.Custom>
         {({ show, isConnected, address, ensName }) => (
           <button className={`wallet ${isConnected ? '' : 'solid'}`} onClick={show}>
-            {isConnected ? <>{ensName ?? short(address)} · {usd(bal.data)} USDC</> : 'Connect wallet'}
+            {isConnected ? <>{ensName ?? short(address)} · {units(bal.data, 6)} USDC</> : 'Connect wallet'}
           </button>
         )}
       </ConnectKitButton.Custom>
@@ -53,9 +49,7 @@ function Wallet() {
   )
 }
 
-const NAV = [
-  ['/', 'Indices'], ['/create', 'Create'], ['/portfolio', 'Portfolio'], ['/prices', 'Prices'],
-] as const
+const NAV = [['/', 'Indexes'], ['/create', 'Create'], ['/portfolio', 'Portfolio'], ['/stocks', 'Stocks']] as const
 
 export function Header() {
   const path = usePath()
@@ -66,19 +60,17 @@ export function Header() {
     <header>
       <Tape />
       <div className="mast">
-        <div className="side">Index funds from<br />any tokenized stock</div>
+        <div className="side">Index tokens from<br />any tokenized stock</div>
         <h1><Link to="/">INPHINITY</Link></h1>
         <div className="right"><Wallet /></div>
       </div>
       <div className="dateline">
         <span className="hide-sm">{masthead(new Date(now))}</span>
-        <span><span className={`dot ${nyse.open ? 'open' : ''}`} />{nyse.label}{nyse.open ? '' : ' · trading stays open'}</span>
-        <span>{appChain.name}</span>
+        <span><span className={`dot ${nyse.open ? 'open' : ''}`} />{nyse.label} · indexes trade 24/7</span>
+        <span>Base</span>
       </div>
       <nav className="nav">
-        {NAV.map(([to, label]) => (
-          <Link key={to} to={to} className={active(to) ? 'on' : ''}>{label}</Link>
-        ))}
+        {NAV.map(([to, label]) => <Link key={to} to={to} className={active(to) ? 'on' : ''}>{label}</Link>)}
       </nav>
     </header>
   )
@@ -87,8 +79,8 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="foot">
-      <span>Testnet demo · Not an offer · Not affiliated with the listed companies</span>
-      <span>Settled in USDC on {appChain.name}</span>
+      <span>Not available to US persons · Not an offer · No rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</span>
+      <span>Built on Bankr index tokens · Base</span>
     </footer>
   )
 }
