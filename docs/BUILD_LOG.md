@@ -19,6 +19,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~04:05 (Wed 22:35) | Base docs research (agent): Coinbase B20 stocks are mainnet-only, 8 decimals, 10 with Chainlink feeds; one shared blocklist and no allowlists, so a fund contract can hold them; B20 factory permissionless on Base Sepolia | [`research/BASE_DOCS_MAP.md`](research/BASE_DOCS_MAP.md) |
 | ~04:10 (Wed 22:40) | Verified onchain: the 16 hackathon mock stocks and Circle USDC exist on Base Sepolia; `DeployBaseSepolia.s.sol` simulates cleanly against Base Sepolia (≈14.3M gas, no broadcast) | `contracts/script/DeployBaseSepolia.s.sol` |
 | ~04:20 (Wed 22:50) | **Initial Base boilerplate** (this repo's first commit): core contracts and the web app on Base Sepolia; Arc-only parts dropped (CCTP issuer, Bridge Kit, CCIP/ENS naming, CRE loop, Arc Studio scaffolding, SIPManager). `forge test` 134/134, `bun run build` and `tsc` pass | first commit |
+| ~04:45 (Wed 23:15) | Bankr brainstorm from Bankr's official agent docs: lead idea is an Inphinity skill for Bankr agents (invest in or create funds by prompt) once mainnet funds exist; plus a Bankr project page. Bankr can't be the fund's venue (swaps pay the caller's own wallet) | [DECISIONS §4](DECISIONS.md) |
 
 ## Open items
 
@@ -26,4 +27,5 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 - [ ] Deploy to Base Sepolia (needs Ramit's go and the team wallet)
 - [ ] Register a Builder Code on dashboard.base.org
 - [ ] Start build-in-public posts on X (tag @buildonbase)
+- [ ] Bankr: create the Inphinity project page; write the Inphinity skill after the mainnet deploy (DECISIONS §4)
 - [ ] Fix the lint errors inherited from the hackathon code (21)

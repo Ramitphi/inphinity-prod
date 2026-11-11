@@ -82,3 +82,48 @@ Coinbase stocks differ (§3).
 - Go for a Base mainnet launch with real funds, or stay testnet-only?
 - Mainnet route: 0x API, Aerodrome pools, or a partner venue (Bankr, BaseStonk)?
 - How to gate US users?
+
+## 4. Leveraging Bankr (brainstorm, 12 Nov 2026; proposal, not decided)
+
+**Prompt (Ramit):** go through Bankr's docs and think about how Inphinity can use them. Bankr is a named partner for
+the Programmable Stock Markets track. Source: Bankr's official agent docs (`BankrBot/skills`, `bankr/SKILL.md` and
+`references/`, updated 9 Nov 2026). The specific X post Ramit shared could not be read from the session (x.com
+blocked), so this does not reflect anything in that post.
+
+**What Bankr is:** an AI agent with its own custodial wallets, used by people through X, Telegram, Farcaster, its
+console, a CLI and a REST API (`api.bankr.bot`). Relevant pieces:
+- **Trades Coinbase B20 stocks on Base** by prompt ("buy $100 of NVDA on base"). It lists 13 names: AAPL, AMZN,
+  COIN, CRCL, GOOGL, INTC, META, MSFT, MSTR, NVDA, SNDK, SPCX and TSLA. A one-time location check blocks the US, the
+  UK and sanctioned regions. Holding and transferring are not gated; only Bankr-routed stock *trades* are.
+- **Skills:** anyone can install a skill into their Bankr agent by pasting a GitHub link to a `SKILL.md`. This is
+  distribution to Bankr's users.
+- **Arbitrary contract calls** (`/wallet/submit`, the agent's contract tools) are allowed only on accounts with MFA.
+  Every account has spend limits ($500 per day and per transaction by default).
+- **Automations:** DCA, TWAP and limit orders on swaps, plus scheduled agent prompts (Bankr Club, minimum interval
+  10 minutes).
+- **x402 Cloud:** host a paid API endpoint (pay per request in USDC on Base). The first 1,000 requests a month carry
+  no platform fee; after that Bankr takes 5%.
+- **Projects page** (bankr.bot/projects): description, team, products and an update timeline. Linking a token is
+  optional.
+- **Token launches** (Doppler on Base) can pair a new token with a Coinbase B20 stock as the quote asset. The creator
+  earns 0.665% of volume, and 15% of supply vests to the creator over a year.
+- Bankr works on mainnets only (Base, not Base Sepolia).
+- Separately, Bankr runs agent-managed Aerodrome liquidity for Coinbase stocks (launched Aug 2026).
+
+**Ideas, ranked:**
+
+| # | Idea | What it gives Inphinity | Cost | Verdict |
+|---|---|---|---|---|
+| 1 | **An Inphinity skill for Bankr agents** (`skills/inphinity/SKILL.md` in this repo, also offered to `BankrBot/skills`): "invest $50 in the AI-chips index", "create an index of NVDA 40 / MSFT 30 / GOOGL 30, fee 1%", "what's my Inphinity NAV?". The skill gives the agent the factory and fund addresses, ABIs and call order (approve USDC → `invest(usdc, minShares)`), plus read calls for NAV | Real onchain usage from Bankr's users and agents (judging is 50% traction); a natural fit for Bankr's partner prize; puts agent-driven fund creation into a Programmable Stock Markets entry without switching tracks | Low: a markdown skill and maybe a tiny read API. Needs our **mainnet** deployment first. Users need MFA on for contract calls | **Do it** once mainnet funds exist |
+| 2 | **Bankr project page + update timeline** for Inphinity | Build-in-public surface (25%) in front of Bankr's audience; no token needed | Very low | **Do it** now |
+| 3 | **SIPs through Bankr scheduled prompts** ("every Monday, invest $20 in BCHIP") | Recurring onchain invests without running our own keeper; revives the SIP idea | Free once #1 exists; users need Bankr Club | Document it in the skill |
+| 4 | **x402 endpoints** for index data (NAV, holdings, basket quotes) | Agents can pay to use Inphinity data; a small "agentic" angle | Low–medium | Optional, later |
+| 5 | **Bankr as the fund's trading venue** | — | — | **No:** Bankr swaps always pay out to the caller's own Bankr wallet, so a fund contract can't use them. The venue stays a DEX adapter (DECISIONS §3) |
+| 6 | **Launch an Inphinity token on Bankr** (for example paired with a B20 stock) | Fee revenue and attention | Speculation and regulatory risk; distracts from the product; launching a token is optional in the campaign | **Not now** |
+
+**Compliance:** Bankr's location check covers only trades Bankr routes. A Bankr wallet calling our fund contract
+directly would not pass through it, so Inphinity still needs its own non-US gate (§3), and the skill must state the
+non-US restriction.
+
+**Open:** read the post Ramit shared; ask in Bankr's Stocks Maxxing Telegram group what the partner prize rewards
+and whether they want skills submitted to `BankrBot/skills`.
