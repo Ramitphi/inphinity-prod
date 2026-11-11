@@ -222,3 +222,74 @@ testnet demo, with no new work on them.
 
 **Opening:** on 12 Nov there was no stock-only index on Bankr (AI12 is mixed; the other three are crypto). The first
 Inphinity index will be a market-cap-weighted **MAG7**, prepared in a separate session.
+
+## 6. Bringing the ENSv2 fund registry to Bankr indexes (brainstorm, 12 Nov 2026; proposal, not decided)
+
+**Ramit:** how can we bring the ENSv2 piece into the Bankr-based app?
+
+**What the hackathon had** (`Ramitphi/inphinity` `ens/DESIGN.md`):
+- `inphinity.eth` on Sepolia with its own ENSv2 `UserRegistry` and one `PermissionedResolver`, deployed through ENS's
+  `VerifiableFactory` from the `deploy/mainnet-v2-20261002` contract set.
+- Each fund got `<label>.inphinity.eth`: an address under the Arc ENSIP-11 coin type (deliberately no coin type 60)
+  and text records for weights, fee, creator and chain.
+- **The anti-phishing role design:**
+  - the creator owns the name token but holds only `ROLE_RENEW`;
+  - so the creator cannot repoint the resolver, cannot create sub-names and cannot transfer the name;
+  - only the operator writes records, and only from onchain data;
+  - the names `www`, `app`, `official` and similar are reserved.
+- Names were written over Chainlink CCIP from Arc, with a relayer as fallback. The profile page checked the records
+  against the chain.
+
+**What changed:**
+- ENSv2 has been **live on Ethereum mainnet since 27 Oct 2026**, built from the same contract set we already used. The
+  scripts (`register-parent`, `setup-registry`, `verify`, the relayer) mostly need new addresses.
+- Indexes are now Bankr vaults on **Base**, created from the user's wallet through Bankr's factory. There is no
+  Inphinity contract in the creation path, so naming can't happen in the same transaction (the hackathon factory did
+  that). It becomes a step after creation.
+- CCIP is no longer needed: there's no Arc. A relayer writes to L1 directly.
+
+**Why names matter more now:** Bankr tickers are first-come and anyone can create an index, so look-alike indexes
+("MAG7" vs "MAG7X") are easy to make. A verifiable registry (`mag7.inphinity.eth` → the real vault, with records
+that match the chain and a name the creator can't repoint) is the defence. It also gives every index a shareable
+name.
+
+**Options:**
+
+| | A. ENSv2 on Ethereum mainnet (recommended) | B. Basenames sub-names on Base | C. Wildcard CCIP-Read resolver (ENSIP-10) |
+|---|---|---|---|
+| Name | `mag7.inphinity.eth` | `mag7.inphinity.base.eth` | `mag7.inphinity.eth` (any index, automatically) |
+| Reuses the hackathon work | Yes: same contracts, roles and scripts; new addresses | No (Basenames is an ENSv1 fork) | Partly (records format) |
+| Anti-phishing roles (creator can't repoint) | Yes: ENSv2 Enhanced Access Control | No: a sub-name owner can set its own resolver | Not needed: no owner, the gateway answers |
+| Name owned onchain by the creator | Yes (ERC-1155, `ROLE_RENEW` only) | Yes | No |
+| Live data (NAV) in ENS | No (identity only; NAV stays in the app, as decided in hackathon §6a) | No | Yes, answered at query time |
+| Cost | One-time: register `inphinity.eth` (USDC accepted by the ENSv2 registrar) and deploy two proxies. Then one L1 write per named index (the hackathon measured 4–7M gas on Sepolia; to re-measure on a mainnet fork and slim the record set) | Small (Base gas) | One-time resolver set-up, plus a hosted gateway with a signing key |
+| Base-native story | Indirect (the address record is Base's coin type `0x80000000 \| 8453 = 2147492101`) | Strong | Indirect |
+
+**Recommendation: A.** ENSv2 on mainnet, as Inphinity's verifiable registry of indexes created through Inphinity.
+1. **Records per index:**
+   - an address under **Base's coin type** pointing at the Bankr vault (no coin type 60);
+   - texts `inphinity.weights` (Bankr target weights), `inphinity.fee`, `inphinity.creator`, `inphinity.chain` =
+     `base:8453` and `url` = `inphinity.trade/index/<vault>`;
+   - `avatar` from Bankr's index image;
+   - all written from Bankr and onchain data only.
+2. **Who gets a name:** only indexes created through Inphinity. The relayer checks the creation transaction onchain:
+   it is a Bankr `IndexCreated` whose calldata ends with Inphinity's Builder Code suffix. Indexes made elsewhere can
+   be added later by hand.
+3. **Who writes:** a relayer key with only the registrar and resolver-setter roles (the hackathon fallback design),
+   run as a scheduled job. The creator gets the name token with `ROLE_RENEW` only, as before.
+4. **App:** the index page shows its `…inphinity.eth` name, and the ENS profile route `/<label>.inphinity.eth` comes
+   back with its "verified against Base" panel (records vs the vault and Bankr data). Create shows the name the
+   index will get.
+5. **Order of work:**
+   1. Port `ens/` into this repo with the mainnet ENSv2 addresses.
+   2. Simulate everything on a mainnet fork and measure gas per name.
+   3. Ramit signs the one-time mainnet set-up from his own keystore.
+   4. Run the relayer.
+   5. Ship the UI.
+   This needs an Ethereum mainnet RPC host in the session network.
+
+**Open questions for Ramit:**
+- A, B or C?
+- Is `inphinity.eth` free on mainnet, or already yours?
+- What's the budget per named index once the gas is measured?
+- Name only Inphinity-created indexes, or every stock index on Bankr?

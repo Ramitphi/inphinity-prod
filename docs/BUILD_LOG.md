@@ -25,11 +25,13 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~05:30 (Thu 00:00) | Bankr integration de-risked: live quote AI12 100 USDC → 30.66 shares (1.44% cost); buy, sell and redeem calldata pass `eth_call` simulation on Base mainnet with state overrides (no key, nothing sent) | `scripts/bankr-smoke.ts`, `scripts/bankr-simulate.ts` |
 | ~05:40 (Thu 00:10) | Separate session started to prepare a market-cap-weighted MAG7 index for Ramit to create in Bankr's app (live weights, ticker check, free quote) | Claude session "MAG7 index on Bankr" |
 | ~06:30 (Thu 01:00) | **App rebuilt on Bankr index tokens (Base mainnet):** Indexes, Index (basket, NAV, fees, rebalancing, Buy/Sell/Redeem), Create (`quote-create` → `build-create`, signed in the user's wallet), Portfolio, Stocks. Builder Code suffix (ERC-8021) on every transaction; non-US eligibility gate before any write. Playwright on live mainnet data: AI12 buy quote 100 USDC → 30.86 AI12, sell and redeem previews, 12 stocks, Mag 7 preset at 100%; no console errors at 1280/390px | this commit |
+| ~07:00 (Thu 01:30) | ENSv2 brainstorm: ENSv2 is live on Ethereum mainnet (27 Oct 2026) from the same contract set the hackathon used on Sepolia; proposal to name Inphinity-created Bankr indexes `<ticker>.inphinity.eth` (Base coin type record, creator owns the name with renew-only rights, relayer writes records from onchain data) | [DECISIONS §6](DECISIONS.md) |
 
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
 - [ ] Ramit creates the MAG7 index on Bankr (weights from the MAG7 session)
+- [ ] Ramit decides the ENS option (DECISIONS §6)
 - [ ] Register a Builder Code on dashboard.base.org
 - [ ] Start build-in-public posts on X (tag @buildonbase)
 - [ ] Bankr: create the Inphinity project page; write the Inphinity skill after the mainnet deploy (DECISIONS §4)
