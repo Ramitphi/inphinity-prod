@@ -19,6 +19,18 @@ const REBALANCE_LABEL: Record<Rebalance, string> = {
   'auto-monthly': 'Auto, monthly', 'auto-drift': 'Auto, on drift', manual: 'Manual (you propose)', off: 'Off (weights drift)',
 }
 
+/** Company name without legal suffixes, for tiles: "Micron Technology, Inc." → "Micron". */
+const COMMON_NAMES: Record<string, string> = { 'Space Exploration Technologies Corp.': 'SpaceX' }
+const shortName = (name: string) => {
+  if (COMMON_NAMES[name]) return COMMON_NAMES[name]
+  let s = name
+  for (;;) {
+    const next = s.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Technologies|Technology|Platforms|Holdings|Co\.?)$/i, '')
+    if (next === s || !next.trim()) return s
+    s = next
+  }
+}
+
 /** Splits 100% into `n` weights in basis points that add up to exactly 10000. */
 const equal = (n: number) => Array.from({ length: n }, (_, i) => Math.floor(10000 / n) + (i < 10000 % n ? 1 : 0))
 const splitEqually = (list: string[]): Pick[] => list.map((address, i) => ({ address, bps: equal(list.length)[i] }))
@@ -164,9 +176,9 @@ export function Create() {
                 {eligible.map((c) => {
                   const on = picks.some((p) => p.address === c.address)
                   return (
-                    <button key={c.address} className={on ? 'on' : ''} onClick={() => toggle(c.address)} aria-pressed={on} data-testid={`tile-${ticker(c.symbol)}`}>
+                    <button key={c.address} className={on ? 'on' : ''} onClick={() => toggle(c.address)} aria-pressed={on} title={c.name} data-testid={`tile-${ticker(c.symbol)}`}>
                       <div className="sym">{ticker(c.symbol)}</div>
-                      <div className="name">{c.name.replace(/,? (Inc\.|Corporation|Corp\.|Technologies Inc\.)$/, '')}</div>
+                      <div className="name">{shortName(c.name)}</div>
                     </button>
                   )
                 })}
