@@ -24,8 +24,17 @@ and `docs/research/BASE_DOCS_MAP.md`.
 
 ## Working rules
 
-- **Git:** feature branches with PRs to `main`; Ramit merges. Commit messages: **What / Why / Onchain / How
-  tested**.
+- **Git:** feature branches with PRs to `main` (the default branch); Ramit merges. Commit messages: **What / Why /
+  Onchain / How tested**.
+- **Draft PR for every change (standing rule from Ramit, 12 Nov 2026):** after pushing any new change, automatically
+  open a **draft** pull request against `main`, without asking. If the branch already has an open PR, update its
+  description instead of opening another. The description must be verbose, with these sections:
+  - **Summary:** what changed and why, in plain words.
+  - **Changes:** file by file.
+  - **Onchain:** transactions sent, if any; otherwise "none".
+  - **How tested:** commands and results, Playwright checks, screenshots described.
+  - **Risks / follow-ups.**
+  - **Docs:** which of `docs/DECISIONS.md` and `docs/BUILD_LOG.md` were updated.
 - **Logging:** every merge, deploy, onchain transaction, finding and decision gets a row in `docs/BUILD_LOG.md`
   (IST with UTC in brackets, plus a commit or explorer link). Product decisions and brainstorms go in
   `docs/DECISIONS.md` with the options weighed. Both files double as the campaign's "what was built during the
