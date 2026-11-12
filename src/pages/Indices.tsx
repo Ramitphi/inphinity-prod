@@ -1,20 +1,16 @@
-import { useState } from 'react'
 import { type Address } from 'viem'
 import { Link } from '../lib/router'
 import { EXPLORER, ago, bps, short, ticker, units, usdK, usdN } from '../lib/format'
 import { useIndex, useIndexes, useShareBalance } from '../hooks/bankr'
 import { Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
-import type { IndexDetail, IndexSummary } from '../lib/bankr'
+import type { IndexDetail } from '../lib/bankr'
 
 const SHADES = ['#0a0a0a', '#4a4a4a', '#7a7a7a', '#a5a5a5', '#cfcfcf', '#2a2a2a', '#5f5f5f', '#909090', '#bababa', '#e2e2e2']
-const KIND: Record<IndexSummary['kind'], string> = { stocks: 'Stocks', mixed: 'Stocks + crypto', tokens: 'Crypto' }
 
 export function Indices() {
   const { data, isLoading, error } = useIndexes()
-  const [all, setAll] = useState(false)
-  const shown = (data ?? []).filter((i) => all || i.kind !== 'tokens')
-  const hidden = (data ?? []).length - shown.length
+  const shown = data ?? []
   return (
     <>
       <h2 className="title">Index tokens of tokenized stocks</h2>
@@ -42,7 +38,7 @@ export function Indices() {
                   <span style={{ fontWeight: 700, fontSize: 19 }}>{i.symbol}</span>{' '}
                   <span className="name">{i.name !== i.symbol ? i.name : ''}</span>
                 </Link>
-                <div className="eyebrow">{KIND[i.kind]} · {i.componentCount} tokens · {ago(i.createdAt)}</div>
+                <div className="eyebrow">{i.componentCount} stocks · created {ago(i.createdAt)}</div>
               </td>
               <td className="hide-sm mono" style={{ fontSize: 14 }}>
                 {i.componentsPreview.map((c) => ticker(c.symbol)).join(' · ')}{i.componentCount > i.componentsPreview.length ? ' …' : ''}
@@ -55,10 +51,10 @@ export function Indices() {
           ))}
         </tbody>
       </table>
-      {hidden > 0 && !all && <div className="note"><button className="btn sm" onClick={() => setAll(true)}>Show {hidden} crypto-only {hidden === 1 ? 'index' : 'indexes'}</button></div>}
       <div className="note">
-        Indexes run on Bankr's index-token contracts on Base. NAV is the basket at Chainlink or Bankr-signed prices. Every buy and
-        sell pays the index's fee (0.25–1%) plus the basket's pool costs; redeeming for the basket is free.
+        Only indexes made entirely of tokenized stocks are listed. They run on Bankr's index-token contracts on Base. NAV is the
+        basket at Chainlink or Bankr-signed prices. Every buy and sell pays the index's fee (0.25–1%) plus the basket's pool
+        costs; redeeming for the basket is free.
       </div>
     </>
   )
@@ -89,6 +85,9 @@ export function IndexPage({ address }: { address: string }) {
       {d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
       {d.status.sellsBlocked && <div className="alert">Sells are paused: {d.status.sellsBlocked}. Redeeming still works.</div>}
       {d.status.navStale && <div className="alert">Some prices are not fresh; trades wait until they are. Redeeming still works.</div>}
+      {d.kind !== 'stocks' && (
+        <div className="info">This index also holds crypto tokens. Inphinity lists only indexes made entirely of tokenized stocks, but you can still trade or redeem it here.</div>
+      )}
       {!d.status.marketOpen && d.stockBearing && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
       )}

@@ -9,7 +9,7 @@ import { useNow } from './ui'
 
 function Tape() {
   const { data } = useIndexes()
-  const items = (data ?? []).filter((i) => i.kind !== 'tokens')
+  const items = data ?? []
   if (!items.length) return <div className="tape"><div className="tape-inner" style={{ animation: 'none', paddingLeft: 24 }}>{data ? 'NO STOCK INDEXES YET · BUILD THE FIRST ONE' : 'LOADING INDEXES FROM BASE…'}</div></div>
   const row = items.map((i) => (
     <span className="tape-item" key={i.address}>

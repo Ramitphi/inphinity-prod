@@ -26,13 +26,16 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~05:40 (Thu 00:10) | Separate session started to prepare a market-cap-weighted MAG7 index for Ramit to create in Bankr's app (live weights, ticker check, free quote) | Claude session "MAG7 index on Bankr" |
 | ~06:30 (Thu 01:00) | **App rebuilt on Bankr index tokens (Base mainnet):** Indexes, Index (basket, NAV, fees, rebalancing, Buy/Sell/Redeem), Create (`quote-create` → `build-create`, signed in the user's wallet), Portfolio, Stocks. Builder Code suffix (ERC-8021) on every transaction; non-US eligibility gate before any write. Playwright on live mainnet data: AI12 buy quote 100 USDC → 30.86 AI12, sell and redeem previews, 12 stocks, Mag 7 preset at 100%; no console errors at 1280/390px | this commit |
 | ~07:00 (Thu 01:30) | ENSv2 brainstorm: ENSv2 is live on Ethereum mainnet (27 Oct 2026) from the same contract set the hackathon used on Sepolia; proposal to name Inphinity-created Bankr indexes `<ticker>.inphinity.eth` (Base coin type record, creator owns the name with renew-only rights, relayer writes records from onchain data) | [DECISIONS §6](DECISIONS.md) |
+| ~16:45 (11:15) | **Decision (Ramit): ship the web app, stock-only.** Finding: the first stock-only Bankr indexes are live (MAG7 `0x4a2f…591f` created 11 Nov 23:24 UTC by `0xf762…0abb`, SPACE, COMPUTE). App lists stock-only indexes; Create gains a "Mag 7, live market cap" preset (Chainlink price × SEC shares outstanding; 12 Nov: AAPL 22.90%, NVDA 17.40%, MSFT 17.08%, GOOGL 15.97%, AMZN 12.75%, META 7.10%, TSLA 6.80%). Playwright on live data at 1280/390 px: list shows SPACE, MAG7, COMPUTE; preset picks 7 at 100% and sets Manual; no console errors | [DECISIONS §7](DECISIONS.md) |
 
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
-- [ ] Ramit creates the MAG7 index on Bankr (weights from the MAG7 session)
-- [ ] Ramit decides the ENS option (DECISIONS §6)
+- [ ] Confirm whether MAG7 (`0x4a2f…591f`, creator `0xf762…0abb`) is Ramit's
+- [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL
+- [ ] First real trade from Ramit's wallet (small buy)
+- [ ] ENS names (DECISIONS §6): deferred by Ramit until the Base app ships
 - [ ] Register a Builder Code on dashboard.base.org
 - [ ] Start build-in-public posts on X (tag @buildonbase)
 - [ ] Bankr: create the Inphinity project page; write the Inphinity skill after the mainnet deploy (DECISIONS §4)
-- [ ] Fix the lint errors inherited from the hackathon code (21)
+- [x] Inherited lint errors: gone with the fund-specific modules; `oxlint` is clean

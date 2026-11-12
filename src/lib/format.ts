@@ -11,6 +11,7 @@ export const usdN = (n: number | undefined | null) =>
 export const usdK = (n: number | undefined | null) => {
   if (n === undefined || n === null || !Number.isFinite(n)) return '—'
   const a = Math.abs(n)
+  if (a >= 1e12) return `$${fmt(n / 1e12, 2, 2)}T`
   if (a >= 1e9) return `$${fmt(n / 1e9, 1, 1)}B`
   if (a >= 1e6) return `$${fmt(n / 1e6, 1, 1)}M`
   if (a >= 1e4) return `$${fmt(n / 1e3, 1, 1)}K`

@@ -3,21 +3,41 @@ import { useAccount, useReadContract, useReadContracts } from 'wagmi'
 import { erc20Abi, type Address } from 'viem'
 import { appChain } from '../config'
 import { BANKR, bankrApi, hookAbi, lensAbi, vaultAbi, type IndexSummary } from '../lib/bankr'
+import { FEED_DECIMALS, MAG7, feedAbi, toWeightsBps } from '../lib/mag7'
 
 const chainId = appChain.id
 export const POLL = 30_000
 
-/** Every live Bankr index on Base, stock-bearing ones first, then by Strength. */
+/** Every live stock-only Bankr index on Base (every basket token is a tokenized stock), by Strength. */
 export function useIndexes() {
   return useQuery({
-    queryKey: ['bankr', 'indexes'],
+    queryKey: ['bankr', 'indexes', 'stocks'],
     queryFn: async () => {
-      const all = await bankrApi.listIndexes({ sort: 'strength' })
-      const rank = (i: IndexSummary) => (i.kind === 'stocks' ? 0 : i.kind === 'mixed' ? 1 : 2)
-      return all.sort((a, b) => rank(a) - rank(b) || b.strengthUsd - a.strengthUsd)
+      const all = await bankrApi.listIndexes({ kind: 'stocks', sort: 'strength' })
+      return all.filter((i: IndexSummary) => i.kind === 'stocks').sort((a, b) => b.strengthUsd - a.strengthUsd)
     },
     refetchInterval: POLL,
   })
+}
+
+/**
+ * Live market-cap weights for the Magnificent 7: Chainlink feed price × shares outstanding (src/lib/mag7.ts),
+ * as integer basis points summing to 10000.
+ */
+export function useMag7Weights() {
+  const feeds = useReadContracts({
+    contracts: MAG7.map((s) => ({ chainId, address: s.feed, abi: feedAbi, functionName: 'latestRoundData' }) as const),
+    query: { refetchInterval: 60_000 },
+  })
+  const rounds = feeds.data?.map((r) => r.result)
+  if (!rounds || rounds.some((r) => r === undefined)) return { rows: undefined, isLoading: feeds.isLoading, error: feeds.error }
+  const rows = MAG7.map((s, i) => {
+    const r = rounds[i]!
+    const price = Number(r[1]) / 10 ** FEED_DECIMALS
+    return { ...s, price, updatedAt: Number(r[3]), cap: price * s.shares }
+  })
+  const bps = toWeightsBps(rows.map((r) => r.cap))
+  return { rows: rows.map((r, i) => ({ ...r, bps: bps[i] })), isLoading: false, error: null }
 }
 
 export function useIndex(address: string | undefined) {

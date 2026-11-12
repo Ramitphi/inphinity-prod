@@ -293,3 +293,33 @@ name.
 - Is `inphinity.eth` free on mainnet, or already yours?
 - What's the budget per named index once the gas is measured?
 - Name only Inphinity-created indexes, or every stock index on Bankr?
+
+## 7. Ship the web app for Base tokenized stocks: stock-only, live MAG7 weights (12 Nov 2026; decided)
+
+**Ramit:** ENS later. First, make it for Base tokenized stocks via Bankr. Answers to two questions:
+- **"Ship the web app"** (not a Bankr-bot skill for now).
+- **"Stocks only"**: list only indexes whose whole basket is tokenized stocks.
+
+**What changed:**
+- **The list is stock-only** (`kind=stocks` from Bankr's API). A mixed index opened by direct link still works,
+  with a note.
+- **On 12 Nov the first stock-only indexes appeared on Bankr:** MAG7 (`0x4a2f…591f`, created 11 Nov 23:24 UTC by
+  `0xf762…0abb`, cap-like weights, auto-monthly rebalance), SPACE ("Space & AI") and COMPUTE ("Compute Buildout").
+  The MAG7 ticker is taken.
+- **A "Mag 7, live market cap" preset on Create:**
+  - weights = each stock's Chainlink feed price on Base × shares outstanding from its latest SEC filing (Oct 2026;
+    NVIDIA Aug 2026);
+  - integer bps with largest-remainder rounding and Bankr's 1% floor;
+  - live on 12 Nov: AAPL 22.90, NVDA 17.40, MSFT 17.08, GOOGL 15.97, AMZN 12.75, META 7.10, TSLA 6.80;
+  - the token price already includes the B20 multiplier, so splits and stock dividends (e.g. Meta's pending Class C
+    dividend) don't break the cap maths;
+  - `scripts/mag7-weights.ts` prints the same numbers from the command line.
+- **Rebalancing for cap-weighted baskets defaults to Manual.** Bankr's Auto mode restores the *starting* targets,
+  which works against a cap-weighted index as prices move. A creator keeps it cap-weighted by proposing fresh weights
+  (48 h notice).
+
+**Next:**
+- A "Propose live cap weights" button on the index page for a manual-mode index's rebalancer
+  (`plan/build-propose`).
+- Deploy to Vercel with the Builder Code.
+- A first real trade from Ramit's wallet.

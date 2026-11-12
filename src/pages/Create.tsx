@@ -8,11 +8,12 @@ import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { navigate, Link } from '../lib/router'
 import { bps, parse, ticker, units, usdK } from '../lib/format'
-import { useCreateConfig, useStockComponents, useUsdcBalance } from '../hooks/bankr'
+import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
+import { MAG7 } from '../lib/mag7'
 import { AmountInput, KV, useDebounced } from '../components/ui'
 
 type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
-const MAG7 = ['AAPLc', 'MSFTc', 'GOOGLc', 'AMZNc', 'NVDAc', 'METAc', 'TSLAc']
+const MAG7_SYMBOLS = MAG7.map((s) => s.symbol)
 
 /** Splits 100% into `n` weights in basis points that add up to exactly 10000. */
 const equal = (n: number) => Array.from({ length: n }, (_, i) => Math.floor(10000 / n) + (i < 10000 % n ? 1 : 0))
@@ -35,6 +36,7 @@ export function Create() {
   const [feeBps, setFeeBps] = useState(50)
   const [holderPct, setHolderPct] = useState(0)
   const [firstBuy, setFirstBuy] = useState('105')
+  const [preset, setPreset] = useState<'mag7-cap' | null>(null)
 
   // /create?with=NVDAc (from the Stocks page) pre-selects that stock until the user changes the basket.
   const [want] = useState(() => new URLSearchParams(window.location.search).get('with')?.toLowerCase())
@@ -45,7 +47,21 @@ export function Create() {
   const setEqual = (addrs: string[]) => setWeights(Object.fromEntries(addrs.map((a, i) => [a, (equal(addrs.length)[i] / 100).toString()])))
   const toggle = (a: string) => {
     const next = picked.map((c) => c.address as string)
+    setPreset(null)
     setEqual(a in weights ? next.filter((x) => x !== a) : [...next, a])
+  }
+
+  // Magnificent 7 at live market-cap weights: Chainlink price × shares outstanding (src/lib/mag7.ts).
+  const mag7 = useMag7Weights()
+  const applyMag7Cap = () => {
+    if (!mag7.rows) return
+    const bySymbol = new Map(eligible.map((c) => [c.symbol, c.address as string]))
+    if (mag7.rows.some((r) => !bySymbol.has(r.symbol))) { toast.error('Not all Mag 7 stocks are eligible on Bankr right now.'); return }
+    setWeights(Object.fromEntries(mag7.rows.map((r) => [bySymbol.get(r.symbol)!, (r.bps / 100).toString()])))
+    if (!name.trim()) setName('Magnificent 7')
+    // Bankr's Auto mode restores these starting weights; a cap-weighted index should be refreshed by proposal instead.
+    setRebalance('manual')
+    setPreset('mag7-cap')
   }
 
   const components = picked.map((c) => ({ address: c.address, weightBps: toBps(weights[c.address]) }))
@@ -108,8 +124,9 @@ export function Create() {
         <div>
           <div className="lbl"><span>Basket ({picked.length} picked)</span>
             <span>
-              <button onClick={() => setEqual(eligible.filter((c) => MAG7.includes(c.symbol)).map((c) => c.address))}>Mag 7, equal</button>{' · '}
-              <button disabled={picked.length < 2} onClick={() => setEqual(picked.map((c) => c.address))}>Equal weights</button>
+              <button data-testid="preset-mag7-cap" disabled={!mag7.rows || eligible.length === 0} onClick={applyMag7Cap}>Mag 7, live market cap</button>{' · '}
+              <button onClick={() => { setPreset(null); setEqual(eligible.filter((c) => MAG7_SYMBOLS.includes(c.symbol)).map((c) => c.address)) }}>Mag 7, equal</button>{' · '}
+              <button disabled={picked.length < 2} onClick={() => { setPreset(null); setEqual(picked.map((c) => c.address)) }}>Equal weights</button>
             </span>
           </div>
           <table className="board">
@@ -138,6 +155,17 @@ export function Create() {
             </tbody>
           </table>
           <div className="note">Total {bps(total)} · each weight at least 1% · the basket needs a Strength of $5,000 (its thinnest pool, scaled by weight).</div>
+          {preset === 'mag7-cap' && mag7.rows && (
+            <div className="info" data-testid="mag7-cap-note">
+              <b>Live market-cap weights</b>: each stock's Chainlink price on Base × shares outstanding from its latest SEC filing
+              (Oct 2026; NVIDIA Aug 2026). Total {usdK(mag7.rows.reduce((s, r) => s + r.cap, 0))}.
+              <div className="mono" style={{ margin: '6px 0' }}>
+                {mag7.rows.map((r) => `${ticker(r.symbol)} ${bps(r.bps)}`).join(' · ')}
+              </div>
+              Rebalancing is set to <b>Manual</b>: Bankr's Auto mode would restore these starting weights, while market caps keep
+              moving. To stay cap-weighted, propose fresh weights (48-hour notice) every month or so.
+            </div>
+          )}
         </div>
 
         <div className="box">
