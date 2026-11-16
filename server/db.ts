@@ -1,0 +1,71 @@
+/**
+ * Postgres connection and schema. Vercel Postgres (Neon) sets POSTGRES_URL (pooled); DATABASE_URL also works, e.g. a
+ * local database for `bun scripts/pnl-sync.ts`.
+ *
+ * Every row comes from the chain, keyed so that re-running the sync never duplicates anything:
+ *   idx_vaults  the stock indexes (from Bankr's API) and how far the sync has read each one
+ *   idx_pairs   Bankr's DEX-feed pair id → index vault (null for pairs of non-stock indexes)
+ *   idx_txs     one row per indexed transaction, with block order and whether it carries Inphinity's Builder Code
+ *   idx_moves   one wallet's net change in one index in one transaction, and its USD value
+ *   idx_state   when the last sync ran, and its lease
+ */
+import postgres from 'postgres'
+
+export type Sql = postgres.Sql
+
+let client: Sql | undefined
+
+export function db(): Sql {
+  const url = process.env.POSTGRES_URL ?? process.env.DATABASE_URL
+  if (!url) throw new Error('POSTGRES_URL is not set (add Vercel Postgres to the project, or set DATABASE_URL locally).')
+  // prepare: false because the pooled URL goes through a transaction pooler; max 1 because each function instance
+  // handles one request at a time.
+  client ??= postgres(url, { prepare: false, max: 1, idle_timeout: 20, onnotice: () => {} })
+  return client
+}
+
+let migrated: Promise<unknown> | undefined
+
+export function migrate(sql: Sql) {
+  migrated ??= sql.unsafe(`
+    create table if not exists idx_vaults (
+      address text primary key,
+      symbol text not null,
+      name text not null,
+      created_at timestamptz,
+      synced_block bigint
+    );
+    create table if not exists idx_pairs (
+      pair_id text primary key,
+      vault text
+    );
+    create table if not exists idx_txs (
+      hash text primary key,
+      block bigint not null,
+      tx_index int not null,
+      ts timestamptz not null,
+      sender text not null,
+      via_inphinity boolean not null,
+      indexed_at timestamptz not null default now()
+    );
+    create table if not exists idx_moves (
+      tx_hash text not null references idx_txs(hash) on delete cascade,
+      vault text not null references idx_vaults(address),
+      wallet text not null,
+      shares_raw numeric(78, 0) not null,
+      usdc_raw numeric(78, 0) not null,
+      usd double precision not null,
+      nav_per_share double precision,
+      kind text not null check (kind in ('buy', 'sell', 'in', 'out')),
+      estimated boolean not null,
+      primary key (tx_hash, vault, wallet)
+    );
+    create index if not exists idx_moves_wallet on idx_moves (wallet);
+    create index if not exists idx_moves_vault on idx_moves (vault);
+    create table if not exists idx_state (
+      key text primary key,
+      value text not null
+    );
+  `)
+  return migrated
+}

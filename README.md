@@ -28,7 +28,7 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
 | **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
 | **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100). Presets: **Mag 7 at live market-cap weights**, Mag 7 equal, equal weights | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet. Live weights = Chainlink price on Base × shares outstanding from SEC filings (`src/lib/mag7.ts`) |
-| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC | `balanceOf` + `IndexLens.navUsdE18` |
+| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC; cost basis, unrealised and realised P&L (average cost) | `balanceOf` + `IndexLens.navUsdE18`; P&L from `/api/pnl`, built from onchain receipts ([DECISIONS §8](docs/DECISIONS.md)) |
 | **Stocks** (`/stocks`) | The tokenized stocks an index can hold, their price source and pool depth | Bankr component registry |
 
 Every transaction carries the Inphinity **Builder Code** as an ERC-8021 suffix when `VITE_BUILDER_CODE` is set, so
@@ -72,6 +72,28 @@ bun scripts/mag7-weights.ts
 Prints the Magnificent 7's live market-cap weights from the Chainlink feeds on Base (and checks each feed is the
 right stock). Update the share counts in `src/lib/mag7.ts` after each quarter's filings.
 
+### P&L indexer (Postgres)
+
+```bash
+bun test
+```
+
+Unit tests for the receipt decoder and the average-cost ledger.
+
+```bash
+DATABASE_URL=postgres://… bun scripts/pnl-sync.ts
+```
+
+Syncs every stock-index trade from Bankr's swap feed into the database (receipts and NAV read from Base; nothing
+sent), then checks each wallet's ledger against `balanceOf` onchain and prints its P&L and the traction stats.
+
+```bash
+bun run build && DATABASE_URL=postgres://… bun scripts/serve-local.ts
+```
+
+Serves the build and the `/api` functions together on http://localhost:4173, as Vercel does (`bun run dev` has no
+`/api`, so Portfolio shows no P&L columns there).
+
 ## Deploy (www.inphinity.trade)
 
 The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
@@ -80,7 +102,14 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
    Install command `bun install`, build command `bun run build`, output directory `dist`.
 2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
    mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
-3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
+3. **Storage → Postgres** (Vercel's Postgres, run by Neon): create a database and connect it to the project. This sets
+   `POSTGRES_URL`. The tables are created on the first request.
+4. Set `CRON_SECRET` (any long random string) so only Vercel's daily cron can call `/api/sync`. Optional:
+   `INDEXER_RPC_URL`, a Base RPC for the server (otherwise `VITE_RPC_URL`, then the public RPC).
+5. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
+
+`/api/pnl?wallet=0x…` and `/api/stats` are read-only. They catch the indexer up when its data is more than a minute
+old, and the daily cron in `vercel.json` (Hobby plans allow one a day) is the backstop.
 
 ## Repo map
 
@@ -91,7 +120,8 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 | `src/lib/compliance.tsx` | The eligibility gate |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
 | `src/pages/`, `src/components/` | The app |
-| `scripts/` | The no-send smoke and simulation checks |
+| `api/`, `server/` | Vercel functions: the P&L indexer (Bankr swap feed → receipts → Postgres), `/api/pnl`, `/api/stats` |
+| `scripts/` | The no-send smoke and simulation checks, the indexer check (`pnl-sync.ts`) and a local server (`serve-local.ts`) |
 | `contracts/` | The ETHGlobal fund contracts (`IndexFund`, `IndexFactory`, `StockExchange`) with 134 Foundry tests, kept as a testnet demo; not used by the app |
 | `docs/` | Decisions, build log, the Base handoff and Base docs research |
 

@@ -46,6 +46,16 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 |---|---|---|
 | ~03:50 (22:20, 16 Nov) | **Finding + fix: small buys showed a raw revert.** A 1 USDC buy of MAG7 showed `quoteExactInputSingle reverted … 0x6190b2b0`. Decoded: V4Quoter `UnexpectedRevertBytes` → PoolManager `WrappedError(IndexHook, beforeSwap, …)` → **`IndexHook.BuyTooSmall()`** (`0xf6cdef70`); sells have `SellTooSmall()`. Neither the docs nor a view function state the floor. Probing the quoter on all 11 Base indexes: min buy ≈ max($1, $0.25 × basket size) after the index fee (MAG7 / CSUITE / BASE7 $1.76, AI12 / B12 $3.01, SPACE $1.01); MAG7 min sell ≈ 0.0199 shares. The trade box now shows the minimum buy (estimate checked against the quoter), blocks smaller buys with "Try at least $1.76", and turns every Bankr hook error into plain text. No transactions sent | branch `fix/small-buy-quote-error` |
 
+### Tuesday 17 November
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~03:30 (Mon 22:00) | Finding: Bankr prices the stocks with its own signed prices while the NYSE is closed (all seven MAG7 stocks showed `priceSource: "signed"`); the app showed value at NAV but no cost basis or P&L | [DECISIONS §8](DECISIONS.md) |
+| ~04:00 (Mon 22:30) | **Decision (Ramit): P&L from onchain data in Vercel Postgres** (DECISIONS §8 B), not a log of the app's own trades, which would drift (trades elsewhere, redeems, reverted transactions, forged writes) | [DECISIONS §8](DECISIONS.md) |
+| ~04:05 (Mon 22:35) | Findings: the public Base RPC refuses `eth_getLogs`; Bankr's DEX-Screener feed lists every index swap without a key; Base now makes ~5 blocks a second; 14 of 39 stock-index moves come from a wallet other than the transaction sender (ERC-4337 smart wallets), so wallets must come from receipts | [DECISIONS §8](DECISIONS.md) |
+| ~04:10 (Mon 22:40) | **Finding: stock indexes barely trade.** 11–16 Nov: 36 transactions, 17 wallets, ~$3K across MAG7, SPACE, COMPUTE and CSUITE (MAG7: only its creation buy), against ~$21.6K on the BBULL crypto index alone. No transaction carries Inphinity's Builder Code yet | `bun scripts/pnl-sync.ts` |
+| ~04:30 (Mon 23:00) | **P&L indexer + Portfolio P&L:** `server/` (receipt decoder, average-cost ledger, sync, queries), `api/pnl`, `api/stats`, `api/sync` (daily cron; sync on read otherwise), Portfolio cost and unrealised/realised P&L with a balance reconciliation. Local Postgres on live Base data: 36 transactions, **21/21 positions match `balanceOf`**, re-run idempotent; 9 unit tests pass; Playwright at 1280/390 px with two real holders (SPACE −$3.35 on $101.23; CSUITE + COMPUTE), no layout overflow. Nothing sent onchain | this commit |
+
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
@@ -53,7 +63,9 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 - [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL
 - [ ] First real trade from Ramit's wallet (small buy)
 - [ ] ENS names (DECISIONS §6): deferred by Ramit until the Base app ships
-- [ ] Register a Builder Code on dashboard.base.org
+- [ ] Register a Builder Code on dashboard.base.org (no trade carries it yet; `/api/stats` counts them once it is set)
+- [ ] Vercel: add Postgres (Storage tab) to the project and set `CRON_SECRET`; then check `/api/stats` on the deployment
+- [ ] Indexer: read vault `Transfer`/`Redeemed` logs when an RPC with `eth_getLogs` is set (`INDEXER_RPC_URL`), so redeems and transfers count (DECISIONS §8)
 - [ ] Start build-in-public posts on X (tag @buildonbase)
 - [ ] Bankr: create the Inphinity project page; write the Inphinity skill after the mainnet deploy (DECISIONS §4)
 - [x] Inherited lint errors: gone with the fund-specific modules; `oxlint` is clean
