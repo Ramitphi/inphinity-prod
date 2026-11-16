@@ -46,8 +46,10 @@ export function Create() {
 
   const eligible = useMemo(() => (comps.data ?? []).filter((c) => c.eligible), [comps.data])
   const [step, setStep] = useState(1)
-  const [name, setName] = useState('')
-  const [symbol, setSymbol] = useState('')
+  // /create?basket=MUc:4000,SNDKc:3500&name=…&symbol=… (from a Feed proposal) pre-fills the form.
+  const [params] = useState(() => new URLSearchParams(window.location.search))
+  const [name, setName] = useState(() => params.get('name')?.slice(0, 64) ?? '')
+  const [symbol, setSymbol] = useState(() => params.get('symbol')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) ?? '')
   const [chosen, setPicks] = useState<Pick[] | null>(null) // null = untouched
   const [preset, setPreset] = useState<'mag7-cap' | null>(null)
   const [rebalance, setRebalance] = useState<Rebalance>('auto-monthly')
@@ -57,9 +59,14 @@ export function Create() {
   const [firstBuy, setFirstBuy] = useState('105')
 
   // /create?with=NVDAc (from the Stocks page) pre-selects that stock until the user changes the basket.
-  const [want] = useState(() => new URLSearchParams(window.location.search).get('with')?.toLowerCase())
+  const want = params.get('with')?.toLowerCase()
   const wanted = want ? eligible.find((x) => x.symbol.toLowerCase() === want) : undefined
-  const picks: Pick[] = chosen ?? (wanted ? [{ address: wanted.address, bps: 10000 }] : [])
+  const proposed = useMemo(() => {
+    const rows = (params.get('basket') ?? '').split(',').filter(Boolean).map((r) => r.split(':'))
+    const out = rows.map(([s, w]) => ({ c: eligible.find((x) => x.symbol.toLowerCase() === s?.toLowerCase()), bps: Number(w) }))
+    return out.length && out.every((r) => r.c && Number.isInteger(r.bps) && r.bps > 0) ? out.map((r) => ({ address: r.c!.address as string, bps: r.bps })) : undefined
+  }, [params, eligible])
+  const picks: Pick[] = chosen ?? proposed ?? (wanted ? [{ address: wanted.address, bps: 10000 }] : [])
 
   // Picked stocks in board order, with their weights.
   const picked = eligible.filter((c) => picks.some((p) => p.address === c.address))

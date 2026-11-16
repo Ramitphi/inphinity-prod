@@ -258,3 +258,35 @@ input::placeholder, textarea::placeholder { color: #767676; opacity: 1; }
   .dateline { font-size: 16px; }
   .num.big { font-size: 56px; }
 }
+
+/* ===== FEED: news cards that end in one action ===== */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; }
+.chips.tight { margin: 0; gap: 4px; }
+.chip { border: 1px solid var(--ink); background: #fff; padding: 2px 10px; font-size: 19px; cursor: pointer; -webkit-font-smoothing: none; }
+.chip.on { background: var(--ink); color: #fff; }
+.chip.on.no { background: var(--down); border-color: var(--down); text-decoration: line-through; }
+.rules-row { display: flex; gap: 18px; flex-wrap: wrap; }
+.rules-row label { display: flex; flex-direction: column; gap: 4px; }
+.sel { border: 1px solid var(--ink); background: #fff; font: 400 21px var(--num); padding: 2px 8px; width: 120px; }
+.feed { display: grid; gap: 16px; margin-top: 16px; }
+.card { border: 1px solid var(--ink); background: #fff; padding: 12px 14px 10px; min-width: 0; }
+.card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stamp { display: inline-block; border: 1px solid var(--ink); background: var(--wash); padding: 0 6px; margin-right: 4px; color: var(--ink); }
+.headline { font-size: 26px; font-weight: 400; line-height: 1.15; margin: 10px 0 6px; -webkit-text-stroke: .4px currentColor; }
+.summary { font-size: 20px; line-height: 1.35; margin: 0 0 10px; }
+.claim { font-size: 19px; line-height: 1.35; margin: 4px 0; }
+.badge { display: inline-block; min-width: 76px; margin-right: 8px; padding: 0 6px; font-size: 16px; text-transform: uppercase; letter-spacing: .06em; text-align: center; border: 1px solid var(--ink); }
+.badge.fact { background: var(--ink); color: #fff; }
+.badge.opinion { background: #fff; color: var(--ink); border-style: dashed; }
+.act { border-top: 1px solid var(--ink); margin-top: 12px; padding-top: 10px; }
+.act .btn.block { margin: 6px 0; }
+.refuse { border: 1px solid var(--down); background: var(--downbg); color: var(--down); padding: 8px 10px; font-size: 19px; line-height: 1.35; }
+.row-actions { align-items: center; }
+.row-actions.end { justify-content: flex-end; }
+.fine { border-top: 1px dotted var(--hair); margin-top: 10px; padding-top: 6px; font-size: 16px; color: var(--muted); }
+button.link { border: 0; background: none; padding: 0; text-decoration: underline; cursor: pointer; font-size: inherit; }
+@media (max-width: 760px) {
+  .headline { font-size: 23px; }
+  .badge { min-width: 0; }
+}
+.tag.no { color: var(--down); border-color: var(--down); text-decoration: line-through; }

@@ -23,6 +23,7 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 
 | Page | What it does | How |
 |---|---|---|
+| **Feed** (`/feed`) | Mock-up: news on the interests you follow, each story ending in one action that respects your rules (interests, never-hold list, cap per company): buy a live index that fits, create one, or a refusal naming the rule with one-click fixes. Sample stories for now | `src/lib/mandate.ts` (plain-code weights, overlap, refusals) against live Bankr baskets; tagging via Bankr LLM Gateway decision models (`src/lib/news.ts`, `scripts/news-tag.ts`) |
 | **Indexes** (`/`) | Live stock-only indexes on Base (every basket token is a tokenized stock) with NAV, 24h change, volume and Strength (liquidity) | Bankr public API (`kind=stocks`) |
 | **Index** (`/index/<address>`) | Basket with target vs current weights, prices and values; fees; rebalancing; your position | Bankr API + `IndexLens` / vault reads |
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
@@ -71,6 +72,14 @@ bun scripts/mag7-weights.ts
 
 Prints the Magnificent 7's live market-cap weights from the Chainlink feeds on Base (and checks each feed is the
 right stock). Update the share counts in `src/lib/mag7.ts` after each quarter's filings.
+
+```bash
+bun scripts/mandate-check.ts
+```
+
+Checks the Feed's rules (weights sum to 100% within the cap, refusals instead of bending it) and runs the sample
+stories against the live indexes. `bun scripts/news-tag.ts` prints the Bankr decision-model request (it sends only
+when `BANKR_LLM_KEY` is set).
 
 ## Deploy (www.inphinity.trade)
 

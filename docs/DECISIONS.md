@@ -323,3 +323,51 @@ name.
   (`plan/build-propose`).
 - Deploy to Vercel with the Builder Code.
 - A first real trade from Ramit's wallet.
+
+## 8. A news Feed that ends in an action, tagged by Bankr's LLM Gateway (17 Nov 2026; brainstorm, bare bones built)
+
+**Prompt (Ramit):** about ten other projects build custom indexes; how do we stand out? Considered a research agent
+for the Agentic Stock Finance brief ("turn a user's preferences into a researched stock portfolio … including a
+constraint the agent refuses to break"). Then: an Inshorts-style feed. The user sets interests; each story on them
+proposes investing in an existing index that fits, or creating one that doesn't exist yet. Asked whether Bankr's
+inference makes this easier.
+
+**Options weighed for the product:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Builder only (today) | Shipped, simple | Same as the other index builders |
+| B. Research agent: brief → sourced proposal → approve | Matches the Agentic brief word for word | A blank prompt box; users must know what to ask |
+| **C. News Feed with B's rules behind each card** | A reason to come back daily; every story ends in one action; the refusal is visible on real stories | Needs a news source and a server job; only 12 stocks on Base, so many stories end in "nothing to buy" |
+
+**Chosen for the bare bones: C**, keeping B's pieces: a mandate (interests, never-hold list, cap per company,
+amount per bet), Fact/Opinion labels, and plain-code weights and refusals.
+
+**Rules that make it honest:**
+- Order of actions: buy an existing index that fits (≥ 50% shared weight with the story's stocks, and it breaks
+  none of the user's rules) → create one (weights by relevance, water-filled under the cap, 1% floor, 2–20 names) →
+  refuse with the rule that blocks it and one-click fixes. An index that overlaps but breaks a rule is shown as
+  "not offered" with the reason.
+- A model tags; code decides. The model can explain a refusal, never override it.
+- A story that names no stock on Base says "nothing to buy" instead of stretching to related names. Related names
+  are shown only as a labelled assumption.
+
+**Bankr LLM Gateway (`llm.bankr.bot`):** OpenAI- and Anthropic-compatible, many models, paid from LLM credits
+topped up in USDC on Base, with a daily spend budget. Its **decision models** (`/v1/systemone`, e.g.
+`gemini-decision-1` at $0.10 per 1M input tokens, output free) answer typed yes/no, choice and score questions with
+probabilities, which fits tagging stories by theme and stock. It does **not** fetch news or search the web, and the
+`bk_` key must stay server-side (an LLM-only key with a daily budget, never a `VITE_` variable). Using it alongside
+Bankr indexes makes Inphinity a Bankr-stack entry. The Notion page Bankr shared for the campaign could not be read
+from the session (host not allowed), so partner prize terms or credits are unknown.
+
+**Built (bare bones):** `src/lib/mandate.ts`, `src/lib/news.ts`, the `/feed` page with sample stories marked as not
+real news, Create and Trade pre-fill from the Feed, `scripts/mandate-check.ts`, `scripts/news-tag.ts` (dry run until
+a key exists).
+
+**Open for Ramit:**
+- Track: switch to Agentic Stock Finance (recommended: the Feed plus refusals matches its brief), or keep
+  Programmable Stock Markets with the Feed as a feature. A project can win only one track.
+- News sources: SEC 8-K filings and company newsroom RSS (free, primary) first; a paid company-news API optional.
+  Store summaries and links only.
+- A server job (Vercel cron + a small store) to fetch, tag and serve real stories.
+- Create the LLM-only Bankr key and top up a few dollars of credits.
