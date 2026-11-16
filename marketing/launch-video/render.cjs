@@ -12,9 +12,10 @@ const out = process.argv[3] || 'inphinity-launch.mp4';
   await p.goto('file://' + path.resolve(__dirname, 'launch.html'), { waitUntil: 'load' });
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(1500); // fonts + images settle
+  await p.evaluate(() => { if (window.seek) window.seek(0) });
   const dur = await p.evaluate(() => window.DURATION);
   if (process.env.PREVIEW) {
-    for (const t of [1.5, 4, 9, 13.5, 18, 25, 29, 34, 37.5, 42, 50]) {
+    for (const t of (process.env.TIMES || '2,4.5,8,13.5,16.5,20,26,32,36,41,46.5,53').split(',').map(Number)) {
       await p.evaluate((t) => window.seek(t), t);
       await p.screenshot({ path: `poster_${String(t).replace('.', '_')}.png` });
     }
