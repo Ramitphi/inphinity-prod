@@ -134,16 +134,16 @@
     <!-- Closer -->
     <section class="page" id="p-closer">
       <div class="closer">
-        <div class="line1 rv" id="c1">Index tokens from any tokenized stock.</div>
-        <div class="line2 rv" id="c2">US today. <span style="color: var(--down)">Indian next.</span></div>
+        <div class="line1 rv" id="c1">Build your own index of tokenized stocks.</div>
+        <div class="line2 rv" id="c2">US stocks today. <span style="color: var(--down)">More markets as they come onchain.</span></div>
         <div class="url rv" id="c3">inphinity.trade</div>
-        <div class="eyebrow rv" id="c4">Built on Base · Stocks Maxxing Season</div>
-        <div class="note rv" id="c5" style="margin-top: 34px; text-align: center; font-size: 13px; letter-spacing: .04em; text-transform: uppercase">Not available to US persons · Not an offer · No rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</div>
+        <div class="eyebrow rv" id="c4">Built on Base · An entry in Base's Stocks Maxxing Season</div>
+        <div class="note rv" id="c5" style="margin-top: 34px; text-align: center; font-size: 13px; letter-spacing: .04em; text-transform: uppercase">Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or endorsed by Coinbase, Base, Bankr or the companies</div>
       </div>
     </section>
   </main>
   <footer class="foot rv" id="foot">
-    <span>Not available to US persons · Not an offer · No rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</span>
+    <span>Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or endorsed by Coinbase, Base, Bankr or the companies · Disclosures</span>
     <span>Built on Bankr index tokens · Base</span>
   </footer>
   <div id="cursor"></div>
@@ -292,7 +292,7 @@ window.seek = function (t) {
   $('tape').style.animation = 'none';
   $('tape').style.transform = `translateX(${-((t * 60) % tapeW)}px)`;
   document.querySelector('.tape').style.clipPath = `inset(0 ${(1 - easeOut(seg(t, .2, 1.6))) * 100}% 0 0)`;
-  $('side').innerHTML = typed('INDEX TOKENS FROM|ANY TOKENIZED STOCK', seg(t, .6, 2.2)).replace('|', '<br>');
+  $('side').innerHTML = typed('BUILD YOUR OWN INDEX|OF TOKENIZED STOCKS', seg(t, .6, 2.2)).replace('|', '<br>');
   [...$('h1').children].forEach((ch, i) => { const p = easeOut(seg(t, 1.0 + i * .13, 1.4 + i * .13)); ch.style.opacity = p; ch.style.transform = `scale(${lerp(1.8, 1, p)})`; });
   show($('walletBtn'), t, 2.4); show($('dateline'), t, 2.7); show($('nav'), t, 3.0);
   $('foot').style.opacity = 0; // the closer carries the compliance line itself, so the frame stays tight
@@ -301,7 +301,7 @@ window.seek = function (t) {
   if (t >= 5 && t < 15) {
     const u = t - 5;
     $('hl1').textContent = typed('Index tokens of tokenized stocks.', seg(u, .2, 1.6));
-    $('ld1').textContent = typed('One token, a whole basket of real Coinbase tokenized stocks on Base.', seg(u, 1.5, 3.0));
+    $('ld1').textContent = typed('One token, a whole basket of Coinbase-issued tokenized stocks on Base.', seg(u, 1.5, 3.0));
     show($('th1'), u, 2.6);
     D.indexes.forEach((i, k) => show($('row-' + i.symbol), u, 3.0 + k * .5));
     show($('nt1'), u, 5.2);
@@ -360,7 +360,7 @@ window.seek = function (t) {
   // Stack (44–50)
   if (t >= 44 && t < 50) {
     const u = t - 44;
-    $('hl4').textContent = typed('Real stocks. Real prices. Your keys.', seg(u, .1, 1.4));
+    $('hl4').textContent = typed('Tokenized stocks. Live prices. Your keys.', seg(u, .1, 1.4));
     $('ld4').textContent = typed('No middleman, no lockups. Exit any time.', seg(u, 1.2, 2.2));
     STACK.forEach((_, k) => show($('sk-' + k), u, 1.6 + k * .4));
   }

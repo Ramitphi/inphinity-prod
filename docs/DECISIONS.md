@@ -323,3 +323,38 @@ name.
   (`plan/build-propose`).
 - Deploy to Vercel with the Builder Code.
 - A first real trade from Ramit's wallet.
+
+## 8. Compliance pass for the live product: location block, disclosures, wording (17 Nov 2026; built, awaiting Ramit's review)
+
+**Why:** an audit of the Stocks Maxxing rules (Ramit asked, 16 Nov) found that the only US control was a checkbox,
+against the FAQ's *"projects that enable trading for US users are not eligible"*. It also found wording that could
+imply endorsement or shareholder rights, against Rules §6: *"not misrepresent any relationship with, or endorsement by,
+Sponsor, any Partner, any issuer… Submissions must not claim to give rights in an underlying public company"*.
+
+**US and restricted locations: options weighed**
+
+| Option | For | Against |
+|---|---|---|
+| Checkbox only (before) | No infrastructure | Weakest; a judge could read it as "enables trading for US users" |
+| Block the whole site by IP | Strongest | Base's judges are likely US-based and couldn't open the live product |
+| **Block writes by IP, keep pages readable** (chosen) | Judges can browse; no US trading; checkbox stays as layer 2 | VPNs get around it; needs Vercel middleware (checked only on a deploy) |
+| Coinbase Verified Country attestation | Onchain proof | Coinbase says not for compliance use; adds friction |
+
+Restricted: the US and territories, the UK, Cuba, Iran, North Korea, Syria (kept conservatively), and Crimea,
+Sevastopol, Donetsk and Luhansk (`src/lib/geo.ts`). Ramit should review the list, ideally with counsel.
+
+**Wording**
+
+| Before | After | Why |
+|---|---|---|
+| Masthead: "Index tokens from any tokenized stock" | "Build your own index of tokenized stocks" | "Any" overclaims (Bankr allows about 12) |
+| Page title: "Index funds… Testnet" | "Build your own index of tokenized stocks" | "Fund" suggests a collective investment scheme; not testnet |
+| "real Coinbase tokenized stocks", "redeemed for the stocks themselves" | "Coinbase-issued tokenized stocks", "the tokenized stocks it holds" | Not shares |
+| Footer: "Not affiliated with Coinbase, Bankr or the companies" | Adds Base and "or endorsed by", plus a Disclosures link | Base is the sponsor |
+| Video: "Real stocks. Real prices." | "Tokenized stocks. Live prices." | No implied ownership |
+| Video: "US today. Indian next." | "US stocks today. More markets as they come onchain." | Read as "available in the US"; Indian tokenized stocks don't exist on Base |
+| Video: "Built on Base · Stocks Maxxing Season" | "Built on Base · An entry in Base's Stocks Maxxing Season" | States participation, not affiliation (Rules §11) |
+| Creator descriptions shown as page copy | Labelled "From the index's creator, not Inphinity" | Third-party claims aren't ours |
+
+Also: a `/disclosures` page (eligibility, what Inphinity is, what the tokens are and are not, risks, not an offer, no
+affiliation, data), and an original ∞ favicon (no Base or Coinbase marks).

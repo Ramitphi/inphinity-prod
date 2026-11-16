@@ -39,7 +39,11 @@ export function Stocks() {
           ))}
         </tbody>
       </table>
-      <div className="note">Not available to US persons. Tokenized stocks give no ownership or voting rights in the companies. Inphinity is not affiliated with Coinbase, Bankr or any listed company.</div>
+      <div className="note">
+        Not available to US persons. Tokenized stocks are tokens issued by a third party, not shares: they give no ownership or
+        voting rights in the companies. Inphinity is not affiliated with or endorsed by Coinbase, Base, Bankr or any listed
+        company. <Link to="/disclosures">Disclosures</Link>
+      </div>
     </>
   )
 }

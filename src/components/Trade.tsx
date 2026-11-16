@@ -128,7 +128,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         {tooCostly && <div className="alert">This trade costs more than the index fee plus {MAX_EXTRA_COST}%. Try a smaller amount.</div>}
         {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
 
-        {!elig.ok ? <EligibilityBox onConfirm={elig.confirm} /> : (
+        {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
           <button
             className={`btn block ${side === 'sell' ? 'sell on' : 'solid'}`}
             data-testid="trade-submit"

@@ -39,12 +39,15 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~22:15 (16:45) | **Launch video: original score added** (Ramit: aspirational, settled, no rush). `score.py` synthesises the music from scratch (72 bpm, D major pad progression, plucked arpeggio, sub bass, swell into the closer, shimmer) plus on-cue UI sounds (tape ticks, masthead stamps, tile taps, rubber stamps, redeem click). Mix revised after a spectrogram check (whoosh tamed, pad and arpeggio opened up, bigger swell): -14.9 LUFS, LRA 5.8 LU, peak -0.9 dBFS; muxed as AAC 192 kbps. No licensed material | `marketing/launch-video/score.py` |
 | ~23:00 (17:30) | **Launch video: lofi score** (Ramit: lofi, a bit upbeat, more engaging, same music). Same four chords at 88 bpm with swung 8ths: Rhodes comping with tape wow, warm sidechained bass, a soft boom-bap kit, a bell hook from 30 s, vinyl crackle; intro build, a breakdown under "the stack", a closer and a ring-out. Rebalanced once after a spectrogram check (softer, darker drums; fuller keys). -13.0 LUFS, peak -1.0 dBFS | `marketing/launch-video/score.py` |
 | ~23:30 (18:00) | **Launch video: aspirational, upbeat score replaces the lofi one** (Ramit: drift away from lofi; aspirational and a bit upbeat). 96 bpm so bars land on the scene cuts; D–A/C#–Bm–G; bright saw pads, 16th pluck arpeggio, octave bass, piano, four-on-the-floor kick with claps and shaker, crashes and snare-roll builds, a lead melody from 30 s doubled in the closer. Rebalanced once after a spectrogram check (kick, claps and crashes down; pads, arpeggio and lead up). -14.6 LUFS, peak -0.9 dBFS | `marketing/launch-video/score.py` |
+| ~03:50 Tue 17 Nov (22:20) | **Compliance pass for the live product** (Ramit): rules audit against base.org/stocksmaxxing/rules; a Vercel middleware tags the visitor's country and trading and creating are off in the US, the UK and sanctioned regions (pages stay readable); `/disclosures` page; masthead tagline "Build your own index of tokenized stocks"; footer names Base and links the disclosures; creator descriptions labelled; launch-video copy fixed (no "Real stocks", no "US today"). `bun test` 6/6, typecheck, oxlint, build pass; Playwright on live data at 1280/390 px with and without a US cookie: gate blocks US and Crimea, allows India, no console errors | [DECISIONS §8](DECISIONS.md) |
 
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
 - [ ] Confirm whether MAG7 (`0x4a2f…591f`, creator `0xf762…0abb`) is Ramit's
-- [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL
+- [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL; check the `inphinity_geo` cookie is set (middleware live)
+- [ ] Re-render the launch video with the new copy
+- [ ] Ramit: review the restricted-countries list (`src/lib/geo.ts`) and the `/disclosures` text, ideally with counsel
 - [ ] First real trade from Ramit's wallet (small buy)
 - [ ] ENS names (DECISIONS §6): deferred by Ramit until the Base app ships
 - [ ] Register a Builder Code on dashboard.base.org
