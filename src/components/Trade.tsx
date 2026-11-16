@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useAccount } from 'wagmi'
-import { type Address } from 'viem'
-import { BANKR, encodeSwap, lensAbi, quoterAbi, vaultAbi, withSlippage, zeroForOne, USDC_DECIMALS, SHARE_DECIMALS, type IndexDetail, type PoolKey } from '../lib/bankr'
+import { formatUnits, type Address } from 'viem'
+import { BANKR, encodeSwap, findMinBuy, lensAbi, quoterAbi, vaultAbi, withSlippage, zeroForOne, USDC_DECIMALS, SHARE_DECIMALS, type IndexDetail, type PoolKey } from '../lib/bankr'
 import { useTx } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
@@ -15,6 +15,8 @@ type Side = 'buy' | 'sell' | 'redeem'
 const SLIPPAGE_BPS = 100 // 1% below the quote
 /** Bankr's own app refuses trades costing more than the index fee plus 1.5%; Inphinity does the same. */
 const MAX_EXTRA_COST = 1.5
+/** Unix time `seconds` from now, for the router deadline. */
+const deadlineIn = (seconds: number) => BigInt(Math.floor(Date.now() / 1000) + seconds)
 
 export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const index = d.address
@@ -35,9 +37,25 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const balance = side === 'buy' ? usdc.data : shares.data
   const tooMuch = balance !== undefined && amt > balance
 
+  // Bankr's hook refuses buys under a floor that grows with the basket size (BuyTooSmall); find it once per index.
+  const minBuy = useQuery({
+    queryKey: ['minBuy', index],
+    enabled: !!tx.client && !!pool.data && side === 'buy',
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => findMinBuy((a) => quoteSwap(tx.client!, pool.data!, BANKR.usdc, a), d.components.length, d.feeBps),
+  })
+  const minBuyUsdc = minBuy.data ? formatUnits(minBuy.data, USDC_DECIMALS) : undefined
+  const belowMin = side === 'buy' && !!minBuy.data && amt > 0n && amt < minBuy.data
+  const byAddr = new Map(d.components.map((c) => [c.address.toLowerCase(), c]))
+  const errCtx = {
+    minBuyUsdc,
+    symbolOf: (t: Address) => { const c = byAddr.get(t.toLowerCase()); return c && (c.isStock ? ticker(c.symbol) : c.symbol) },
+  }
+
   const quote = useQuery({
     queryKey: ['quote', index, side, debounced.toString()],
-    enabled: !!tx.client && !!pool.data && debounced > 0n,
+    enabled: !!tx.client && !!pool.data && debounced > 0n && !(side === 'buy' && !!minBuy.data && debounced < minBuy.data),
     retry: false,
     refetchInterval: 15_000,
     queryFn: async () => side === 'redeem'
@@ -73,8 +91,8 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
       if (!(await tx.ensurePermit2(currencyIn, amt, symbol))) return
       // Fresh quote right before sending, so the minimum reflects the latest prices.
       let fresh: bigint
-      try { fresh = await quoteSwap(tx.client!, pool.data!, currencyIn, amt) } catch (e) { toast.error(friendlyError(e)); return }
-      const deadline = BigInt(Math.floor(Date.now() / 1000) + 600)
+      try { fresh = await quoteSwap(tx.client!, pool.data!, currencyIn, amt) } catch (e) { toast.error(friendlyError(e, errCtx)); return }
+      const deadline = deadlineIn(600)
       const r = await tx.sendRaw(side === 'buy' ? `Buy ${d.symbol}` : `Sell ${d.symbol}`, {
         to: BANKR.universalRouter, data: encodeSwap(pool.data!, currencyIn, amt, withSlippage(fresh, SLIPPAGE_BPS), deadline),
       })
@@ -84,7 +102,6 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   }
 
   const label = side === 'buy' ? `Buy ${d.symbol}` : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
-  const byAddr = new Map(d.components.map((c) => [c.address.toLowerCase(), c]))
 
   return (
     <div className="box">
@@ -104,7 +121,8 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         </div>
         <AmountInput id="trade-amount" value={amount} onChange={setAmount} unit={side === 'buy' ? 'USDC' : d.symbol} decimals={side === 'buy' ? 6 : 8} bad={tooMuch} />
 
-        {side !== 'redeem' && quote.data !== undefined && debounced > 0n && (
+        {side === 'buy' && minBuyUsdc && <KV k="Minimum buy">{minBuyUsdc} USDC</KV>}
+        {side !== 'redeem' && quote.data !== undefined && debounced > 0n && !belowMin && (
           <>
             <KV k="You get (about)">{side === 'buy' ? `${units(quote.data as bigint, 18)} ${d.symbol}` : `${units(quote.data as bigint, 6)} USDC`}</KV>
             <KV k="Cost vs NAV">{cost === undefined ? '—' : pct(-cost)}</KV>
@@ -124,7 +142,9 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
             . Free, and works even when trading is paused.
           </div>
         )}
-        {quote.error && debounced > 0n && <div className="alert">{friendlyError(quote.error)}</div>}
+        {belowMin ? (
+          <div className="alert" data-testid="trade-error">This amount is too small for every stock in the basket to fill. Try at least ${minBuyUsdc}.</div>
+        ) : quote.error && debounced > 0n && <div className="alert" data-testid="trade-error">{friendlyError(quote.error, errCtx)}</div>}
         {tooCostly && <div className="alert">This trade costs more than the index fee plus {MAX_EXTRA_COST}%. Try a smaller amount.</div>}
         {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
 
@@ -132,7 +152,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
           <button
             className={`btn block ${side === 'sell' ? 'sell on' : 'solid'}`}
             data-testid="trade-submit"
-            disabled={!address || amt === 0n || tooMuch || !!blocked || tooCostly || (side !== 'redeem' && !quote.data) || !!tx.busy}
+            disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || tooCostly || (side !== 'redeem' && !quote.data) || !!tx.busy}
             onClick={() => void submit()}
           >
             {!address ? 'Connect wallet' : tx.busy ?? label}
