@@ -1,10 +1,10 @@
 # Inphinity on Base
 
-**Index tokens from any tokenized stock: US today, Indian next.**
+**Build your own index of tokenized stocks on Base.**
 
 Inphinity is the app for building and holding **stock indexes on Base**. Pick tokenized stocks and weights, and one
-transaction deploys an index token that holds the real Coinbase tokenized stocks. Anyone can buy it with USDC, sell it,
-or redeem it for the stocks themselves at any time.
+transaction deploys an index token that holds Coinbase-issued tokenized stocks. Anyone eligible can buy it with USDC, sell
+it, or redeem it for the tokenized stocks it holds at any time.
 
 Under the hood every index is a **Bankr index token** ([docs](https://docs.bankr.bot/token-launching/index-tokens)):
 an ERC-20 vault holding a basket of 2–20 tokens, traded through Uniswap v4 pools with Bankr's hook, priced by
@@ -32,8 +32,12 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | **Stocks** (`/stocks`) | The tokenized stocks an index can hold, their price source and pool depth | Bankr component registry |
 
 Every transaction carries the Inphinity **Builder Code** as an ERC-8021 suffix when `VITE_BUILDER_CODE` is set, so
-the activity is attributed to Inphinity onchain. Before the first transaction, each browser confirms it is not a US
-person and not in the US, the UK or a sanctioned region (a self-attestation).
+the activity is attributed to Inphinity onchain.
+
+**Eligibility, in two layers.** On Vercel, `middleware.ts` tags each visitor's country from IP geolocation; in the US
+(and its territories), the UK or a sanctioned country or region, trading and creating are turned off and the pages stay
+readable (`src/lib/geo.ts`). Everyone else confirms, before their first transaction, that they are 18+, not a US person
+and not in a restricted place (a self-attestation, stored per browser). Full text: `/disclosures`.
 
 ## Run locally
 
@@ -81,6 +85,8 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
    mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
 3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
+4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
+   `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.
 
 ## Repo map
 
@@ -88,7 +94,8 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 |---|---|
 | `src/lib/bankr.ts` | Bankr and Uniswap addresses on Base, ABI fragments, the Bankr API client, swap encoding |
 | `src/lib/tx.tsx` | Sends transactions: chain switch, simulation, Builder Code suffix, Permit2 approvals |
-| `src/lib/compliance.tsx` | The eligibility gate |
+| `src/lib/compliance.tsx`, `src/lib/geo.ts`, `middleware.ts` | The eligibility gate: restricted countries and regions, the Vercel middleware that tags the visitor's country, the self-attestation |
+| `src/pages/Disclosures.tsx` | Who can use it, what the tokens are and are not, risks, no affiliation (`/disclosures`) |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
 | `src/pages/`, `src/components/` | The app |
 | `scripts/` | The no-send smoke and simulation checks |
@@ -99,7 +106,8 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 
 - **Not securities advice, not an offer.** Index tokens and tokenized stocks give no ownership, voting or other rights
   in the companies. Inphinity is not affiliated with or endorsed by Coinbase, Base, Bankr or any listed company.
-- **Not for US persons.** The gate is a self-attestation, not a verification.
+- **Not for US persons.** The location check uses IP geolocation (a VPN gets around it) and the rest is a
+  self-attestation; neither is identity verification.
 - **Bankr dependency.** Indexes run on Bankr's contracts, prices and API; Bankr can pause buys or sells (redeeming for
   the basket always works). Creating an index needs a first buy of at least $100, locks the creator's own tokens for 24
   hours, and the fee can never be changed.
