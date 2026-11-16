@@ -118,14 +118,17 @@ time = PROG_START
 k = 0
 while time < DUR:
     root, notes, _ = CHORDS[k % 4]
-    intensity = 0.55 + 0.45 * min(1, max(0, (time - 40) / 12))  # swell from 40 s
+    intensity = 0.45 + 0.55 * min(1, max(0, (time - 36) / 14))  # swell from 36 s into the closer
     for j, nmid in enumerate(notes):
-        v = pad_voice(midi(nmid), CHORD_LEN + 2.5, 0.055 * intensity * (0.8 if j else 1.0))
-        add(lp_fft(v, 1400 + 800 * intensity), time, pan=(-0.5 + j * 0.25))
+        v = pad_voice(midi(nmid), CHORD_LEN + 2.5, 0.11 * intensity * (0.85 if j else 1.0))
+        add(lp_fft(v, 2200 + 2600 * intensity), time, pan=(-0.5 + j * 0.25))
+        if time >= 43:  # an octave above joins for the last chords
+            v2 = pad_voice(midi(nmid + 12), CHORD_LEN + 2.5, 0.035 * intensity)
+            add(lp_fft(v2, 5000), time, pan=(0.5 - j * 0.25))
     # sub bass: sine an octave below, gentle attack
     n = int((CHORD_LEN + 0.8) * SR)
     i = np.arange(n) / SR
-    sub = np.sin(2 * np.pi * midi(root) * i) * env(n, 0.35, 0, 1, 0.8, CHORD_LEN) * 0.16 * (0.9 + 0.1 * intensity)
+    sub = np.sin(2 * np.pi * midi(root) * i) * env(n, 0.35, 0, 1, 0.8, CHORD_LEN) * 0.09 * (0.9 + 0.1 * intensity)
     add(sub, time)
     time += CHORD_LEN
     k += 1
@@ -148,7 +151,7 @@ while time < 56.0:
     note = pattern[pos % len(pattern)]
     busy = 1.0 if (15 <= time < 44) else 0.7
     vel = (0.8 + 0.2 * np.sin(pos * 1.3)) * busy
-    add(pluck(midi(note), gain=0.075 * vel), time, pan=(-0.35 if pos % 2 else 0.35))
+    add(pluck(midi(note), gain=0.11 * vel), time, pan=(-0.35 if pos % 2 else 0.35))
     pos += 1
     time += step
 
@@ -158,7 +161,7 @@ i = np.arange(n) / SR
 shimmer = np.zeros(n)
 for nmid in (D + 24, Fs + 24, A + 24, E + 36):
     shimmer += np.sin(2 * np.pi * midi(nmid) * i + rng.uniform(0, 6)) * (1 + 0.3 * np.sin(2 * np.pi * 0.2 * i))
-shimmer *= env(n, 3.0, 0, 1, 2.0, 6.0) * 0.03
+shimmer *= env(n, 3.0, 0, 1, 2.0, 6.0) * 0.06
 add(shimmer, 50.0)
 
 MUSIC_L, MUSIC_R = L.copy(), R.copy()
@@ -214,7 +217,7 @@ n = int(1.6 * SR)
 i = np.arange(n) / SR
 noise = rng.standard_normal(n)
 sweep = i / 1.6  # the band opens up as the sliders glide
-whoosh = hp_fft(lp_fft(noise, 1200) * (1 - sweep) + lp_fft(noise, 3700) * sweep, 300) * np.sin(np.pi * sweep) * 0.05
+whoosh = hp_fft(lp_fft(noise, 900) * (1 - sweep) + lp_fft(noise, 2600) * sweep, 400) * np.sin(np.pi * sweep) * 0.012
 add(whoosh, 22.5)
 # NAV count-up 30.6–31.8: a gentle riser tone
 n = int(1.3 * SR)
