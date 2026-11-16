@@ -114,12 +114,12 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         <div className="lbl">
           <span>{side === 'buy' ? 'You pay' : `${d.symbol} to ${side}`}</span>
           {balance !== undefined && (
-            <button onClick={() => setAmount(side === 'buy' ? toNum(balance, 6).toString() : toNum(balance, 18).toString())}>
+            <button onClick={() => setAmount(formatUnits(balance, decimals))}>
               Balance {units(balance, decimals)}
             </button>
           )}
         </div>
-        <AmountInput id="trade-amount" value={amount} onChange={setAmount} unit={side === 'buy' ? 'USDC' : d.symbol} decimals={side === 'buy' ? 6 : 8} bad={tooMuch} />
+        <AmountInput id="trade-amount" value={amount} onChange={setAmount} unit={side === 'buy' ? 'USDC' : d.symbol} decimals={decimals} bad={tooMuch} />
 
         {side === 'buy' && minBuyUsdc && <KV k="Minimum buy">{minBuyUsdc} USDC</KV>}
         {side !== 'redeem' && quote.data !== undefined && debounced > 0n && !belowMin && (
