@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 """
-Original lofi score + sound design for the Inphinity launch video, synthesised from scratch (no samples, no licensed
+Original score + sound design for the Inphinity launch video, synthesised from scratch (no samples, no licensed
 music) and synced to the scene times in launch.html.
 
   python3 marketing/launch-video/score.py [out.wav]
 
-Mood: lofi, a little upbeat, engaging but unhurried. 88 bpm, D major, swung 8ths. Same harmony as the first score:
-Dmaj9 → Bm11 → Gmaj7(9) → Asus2, two bars each.
+Mood: aspirational and a bit upbeat; bright, open, forward-moving. 96 bpm, so one bar is exactly 2.5 s and every
+section change lands on a scene cut (5, 15, 30, 45, 50 s). D major, the uplifting I–V–vi–IV: D → A/C# → Bm → G,
+one bar each.
 
-Layers: a warm pad; Rhodes-style chord comping with tremolo and tape wow; a round bass that ducks under the kick
-(sidechain); a boom-bap kit (kick, soft snare, swung hats with ghost notes); a soft bell hook from 30 s; vinyl
-crackle and hiss; a gentle lowpass and saturation on the master.
+Layers: bright detuned-saw pads that pump gently with the kick; a 16th-note pluck arpeggio, ping-ponged; a pulsing
+octave bass; a clean four-on-the-floor kick, claps on 2 and 4, off-beat hats, a 16th shaker; crashes at section
+starts; snare-roll builds and risers into Create and the closer; a soaring lead melody from the MAG7 scene, doubled
+an octave up in the closer.
 
-Arrangement (bars of 2.73 s):
-  0–5.5 s     intro: pad, keys, crackle; hats and a filtered kick creep in from 2.7 s
-  5.5–43.6 s  groove (Indexes → Create → MAG7); arpeggio from 15 s; hook from 30 s
-  43.6–49.1 s breakdown under "the stack": kick and snare drop out, hats and keys stay, a riser builds
-  49.1–54.5 s closer: full groove with the hook and a shimmer
-  54.5–58 s   drums stop, the last chord rings out and fades
+Arrangement (bars of 2.5 s):
+  0–5 s     intro: pads swell in, the arpeggio rises through an opening filter
+  5–15 s    Indexes: kick, hats, bass pulse, arpeggio; claps join at 10 s; snare roll into 15 s
+  15–30 s   Create: full groove, crash, shaker, piano stabs
+  30–45 s   MAG7: the lead melody enters, crash
+  45–50 s   "the stack": breakdown, drums out, pads and piano breathe, a riser and roll build into the closer
+  50–55 s   closer: everything, crash, the lead doubled an octave up
+  55–58 s   the final D chord rings out with a shimmer and fades
 
 UI sounds land on the picture (tape ticks, masthead stamps, typing, tile taps, rubber stamps, redeem click).
 """
@@ -27,13 +31,12 @@ import numpy as np
 
 SR = 48_000
 DUR = 58.0
-BPM = 88
-BEAT = 60 / BPM
-BAR = 4 * BEAT
-SWING = 0.09  # fraction of a beat the off-beat 8ths are delayed
+BPM = 96
+BEAT = 60 / BPM          # 0.625 s
+BAR = 4 * BEAT           # 2.5 s
 N = int(SR * DUR)
 T = np.arange(N) / SR
-rng = np.random.default_rng(11)
+rng = np.random.default_rng(21)
 
 
 def midi(n):
@@ -52,10 +55,10 @@ def hp_fft(x, cutoff, order=2):
     return np.fft.irfft(X / np.sqrt(1 + (cutoff / np.maximum(f, 1e-6)) ** (2 * order)), n=len(x))
 
 
-def reverb(x, seconds=2.2, mix=0.3, pre=0.015):
+def reverb(x, seconds=2.4, mix=0.3, pre=0.02):
     n = int(seconds * SR)
     ir = rng.standard_normal(n) * np.exp(-np.arange(n) / SR * (6 / seconds))
-    ir = lp_fft(ir, 4000)
+    ir = lp_fft(ir, 7000)
     ir[: int(pre * SR)] = 0
     ir /= np.sqrt(np.sum(ir ** 2)) * 6
     wet = np.fft.irfft(np.fft.rfft(x, len(x) + n) * np.fft.rfft(ir, len(x) + n))[: len(x)]
@@ -63,14 +66,12 @@ def reverb(x, seconds=2.2, mix=0.3, pre=0.015):
 
 
 class Bus:
-    """A stereo bus to mix sounds into."""
-
     def __init__(self):
         self.L = np.zeros(N)
         self.R = np.zeros(N)
 
     def add(self, sig, start, pan=0.0):
-        i0 = int(start * SR)
+        i0 = int(round(start * SR))
         if i0 >= N or i0 + len(sig) <= 0:
             return
         if i0 < 0:
@@ -81,219 +82,246 @@ class Bus:
         self.R[i0 : i0 + len(sig)] += sig * np.sin(g)
 
 
-music, drums, sfx = Bus(), Bus(), Bus()
-
-# ── timing helpers ───────────────────────────────────────────────────────────────────────────────────────────
-def at(bar, beat):
-    """Time of a beat position in a bar, with swing applied to off-beat 8ths."""
-    frac = beat % 1
-    swing = SWING if abs(frac - 0.5) < 1e-6 else 0
-    return bar * BAR + (beat + swing) * BEAT
+synths, drums, lead, sfx = Bus(), Bus(), Bus(), Bus()
 
 
-N_BARS = int(DUR / BAR) + 1
-GROOVE = range(2, 16)       # 5.45 → 43.6 s
-BREAK = range(16, 18)       # 43.6 → 49.1 s
-CLOSER = range(18, 20)      # 49.1 → 54.5 s
-D, E, Fs, G, A, B, Cs = 62, 64, 66, 67, 69, 71, 73
-CHORDS = [  # (bass root, pad/keys voicing, arp notes, hook notes with beats)
-    (D - 24, [D, Fs, A, Cs, E + 12], [D, A, Cs + 12, E + 12], [(0, A + 12), (1.5, Fs + 12), (2.5, E + 12), (3.5, D + 12)]),
-    (B - 24, [B - 12, D, Fs, A, E + 12], [B - 12, Fs, A, E + 12], [(0, Fs + 12), (1.5, D + 12), (2.5, E + 12), (3.5, B)]),
-    (G - 24, [G - 12, B - 12, D, Fs, A], [G - 12, D, Fs, A + 12], [(0, D + 12), (1.5, B), (2.5, A), (3.5, Fs)]),
-    (A - 24, [A - 12, B - 12, E, A, B], [A - 12, E, B, E + 12], [(0, E + 12), (1.5, B), (2, A), (3, E + 12)]),
+def at(bar, beat=0.0):
+    return bar * BAR + beat * BEAT
+
+
+# ── harmony: D → A/C# → Bm → G, one bar each ───────────────────────────────────────────────────────────────
+D4, E4, Fs4, G4, A4, B4, Cs5, D5, E5, Fs5, G5, A5, B5 = 62, 64, 66, 67, 69, 71, 73, 74, 76, 78, 79, 81, 83
+CHORDS = [
+    # bass root, pad voicing, arpeggio notes
+    (38, [D4, Fs4, A4, D5, E5], [D4, Fs4, A4, D5, Fs5, A4]),      # D(add9)
+    (37, [Cs5 - 12, E4, A4, Cs5, E5], [A4 - 12, E4, A4, Cs5, E5, A4]),  # A/C#
+    (35, [D4, Fs4, B4, D5, Fs5], [B4 - 12, Fs4, B4, D5, Fs5, B4]),   # Bm
+    (31, [D4, G4, B4, D5, A5 - 12], [G4 - 12, D4, G4, B4, D5, G4]),  # G(add9)
+]
+chord_of = lambda bar: CHORDS[bar % 4]
+
+# Lead melody, one phrase per 4 bars: (bar offset, beat, midi, beats long)
+PHRASE = [
+    (0, 0, A5, 1.5), (0, 1.5, Fs5, 0.5), (0, 2, E5, 1), (0, 3, D5, 1),
+    (1, 0, E5, 2), (1, 2, Cs5 + 12 - 12, 1), (1, 3, E5, 1),
+    (2, 0, Fs5, 1.5), (2, 1.5, D5, 0.5), (2, 2, B4, 1), (2, 3, D5, 1),
+    (3, 0, D5, 1), (3, 1, E5, 1), (3, 2, Fs5, 2),
 ]
 
-
-def chord_of(bar):
-    return CHORDS[(bar // 2) % 4]
-
-
 # ── instruments ──────────────────────────────────────────────────────────────────────────────────────────────
-def wow(i, depth=0.0025, rate=0.55, phase=0.0):
-    """Tape wow: slow pitch drift, returned as an integrated phase multiplier."""
-    return 1 + depth * np.sin(2 * np.pi * rate * i + phase)
+def saw(freq, i, phase=0.0):
+    return 2 * ((freq * i + phase) % 1) - 1
 
 
-def pad_note(freq, seconds, gain):
+def pad(freq, seconds, gain, cutoff=3200):
     n = int(seconds * SR)
     i = np.arange(n) / SR
-    out = np.zeros(n)
-    for det, g in ((-6, .6), (0, 1), (6, .6)):
-        f = freq * 2 ** (det / 1200)
-        ph = 2 * np.pi * np.cumsum(f * wow(i, phase=det)) / SR + rng.uniform(0, 6.28)
-        out += g * (0.6 * np.sin(ph) + 0.4 * (2 / np.pi) * np.arcsin(np.sin(ph)))
-    a = np.minimum(1, i / 1.2) * np.minimum(1, np.maximum(0, (seconds - i) / 1.5))
+    out = sum(saw(freq * 2 ** (d / 1200), i, rng.uniform()) for d in (-14, -7, 0, 7, 14)) / 5
+    out = lp_fft(out, cutoff)
+    a = np.minimum(1, i / 0.35) * np.minimum(1, np.maximum(0, (seconds - i) / 0.6))
     return out * a * gain
 
 
-def rhodes(freq, seconds, gain):
+def pluck(freq, gain, brightness=4500, length=0.32):
+    n = int(length * SR)
+    i = np.arange(n) / SR
+    tone = 0.6 * saw(freq, i) + 0.4 * np.sin(2 * np.pi * freq * i)
+    return lp_fft(tone, brightness) * (1 - np.exp(-i * 900)) * np.exp(-i * 11) * gain
+
+
+def piano(freq, seconds, gain):
     n = int(seconds * SR)
     i = np.arange(n) / SR
-    ph = 2 * np.pi * np.cumsum(freq * wow(i)) / SR
-    tone = np.sin(ph) + 0.3 * np.sin(2 * ph) * np.exp(-i * 4) + 0.1 * np.sin(3 * ph) * np.exp(-i * 8) + 0.05 * np.sin(7.1 * ph) * np.exp(-i * 25)
-    e = (1 - np.exp(-i * 250)) * np.exp(-i * 1.5) * np.minimum(1, np.maximum(0, (seconds - i) / 0.08))
-    trem = 1 + 0.12 * np.sin(2 * np.pi * 4.2 * i)
-    return tone * e * trem * gain
+    tone = np.sin(2 * np.pi * freq * i) + 0.4 * np.sin(4 * np.pi * freq * i) * np.exp(-i * 3) + 0.15 * np.sin(6 * np.pi * freq * i) * np.exp(-i * 6)
+    return tone * (1 - np.exp(-i * 600)) * np.exp(-i * 1.4) * np.minimum(1, np.maximum(0, (seconds - i) / 0.2)) * gain
 
 
-def bell(freq, seconds, gain):
+def lead_note(freq, seconds, gain):
     n = int(seconds * SR)
     i = np.arange(n) / SR
-    ph = 2 * np.pi * np.cumsum(freq * wow(i, 0.002, 0.7)) / SR
-    tone = np.sin(ph) + 0.25 * np.sin(2 * ph) + 0.12 * np.sin(ph * 3.01) * np.exp(-i * 5)
-    return tone * (1 - np.exp(-i * 300)) * np.exp(-i * 2.4) * gain
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.2 * i) * np.minimum(1, i / 0.4)
+    ph = np.cumsum(freq * vib) / SR
+    tone = 0.55 * np.sin(2 * np.pi * ph) + 0.3 * (2 * (ph % 1) - 1) + 0.15 * np.sin(4 * np.pi * ph)
+    tone = lp_fft(tone, 5200)
+    e = np.minimum(1, i / 0.02) * (0.75 + 0.25 * np.exp(-i * 4)) * np.minimum(1, np.maximum(0, (seconds - i) / 0.12))
+    return tone * e * gain
 
 
-def bass_note(freq, seconds, gain):
+def bass(freq, seconds, gain):
     n = int(seconds * SR)
     i = np.arange(n) / SR
-    tone = np.sin(2 * np.pi * freq * i) + 0.18 * np.sin(4 * np.pi * freq * i)
-    e = (1 - np.exp(-i * 120)) * np.exp(-i * 0.9) * np.minimum(1, np.maximum(0, (seconds - i) / 0.05))
-    return np.tanh(tone * 1.4) * e * gain
+    tone = np.sin(2 * np.pi * freq * i) + 0.35 * saw(freq, i)
+    tone = lp_fft(tone, 700)
+    return tone * np.minimum(1, i / 0.005) * np.exp(-i * 2.5) * np.minimum(1, np.maximum(0, (seconds - i) / 0.03)) * gain
 
 
-def kick(gain=0.55):
-    n = int(0.45 * SR)
+def kick(gain=0.5):
+    n = int(0.35 * SR)
     i = np.arange(n) / SR
-    f = 48 + 75 * np.exp(-i * 28)
-    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-i * 7.5)
-    click = rng.standard_normal(n) * np.exp(-i * 500) * 0.25
-    return np.tanh((body + lp_fft(click, 2500)) * 1.6) * gain
+    f = 50 + 110 * np.exp(-i * 35)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-i * 9)
+    click = lp_fft(rng.standard_normal(n) * np.exp(-i * 700), 6000) * 0.3
+    return (body + click) * gain
 
 
-def snare(gain=0.28):
-    n = int(0.32 * SR)
+def clap(gain=0.18):
+    n = int(0.3 * SR)
     i = np.arange(n) / SR
-    noise = hp_fft(lp_fft(rng.standard_normal(n), 5200), 280) * np.exp(-i * 16)
-    body = np.sin(2 * np.pi * 185 * i) * np.exp(-i * 26) * 0.7
-    return (noise * 0.9 + body) * gain
+    noise = hp_fft(lp_fft(rng.standard_normal(n), 7000), 900)
+    env = np.zeros(n)
+    for k, d in enumerate((0, 0.009, 0.019)):  # three quick hits make a clap
+        j = int(d * SR)
+        env[j:] += np.exp(-(i[j:] - d) * (90 if k < 2 else 18))
+    return noise * env * gain
 
 
-def hat(gain=0.07, open_=False):
-    n = int((0.22 if open_ else 0.05) * SR)
+def hat(gain=0.05, length=0.06, decay=60):
+    n = int(length * SR)
     i = np.arange(n) / SR
-    noise = hp_fft(rng.standard_normal(n), 7000)
-    return noise * np.exp(-i * (14 if open_ else 75)) * gain
+    return hp_fft(rng.standard_normal(n), 8000) * np.exp(-i * decay) * gain
+
+
+def crash(gain=0.09):
+    n = int(2.6 * SR)
+    i = np.arange(n) / SR
+    return hp_fft(rng.standard_normal(n), 5000) * np.exp(-i * 2.4) * (1 - np.exp(-i * 400)) * gain
+
+
+def snare_hit(gain):
+    n = int(0.15 * SR)
+    i = np.arange(n) / SR
+    return (hp_fft(lp_fft(rng.standard_normal(n), 8000), 400) * 0.8 + np.sin(2 * np.pi * 200 * i) * 0.5) * np.exp(-i * 25) * gain
+
+
+def riser(length, gain=0.05):
+    n = int(length * SR)
+    i = np.arange(n) / SR
+    p = i / length
+    noise = rng.standard_normal(n)
+    return hp_fft(lp_fft(noise, 1200) * (1 - p) + lp_fft(noise, 9000) * p, 400) * p ** 2.2 * gain
 
 
 # ── arrangement ──────────────────────────────────────────────────────────────────────────────────────────────
-KICK_TIMES = []
-for bar in range(N_BARS):
-    t0 = bar * BAR
-    if t0 >= DUR:
-        break
-    root, voicing, arp, hook = chord_of(bar)
-    first_of_chord = bar % 2 == 0
-    in_groove = bar in GROOVE or bar in CLOSER
-    lift = 1.0 if bar >= 5 else 0.8  # a touch more from Create onwards
+INTRO, VERSE, CREATE, MAG7, BREAK, CLOSER, OUTRO = range(0, 2), range(2, 6), range(6, 12), range(12, 18), range(18, 20), range(20, 22), range(22, 24)
+KICKS = []
 
-    # pad: one long note per chord
-    if first_of_chord:
-        swell = 1.0 + 0.4 * min(1, max(0, (t0 - 36) / 13))
+for bar in range(24):
+    root, voicing, arp = chord_of(bar)
+    full = bar in CREATE or bar in MAG7 or bar in CLOSER
+    groove = bar in VERSE or full
+
+    # pads: every bar except the outro (which gets its own final chord)
+    if bar not in OUTRO:
+        level = {**{b: .07 for b in INTRO}, **{b: .065 for b in VERSE}, **{b: .075 for b in CREATE}, **{b: .08 for b in MAG7},
+                 **{b: .085 for b in BREAK}, **{b: .095 for b in CLOSER}}[bar]
+        cutoff = 1500 + 1700 * bar / 2 if bar in INTRO else (2600 if bar in BREAK else 4200)
         for j, n in enumerate(voicing):
-            music.add(lp_fft(pad_note(midi(n), 2 * BAR + 1.6, 0.06 * swell), 2600), t0, pan=-0.5 + j * 0.25)
+            synths.add(pad(midi(n), BAR + 0.5, level, cutoff), at(bar), pan=-0.6 + j * 0.3)
 
-    # Rhodes comping: beat 0 (long) and the swung "and" of 2 (short), every bar until the outro
-    if bar < 21:
-        for beat, dur, vel in ((0, 1.6, 1.0), (1.5, 0.55, 0.7), (3.5, 0.35, 0.45 if bar % 2 else 0)):
-            if vel == 0:
-                continue
-            for j, n in enumerate(voicing[:4]):
-                music.add(rhodes(midi(n), dur * BEAT + 0.6, 0.07 * vel), at(bar, beat) + j * 0.006, pan=-0.3 + j * 0.2)
+    # arpeggio: 16ths; in the intro it fades in with an opening filter
+    if bar not in OUTRO:
+        for k in range(16):
+            n = arp[k % len(arp)] + 12
+            t = at(bar, k / 4)
+            if bar in INTRO:
+                prog = (bar * 16 + k) / 32
+                g, br = 0.055 * (0.3 + 0.7 * prog), 1200 + 3500 * prog
+            elif bar in BREAK:
+                g, br = 0.045, 2600
+            else:
+                g, br = 0.06 if full else 0.055, 5000
+            accent = 1.0 if k % 4 == 0 else 0.75
+            synths.add(pluck(midi(n), g * accent, br), t, pan=(-0.5 if k % 2 else 0.5))
 
-    # bass: from bar 1, root on 1, fifth on the swung "and" of 3, approach note before the next chord
-    if 1 <= bar < 20 and bar not in BREAK:
-        fifth = root + 7
-        music.add(bass_note(midi(root), 1.8 * BEAT, 0.20), at(bar, 0))
-        music.add(bass_note(midi(fifth), 0.8 * BEAT, 0.13), at(bar, 2.5))
-        if not first_of_chord:
-            nxt = chord_of(bar + 1)[0]
-            music.add(bass_note(midi(nxt - 1 if nxt % 12 != root % 12 else nxt + 2), 0.45 * BEAT, 0.10), at(bar, 3.5))
-    if bar in BREAK and first_of_chord:
-        music.add(bass_note(midi(root), 3.5 * BEAT, 0.12), at(bar, 0))
-
-    # arpeggio: swung 8ths from Create (15 s) to the end of the closer, quieter in the breakdown
-    if 5 <= bar < 20:
-        pattern = arp + arp[::-1][1:-1]
+    # bass: pulsing 8ths alternating root and octave
+    if groove:
         for k in range(8):
-            n = pattern[(bar * 8 + k) % len(pattern)]
-            vel = (0.55 if bar in BREAK else 1.0) * (1.0 if k % 2 == 0 else 0.7)
-            music.add(rhodes(midi(n + 12), 0.5, 0.034 * vel), at(bar, k / 2), pan=(-0.45 if k % 2 else 0.45))
+            f = midi(root + (12 if k % 2 else 0))
+            synths.add(bass(f, BEAT / 2 * 0.9, 0.26 if k % 2 == 0 else 0.18), at(bar, k / 2))
+    if bar in BREAK:
+        synths.add(bass(midi(root), BAR * 0.95, 0.14), at(bar))
 
-    # hook: soft bell from the MAG7 scene (bar 11 ≈ 30 s) and again in the closer
-    if (11 <= bar < 16 or bar in CLOSER) and first_of_chord:
-        for beat, n in hook:
-            music.add(bell(midi(n), 1.6, 0.07), at(bar, beat), pan=0.15)
-        if bar in CLOSER:
-            for beat, n in hook:  # an octave double for the closer
-                music.add(bell(midi(n + 12), 1.2, 0.018), at(bar, beat) + 0.01, pan=-0.2)
+    # piano: chord on 1 everywhere except the verse; stabs on the "and" of 2 and 4 in full sections
+    if bar in INTRO or bar in BREAK or full:
+        for j, n in enumerate(voicing[:4]):
+            synths.add(piano(midi(n), BAR * 0.9, 0.07), at(bar) + j * 0.004, pan=-0.2 + j * 0.13)
+        if full:
+            for beat in (1.5, 3.5):
+                for j, n in enumerate(voicing[1:4]):
+                    synths.add(piano(midi(n + 12), 0.35, 0.025), at(bar, beat), pan=0.25)
 
     # drums
-    if bar == 1:  # intro build: hats and a filtered kick
-        for k in range(8):
-            drums.add(hat(0.03 + 0.004 * k), at(bar, k / 2), pan=0.3)
-        for beat in (0, 1.5, 2.5, 3.5):
-            drums.add(lp_fft(kick(0.3), 300), at(bar, beat))
-    if in_groove:
-        for beat in ((0, 1.5, 2.75) if bar % 2 else (0, 1.5)):
-            drums.add(lp_fft(kick(0.36 * lift), 1800), at(bar, beat))
-            KICK_TIMES.append(at(bar, beat))
-        for beat in (1, 3):
-            drums.add(lp_fft(snare(0.17 * lift), 3800), at(bar, beat), pan=0.05)
-        drums.add(snare(0.05), at(bar, 3.75), pan=0.05)  # ghost
-        for k in range(8):
-            accent = 1.0 if k % 2 == 0 else 0.6
-            drums.add(lp_fft(hat(0.045 * accent * lift), 9000), at(bar, k / 2), pan=0.3)
-        if bar % 4 == 3:
-            drums.add(hat(0.05, open_=True), at(bar, 3.5), pan=0.35)
+    if groove:
+        for beat in range(4):
+            drums.add(kick(0.3), at(bar, beat))
+            KICKS.append(at(bar, beat))
+        for beat in range(4):
+            drums.add(hat(0.04), at(bar, beat + 0.5), pan=0.3)
+        if bar >= 4:  # claps from 10 s
+            for beat in (1, 3):
+                drums.add(clap(0.11 if bar in VERSE else 0.13), at(bar, beat), pan=-0.05)
+        if full:
+            for k in range(16):  # shaker
+                drums.add(hat(0.018 * (1.0 if k % 2 else 0.6), 0.05, 80), at(bar, k / 4), pan=-0.35)
     if bar in BREAK:
-        for k in range(8):
-            drums.add(hat(0.045 * (1.0 if k % 2 == 0 else 0.6)), at(bar, k / 2), pan=0.3)
+        for beat in range(4):
+            drums.add(hat(0.03), at(bar, beat + 0.5), pan=0.3)
 
-# final chord rings out after the drums stop (bar 20 = 54.5 s)
-t_end = 20 * BAR
-for j, n in enumerate(CHORDS[0][1]):
-    music.add(rhodes(midi(n), 3.4, 0.05), t_end + j * 0.012, pan=-0.3 + j * 0.15)
-music.add(bass_note(midi(D - 24), 3.2, 0.14), t_end)
+    # lead melody: MAG7 section and the closer
+    if bar in MAG7 or bar in CLOSER:
+        off = bar - (MAG7.start if bar in MAG7 else CLOSER.start)
+        for (b, beat, n, ln) in PHRASE:
+            if b == off % 4:
+                lead.add(lead_note(midi(n), ln * BEAT * 0.95, 0.1), at(bar, beat), pan=0.05)
+                if bar in CLOSER:
+                    lead.add(lead_note(midi(n + 12), ln * BEAT * 0.95, 0.04), at(bar, beat), pan=-0.1)
 
-# shimmer from the closer
+# crashes at section starts
+for s in (5.0, 15.0, 30.0, 50.0):
+    drums.add(crash(0.03), s, pan=0.2)
+# snare-roll builds into Create (13.75–15) and the closer (47.5–50)
+for start, length in ((13.75, 1.25), (47.5, 2.5)):
+    steps = int(length / (BEAT / 4))
+    for k in range(steps):
+        p = k / steps
+        drums.add(snare_hit(0.02 + 0.07 * p ** 1.5), start + k * BEAT / 4, pan=0.1)
+# risers
+for start, length in ((2.5, 2.5), (12.5, 2.5), (46.0, 4.0)):
+    synths.add(riser(length, 0.04), start)
+
+# outro: the final D chord with shimmer
+for j, n in enumerate([38, 50, D4, Fs4, A4, D5, E5]):
+    synths.add(pad(midi(n), 4.0, 0.05, 3500) if n > 40 else bass(midi(n), 3.5, 0.16), at(22), pan=-0.4 + j * 0.13)
+    if n > 50:
+        synths.add(piano(midi(n), 3.5, 0.05), at(22) + j * 0.01)
 n = int(8 * SR)
 i = np.arange(n) / SR
-shim = sum(np.sin(2 * np.pi * midi(m) * i + rng.uniform(0, 6)) for m in (D + 24, Fs + 24, A + 24, E + 36))
-music.add(shim * np.minimum(1, i / 2.5) * np.minimum(1, (8 - i) / 2) * 0.012, 50.0)
+shim = sum(np.sin(2 * np.pi * midi(m) * i + rng.uniform(0, 6)) for m in (D5 + 12, Fs5 + 12, A5 + 12, E5 + 24))
+synths.add(shim * np.minimum(1, i / 2) * np.minimum(1, (8 - i) / 2) * 0.012, 50.0)
 
-# risers into Create (15 s) and into the closer (49 s)
-for start, length in ((13.0, 2.4), (46.0, 3.1)):
-    n = int(length * SR)
-    i = np.arange(n) / SR
-    noise = rng.standard_normal(n)
-    p = i / length
-    music.add(hp_fft(lp_fft(noise, 800) * (1 - p) + lp_fft(noise, 5000) * p, 300) * p ** 2 * 0.035, start)
-
-# ── sidechain: music ducks under each kick ───────────────────────────────────────────────────────────────────
+# sidechain pump on the synths from the kick
 duck = np.ones(N)
-for tk in KICK_TIMES:
+for tk in KICKS:
     i0 = int(tk * SR)
-    n = min(int(0.35 * SR), N - i0)
+    n = min(int(0.3 * SR), N - i0)
     if n > 0:
         k = np.arange(n) / SR
-        duck[i0 : i0 + n] = np.minimum(duck[i0 : i0 + n], 1 - 0.22 * np.exp(-k / 0.12))
-music.L *= duck
-music.R *= duck
+        duck[i0 : i0 + n] = np.minimum(duck[i0 : i0 + n], 1 - 0.3 * np.exp(-k / 0.09))
+synths.L *= duck
+synths.R *= duck
 
-# ── sound design on cue (times from launch.html), softened for the lofi mix ──────────────────────────────────
-def click(gain=0.04, f=2800, length=0.012):
+# ── sound design on cue (times from launch.html) ─────────────────────────────────────────────────────────────
+def click(gain=0.035, f=2800, length=0.012):
     n = int(length * SR)
     i = np.arange(n) / SR
     return np.sin(2 * np.pi * f * i) * np.exp(-i * 600) * gain
 
 
-def thud(gain=0.18):
+def thud(gain=0.16):
     n = int(0.25 * SR)
     i = np.arange(n) / SR
     body = np.sin(2 * np.pi * (90 * np.exp(-i * 12) + 50) * i) * np.exp(-i * 18)
-    snap = rng.standard_normal(n) * np.exp(-i * 350) * 0.6
-    return (body + lp_fft(snap, 3000)) * gain
+    return (body + lp_fft(rng.standard_normal(n) * np.exp(-i * 350) * 0.6, 3000)) * gain
 
 
 def tap(gain=0.08):
@@ -314,33 +342,31 @@ for a, b, nchar in ((0.6, 2.2, 36), (5.2, 6.6, 33), (6.5, 8.0, 60), (44.1, 45.5,
 for j in range(4):
     sfx.add(tap(0.04), 8.0 + j * 0.5, pan=0.2)
 for s in (9.6, 24.4, 43.0):
-    sfx.add(thud(0.22), s, pan=0.3)
+    sfx.add(thud(0.2), s, pan=0.3)
 for j in range(7):
-    sfx.add(tap(0.09), 18.2 + j * 0.5, pan=-0.3 + j * 0.1)
+    sfx.add(tap(0.08), 18.2 + j * 0.5, pan=-0.3 + j * 0.1)
 for s, nchar in ((38.2, 3), (41.6, 2)):
     for j in range(nchar):
         sfx.add(click(0.02, 2000, 0.01), s + j * 0.2, pan=0.5)
-sfx.add(tap(0.11), 41.2, pan=0.5)
+sfx.add(tap(0.1), 41.2, pan=0.5)
 
-# ── vinyl: crackle and hiss across the whole piece ───────────────────────────────────────────────────────────
-crackle = np.zeros(N)
-pops = rng.integers(0, N, size=int(DUR * 9))
-crackle[pops] = rng.standard_normal(len(pops)) * rng.uniform(0.2, 1.0, len(pops))
-crackle = hp_fft(lp_fft(crackle, 6000), 900) * 0.10
-hiss = hp_fft(lp_fft(rng.standard_normal(N), 9000), 2000) * 0.0035
-
-# ── mix and master ───────────────────────────────────────────────────────────────────────────────────────────
-mL = reverb(music.L, 2.2, 0.28) + reverb(drums.L, 0.9, 0.12) + reverb(sfx.L, 1.0, 0.15) + crackle + hiss
-mR = reverb(music.R, 2.2, 0.28) + reverb(drums.R, 0.9, 0.12) + reverb(sfx.R, 1.0, 0.15) + np.roll(crackle, 731) + np.roll(hiss, 997)
-# lofi warmth: roll off the top, gentle tape saturation
-mL = np.tanh(lp_fft(mL, 7500) * 1.5) / 1.5
-mR = np.tanh(lp_fft(mR, 7500) * 1.5) / 1.5
-fade = np.minimum(1, T / 1.0) * np.minimum(1, (DUR - T) / 2.0)
+# ── mix and master: bright and clean ─────────────────────────────────────────────────────────────────────────
+mL = reverb(synths.L, 2.4, 0.3) + reverb(lead.L, 2.8, 0.38) + reverb(drums.L, 1.0, 0.12) + reverb(sfx.L, 1.0, 0.15)
+mR = reverb(synths.R, 2.4, 0.3) + reverb(lead.R, 2.8, 0.38) + reverb(drums.R, 1.0, 0.12) + reverb(sfx.R, 1.0, 0.15)
+mL = hp_fft(mL, 28)
+mR = hp_fft(mR, 28)
+fade = np.minimum(1, T / 0.8) * np.minimum(1, (DUR - T) / 2.0)
 mL *= fade
 mR *= fade
+
+
+def limit(x, thr=0.8):
+    return np.where(np.abs(x) < thr, x, np.sign(x) * (thr + (1 - thr) * np.tanh((np.abs(x) - thr) / (1 - thr))))
+
+
 peak = max(np.max(np.abs(mL)), np.max(np.abs(mR)))
-mL = mL / peak * 0.89
-mR = mR / peak * 0.89
+mL = limit(mL / peak * 1.35) * 0.86
+mR = limit(mR / peak * 1.35) * 0.86
 
 out = sys.argv[1] if len(sys.argv) > 1 else 'score.wav'
 with wave.open(out, 'wb') as w:
@@ -348,4 +374,4 @@ with wave.open(out, 'wb') as w:
     w.setsampwidth(2)
     w.setframerate(SR)
     w.writeframes((np.stack([mL, mR], axis=1) * 32767).astype('<i2').tobytes())
-print(f'{out}: {DUR:.0f}s, 48 kHz stereo, {BPM} bpm, {len(KICK_TIMES)} kicks')
+print(f'{out}: {DUR:.0f}s, 48 kHz stereo, {BPM} bpm, {len(KICKS)} kicks')

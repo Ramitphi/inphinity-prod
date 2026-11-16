@@ -28,7 +28,7 @@ Every scene is a pure function of time (`window.seek(t)` in `launch.html`), so t
    python3 marketing/launch-video/score.py marketing/launch-video/score.wav
    ```
 
-   Needs numpy. Target: about -13 to -14 LUFS integrated, peak under -1 dBFS (check with `ffmpeg -af ebur128`).
+   Needs numpy. Target: about -14 to -15 LUFS integrated, peak under -1 dBFS (check with `ffmpeg -af ebur128`).
 
 4. Preview stills, then render:
 
@@ -68,16 +68,18 @@ separately.
 
 ## Score
 
-`score.py` composes the audio from scratch: a lofi track, a little upbeat, on the same four chords as the first score
-(Dmaj9 → Bm11 → Gmaj7(9) → Asus2, two bars each), at 88 bpm with swung 8ths.
+`score.py` composes the audio from scratch: aspirational and a bit upbeat, bright and open. 96 bpm, so one bar is
+exactly 2.5 s and every section change lands on a scene cut. D major, the uplifting I–V–vi–IV (D → A/C# → Bm → G),
+one bar each.
 
-- **Layers:** a warm pad; Rhodes-style chord comping with tremolo and tape wow; a round bass that ducks under the kick;
-  a soft boom-bap kit (kick, snare, swung hats with ghost notes, an open hat every fourth bar); a swung arpeggio from
-  Create (15 s); a bell hook from the MAG7 scene (30 s) and again in the closer; vinyl crackle and hiss; a 7.5 kHz
-  roll-off and tape saturation on the master.
-- **Arrangement (bars of 2.73 s):** intro 0–5.5 s (pad, keys, crackle; hats and a filtered kick creep in from 2.7 s);
-  groove 5.5–43.6 s; breakdown 43.6–49.1 s under "the stack" (kick and snare drop out, a riser builds); closer
-  49.1–54.5 s (full groove, hook doubled, shimmer); drums stop at 54.5 s and the last chord rings out.
+- **Layers:** bright detuned-saw pads that pump gently with the kick; a 16th-note pluck arpeggio, ping-ponged; a
+  pulsing octave bass; piano chords and off-beat stabs; a clean four-on-the-floor kick, claps on 2 and 4 (from 10 s),
+  off-beat hats and a 16th shaker; crashes at 5, 15, 30 and 50 s; snare-roll builds and risers into Create and the
+  closer; a soaring lead melody from the MAG7 scene, doubled an octave up in the closer.
+- **Arrangement (bars of 2.5 s):** intro 0–5 s (pads swell, the arpeggio rises through an opening filter); Indexes
+  5–15 s (groove, claps join at 10 s, roll into 15 s); Create 15–30 s (full groove); MAG7 30–45 s (the lead enters);
+  breakdown 45–50 s under "the stack" (drums out, riser and roll build); closer 50–55 s (everything, lead doubled);
+  55–58 s the final D chord rings out with a shimmer.
 - **On-cue sounds:** tape ticks (0.2–1.6 s), masthead letter stamps (1.0 s + 0.13 s each), typing, board rows (8 s),
   the three rubber stamps (9.6, 24.4, 43.0 s), tile taps (18.2 s + 0.5 s each), amount typing (38.2, 41.6 s) and the
   redeem click (41.2 s).
