@@ -22,7 +22,15 @@ Every scene is a pure function of time (`window.seek(t)` in `launch.html`), so t
    cp src/index.css marketing/launch-video/app.css
    ```
 
-3. Preview stills, then render:
+3. Synthesise the score (original, no samples; synced to the scene times) and check its loudness:
+
+   ```bash
+   python3 marketing/launch-video/score.py marketing/launch-video/score.wav
+   ```
+
+   Needs numpy. Target: about -16 LUFS integrated, peak under -1 dBFS (check with `ffmpeg -af ebur128`).
+
+4. Preview stills, then render:
 
    ```bash
    cd marketing/launch-video && PREVIEW=1 node render.cjs
@@ -34,7 +42,11 @@ Every scene is a pure function of time (`window.seek(t)` in `launch.html`), so t
    cd marketing/launch-video && node render.cjs 30 inphinity-launch.mp4
    ```
 
-   About 3 minutes: it pipes PNG frames into ffmpeg (H.264, CRF 18).
+   About 3 minutes: it pipes PNG frames into ffmpeg (H.264, CRF 18). Then mux the score in:
+
+   ```bash
+   cd marketing/launch-video && ffmpeg -i inphinity-launch.mp4 -i score.wav -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart out.mp4
+   ```
 
 Requires Playwright's Chromium and ffmpeg. In cloud sessions Chromium needs the proxy
 (`proxy: { server: process.env.HTTPS_PROXY }`, already set in the scripts) to load the Google fonts.
@@ -53,6 +65,16 @@ separately.
 | 30–44 | MAG7: NAV per token counts up, holdings print, the weight bar fills; the trade box quotes a real 250 USDC buy; the cursor clicks REDEEM and 25 MAG7 lists the stocks it returns; "REDEEMABLE · NO FEE" stamp |
 | 44–50 | "Real stocks. Real prices. Your keys." and the stack: Coinbase tokenized stocks, Chainlink, Bankr index tokens, Base, your keys, exit any time |
 | 50–58 | Closer: "Index tokens from any tokenized stock. US today. Indian next.", inphinity.trade, Built on Base · Stocks Maxxing Season, and the compliance line |
+
+## Score
+
+`score.py` composes the audio from scratch: 72 bpm in D major, a warm detuned pad moving Dmaj9 → Bm11 → Gmaj7(9) →
+Asus2 (two bars each), a soft plucked arpeggio from 5 s, a sub bass on the roots, a swell from 40 s into the closer,
+and a high shimmer from 50 s. Sound design lands on the picture: tape ticks (0.2–1.6 s), masthead letter stamps
+(1.0 s + 0.13 s each), typing, board rows (8 s), the three rubber stamps (9.6, 24.4, 43.0 s), tile taps
+(18.2 s + 0.5 s each), the slider whoosh (22.5 s), the NAV riser (30.6 s), the redeem click (41.2 s) and a low settle
+at the closer (50.4 s). Mixed to leave room for a voiceover. If a scene time changes in `launch.html`, move the
+matching cue in `score.py`.
 
 ## Compliance
 
