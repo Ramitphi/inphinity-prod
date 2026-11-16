@@ -371,3 +371,7 @@ a key exists).
   Store summaries and links only.
 - A server job (Vercel cron + a small store) to fetch, tag and serve real stories.
 - Create the LLM-only Bankr key and top up a few dollars of credits.
+
+**Decided (Ramit, 17 Nov): the key lives only in Vercel's environment** (`BANKR_LLM_KEY`, server-only). The code
+reads it from `process.env` in `api/feed.ts`; it is not given to the agent session. Trade-off accepted: the real
+gateway is first exercised on the Vercel deploy, not in the session.

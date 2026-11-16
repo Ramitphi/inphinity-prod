@@ -3,8 +3,9 @@
  * tagging a story with a Bankr LLM Gateway decision model (POST https://llm.bankr.bot/v1/systemone).
  * Docs: https://docs.bankr.bot/docs/llm-gateway/decision-models.md
  *
- * The gateway key (`bk_…`, LLM Gateway permission only) is used server-side only: by scripts/news-tag.ts now, and
- * by a scheduled server function later. It must never be a VITE_ variable, because those ship in the browser bundle.
+ * The gateway key (`bk_…`, LLM Gateway permission only) is read from the server's environment as `BANKR_LLM_KEY`
+ * (api/feed.ts on Vercel, scripts/news-tag.ts locally). It must never be a VITE_ variable: those ship in the browser
+ * bundle.
  *
  * No browser-only code here, so scripts can import it too.
  */
@@ -24,6 +25,8 @@ export type NewsItem = {
   /** Interpretation: Inphinity's, labelled as opinion, never the issuer's. */
   opinions: string[]
   signal: Signal
+  /** Who produced `signal`: hand-written for the samples, or the decision model. */
+  taggedBy?: 'sample' | 'model'
 }
 
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
@@ -109,4 +112,16 @@ export function toSignal(res: DecisionResponse): Signal {
     else if (k.startsWith('stock_')) stocks[k.slice(6)] = a.noul
   }
   return { themes, stocks }
+}
+
+/** Tags one story with the decision model. Throws on any HTTP or network error; the caller decides the fallback. */
+export async function tagStory(story: Pick<NewsItem, 'headline' | 'summary'>, key: string, signal?: AbortSignal): Promise<Signal> {
+  const res = await fetch(DECISION_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': key },
+    body: JSON.stringify(decisionRequest(story)),
+    signal,
+  })
+  if (!res.ok) throw new Error(`Bankr LLM Gateway HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  return toSignal((await res.json()) as DecisionResponse)
 }

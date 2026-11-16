@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useCreateConfig, useIndexBaskets } from '../hooks/bankr'
 import { navigate } from '../lib/router'
 import { ago, ticker } from '../lib/format'
@@ -7,6 +8,7 @@ import {
   type Mandate, type Proposal, type Skipped, type Weights,
 } from '../lib/mandate'
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
+import type { FeedResponse } from '../../api/feed'
 
 const STORE = 'inphinity.mandate.v1'
 const CAPS = [2000, 2500, 3000, 3500, 4000, 5000]
@@ -18,6 +20,24 @@ function loadMandate(): Mandate {
   } catch { /* storage blocked or bad JSON: use the defaults */ }
   return DEFAULT_MANDATE
 }
+/**
+ * Stories from the server (api/feed.ts, tagged by Bankr's decision model when BANKR_LLM_KEY is set on Vercel).
+ * Falls back to the bundled samples where there is no server, such as `bun run dev`.
+ */
+function useStories() {
+  return useQuery({
+    queryKey: ['feed'],
+    queryFn: async (): Promise<FeedResponse> => {
+      try {
+        const res = await fetch('/api/feed')
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) return (await res.json()) as FeedResponse
+      } catch { /* no server here: use the samples */ }
+      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', note: 'no server', generatedAt: new Date().toISOString() }
+    },
+    staleTime: 5 * 60_000,
+  })
+}
+
 function saveMandate(m: Mandate) {
   try { localStorage.setItem(STORE, JSON.stringify(m)) } catch { /* not essential */ }
 }
@@ -31,13 +51,14 @@ export function Feed() {
   const [skipped, setSkipped] = useState<string[]>([])
   const [showOff, setShowOff] = useState(false)
   const { baskets, error } = useIndexBaskets()
+  const stories = useStories()
   const config = useCreateConfig()
 
   const update = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
 
   const cards = useMemo(
-    () => (baskets ? SAMPLE_NEWS.map((item) => ({ item, proposal: propose(item.signal, m, baskets) })) : []),
-    [baskets, m],
+    () => (baskets && stories.data ? stories.data.items.map((item) => ({ item, proposal: propose(item.signal, m, baskets) })) : []),
+    [baskets, stories.data, m],
   )
   const visible = cards.filter((c) => c.proposal.kind !== 'off-interest' && !skipped.includes(c.item.id))
   const off = cards.filter((c) => c.proposal.kind === 'off-interest')
@@ -47,14 +68,16 @@ export function Feed() {
       <h2 className="title">Feed</h2>
       <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
       <div className="mock">
-        <span className="stamp">Mock-up</span> Sample stories, not real news. Indexes and matches are live from Base.
+        <span className="stamp">Mock-up</span> Sample stories, not real news.
+        {' '}{stories.data?.tagger === 'model' ? 'Tagged live by Bankr’s decision model.' : 'Tags are hand-written.'}
+        {' '}Indexes and matches are live from Base.
         Not advice · not available to US persons.
       </div>
 
       <Rules m={m} editing={editing} setEditing={setEditing} update={update} />
 
       {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
-      {!baskets && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
+      {(!baskets || !stories.data) && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
 
       <div className="feed">
         {visible.map(({ item, proposal }) => (
