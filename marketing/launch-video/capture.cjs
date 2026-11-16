@@ -1,0 +1,21 @@
+const { chromium } = require('playwright');
+const MAG7 = '0x4a2f6e708868d503fd6401c24dd13bb44136591f';
+(async () => {
+  const b = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } });
+  const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const shot = (n) => p.screenshot({ path: `screens/${n}.png` });
+  await p.goto('http://localhost:4173/', { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('[data-testid="index-MAG7"]', { timeout: 30000 }); await p.waitForTimeout(1500); await shot('01-indexes');
+  await p.goto(`http://localhost:4173/index/${MAG7}`, { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('text=How this index works', { timeout: 30000 }); await p.waitForTimeout(1200); await shot('02-mag7');
+  await p.fill('#trade-amount', '250'); await p.waitForSelector('text=You get (about)', { timeout: 30000 }); await p.waitForTimeout(800); await shot('03-mag7-buy');
+  await p.click('.seg button:has-text("redeem")'); await p.fill('#trade-amount', '25'); await p.waitForSelector('text=You receive', { timeout: 30000 }); await p.waitForTimeout(500); await shot('04-mag7-redeem');
+  await p.goto('http://localhost:4173/create', { waitUntil: 'domcontentloaded' });
+  await p.fill('#c-name', 'Magnificent 7'); await p.fill('#c-sym', 'MAGX7'); await p.waitForSelector('text=available ✓', { timeout: 20000 }); await shot('05-create-name');
+  await p.click('text=Next: stocks →'); await p.waitForSelector('[data-testid="tile-NVDA"]', { timeout: 30000 }); await p.waitForTimeout(600); await shot('06-create-tiles');
+  await p.waitForSelector('[data-testid="preset-mag7-cap"]:not([disabled])', { timeout: 30000 }); await p.click('[data-testid="preset-mag7-cap"]');
+  await p.waitForSelector('[data-testid="mag7-cap-note"]'); await p.waitForTimeout(500); await shot('07-create-weights');
+  await p.click('text=Next: settings & review →'); await p.waitForSelector('#c-fee'); await p.waitForTimeout(500); await shot('08-create-review');
+  await p.goto('http://localhost:4173/stocks', { waitUntil: 'domcontentloaded' }); await p.waitForSelector('[data-testid="stock-NVDA"]', { timeout: 30000 }); await p.waitForTimeout(1000); await shot('09-stocks');
+  await b.close(); console.log('captured');
+})();

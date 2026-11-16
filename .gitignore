@@ -11,3 +11,8 @@ dist/
 contracts/out/
 contracts/cache/
 broadcast/
+
+# Launch video outputs (regenerable; the MP4 is published separately)
+marketing/launch-video/screens/
+marketing/launch-video/*.mp4
+marketing/launch-video/poster_*.png

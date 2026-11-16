@@ -30,6 +30,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~17:45 (12:15) | Repo: `main` created from `e5a9893` (all work so far) and set as the default branch by Ramit; from now on every change lands on `main` through a PR | [main](https://github.com/Ramitphi/inphinity-prod/tree/main) |
 | ~18:30 (13:00) | **Create is back in the hackathon tile style** (Ramit): 3 steps (Name → Stocks & weights → Settings & review); selectable stock tiles, a slider and % box per picked stock, TOTAL check, Split equally, Mag 7 presets, Preview box. Playwright on live data at 1280/390 px: 12 tiles, live MAG7 preset → 7 tiles at 100.00%, totals update from typing and sliders, review shows 7 stocks, no console errors | this commit |
 
+### Monday 16 November
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~20:30 (15:00) | **Launch teaser video** (Ramit: Wall Street vibes, paper clips, charts, the product screens): 52 s, 1920×1080, 30 fps, rendered deterministically from `marketing/launch-video/launch.html` with Playwright + ffmpeg, using screens captured from the production build on live data. Scenes: ticker tape and "Wall Street meets onchain" → illustrative NAV chart, seven stock tickets clipped into one token → Indexes → Create (tiles, live cap weights) → Buy / Redeem → the stack (Coinbase, Chainlink, Bankr, Base) → closer with compliance lines. No audio. MP4 delivered to Ramit; sources in the repo, outputs git-ignored | `marketing/launch-video/` |
+
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)

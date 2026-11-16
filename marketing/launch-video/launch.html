@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Inphinity launch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=VT323&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink: #0b0e14; --paper: #f3efe6; --gold: #d4af37; --up: #35d07f; --down: #ff5a5f; --muted: #9aa3b2; }
+  html, body { margin: 0; background: #000; width: 1920px; height: 1080px; overflow: hidden; }
+  #stage { position: relative; width: 1920px; height: 1080px; background: var(--ink); overflow: hidden; font-family: 'VT323', monospace; color: var(--paper); }
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.on { display: block; }
+  .doto { font-family: 'Doto', monospace; font-weight: 900; }
+  .big { font-size: 150px; line-height: 1; letter-spacing: -0.01em; }
+  .cap { position: absolute; left: 120px; bottom: 120px; font-size: 56px; line-height: 1.15; max-width: 1200px; }
+  .cap.side { left: 100px; top: 50%; bottom: auto; transform: translateY(-50%); max-width: 420px; font-size: 54px; }
+  .cap.side div + div { font-size: 36px; color: var(--muted); margin-top: 18px; line-height: 1.25; }
+  .cap b { color: var(--gold); font-weight: 400; }
+  .eyebrow { font-size: 30px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px); background-size: 80px 80px; }
+  .tape { position: absolute; left: 0; right: 0; height: 64px; background: #000; color: #fff; font-size: 40px; white-space: nowrap; overflow: hidden; border-top: 1px solid #333; border-bottom: 1px solid #333; }
+  .tape span { display: inline-block; margin: 0 36px; line-height: 64px; }
+  .tape b { color: var(--gold); font-weight: 400; margin-right: 14px; }
+  .monitor { position: absolute; left: 560px; top: 96px; width: 1280px; height: 800px; background: #111; border: 2px solid #3a3f4b; box-shadow: 0 60px 120px rgba(0,0,0,.7), 0 0 0 14px #1b1f27; overflow: hidden; }
+  .monitor img { position: absolute; left: 0; top: 0; width: 1280px; transform-origin: 0 0; }
+  .ticket { position: absolute; width: 230px; height: 140px; background: var(--paper); color: #111; padding: 18px 20px; box-sizing: border-box; box-shadow: 0 20px 40px rgba(0,0,0,.6); border-radius: 4px; }
+  .ticket .t { font-family: 'Doto', monospace; font-weight: 900; font-size: 46px; }
+  .ticket .n { font-size: 24px; color: #555; }
+  .ticket .w { position: absolute; right: 16px; bottom: 12px; font-size: 30px; color: #111; }
+  .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
+  .scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 2px, transparent 2px 4px); mix-blend-mode: screen; }
+  .label { position: absolute; background: var(--paper); color: #111; font-size: 34px; padding: 10px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  .disc { position: absolute; left: 120px; right: 120px; bottom: 44px; font-size: 24px; color: var(--muted); letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="grid" id="grid"></div>
+
+  <!-- S1: opening -->
+  <div class="scene" id="s1">
+    <div class="tape" id="tape1" style="top: 0"></div>
+    <div class="tape" id="tape2" style="bottom: 0"></div>
+    <div id="s1a" class="doto big" style="position:absolute; left:120px; top:380px;"></div>
+    <div id="s1b" class="doto big" style="position:absolute; left:120px; top:540px; color: var(--gold)"></div>
+    <div id="s1c" class="eyebrow" style="position:absolute; left:124px; top:320px;">The oldest game in finance</div>
+  </div>
+
+  <!-- S2: chart + paper clip -->
+  <div class="scene" id="s2">
+    <svg id="chart" width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute; inset:0">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#35d07f" stop-opacity=".35"/><stop offset="1" stop-color="#35d07f" stop-opacity="0"/></linearGradient>
+      </defs>
+      <path id="area" fill="url(#g)" />
+      <path id="line" fill="none" stroke="#35d07f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+      <g id="candles"></g>
+    </svg>
+    <div id="s2cap" class="eyebrow" style="position:absolute; right:120px; top:110px; text-align:right">Index NAV · illustrative</div>
+    <div id="tickets"></div>
+    <svg id="clip" viewBox="0 0 100 240" style="position:absolute; width:150px; height:360px;">
+      <path d="M30 30 v150 a22 22 0 0 0 44 0 V40 a12 12 0 0 0 -24 0 v128 a6 6 0 0 0 12 0 V60" fill="none" stroke="#d4af37" stroke-width="7" stroke-linecap="round"/>
+    </svg>
+    <div class="cap" id="cap2"></div>
+  </div>
+
+  <!-- S3..S6: product screens in a monitor -->
+  <div class="scene" id="s3">
+    <div class="monitor"><img id="img3" src="screens/01-indexes.png" /></div>
+    <div class="cap side" id="cap3"></div>
+  </div>
+  <div class="scene" id="s4">
+    <div class="monitor"><img id="img4a" src="screens/06-create-tiles.png" /><img id="img4b" src="screens/07-create-weights.png" /></div>
+    <div class="cap side" id="cap4"></div>
+  </div>
+  <div class="scene" id="s5">
+    <div class="monitor"><img id="img5a" src="screens/03-mag7-buy.png" /><img id="img5b" src="screens/04-mag7-redeem.png" /></div>
+    <div class="cap side" id="cap5"></div>
+  </div>
+  <div class="scene" id="s6">
+    <div class="monitor"><img id="img6" src="screens/09-stocks.png" /></div>
+    <div class="label" id="l1" style="left:100px; top:250px">Coinbase tokenized stocks</div>
+    <div class="label" id="l2" style="left:100px; top:340px">Chainlink prices</div>
+    <div class="label" id="l3" style="left:100px; top:430px">Bankr index tokens</div>
+    <div class="label" id="l4" style="left:100px; top:520px">Base</div>
+    <div class="cap side" id="cap6" style="top:auto; bottom:200px; transform:none"></div>
+  </div>
+
+  <!-- S7: closer -->
+  <div class="scene" id="s7">
+    <div class="tape" id="tape7" style="top:0"></div>
+    <div id="s7mark" class="doto" style="position:absolute; left:0; right:0; top:300px; text-align:center; font-size:220px; line-height:1; letter-spacing:.06em">INPHINITY</div>
+    <div id="s7a" style="position:absolute; left:0; right:0; top:560px; text-align:center; font-size:64px">Index tokens from any tokenized stock.</div>
+    <div id="s7b" style="position:absolute; left:0; right:0; top:650px; text-align:center; font-size:64px; color:var(--gold)">US today. Indian next.</div>
+    <div id="s7c" style="position:absolute; left:0; right:0; top:790px; text-align:center; font-size:54px; letter-spacing:.1em">inphinity.trade</div>
+    <div id="s7d" class="eyebrow" style="position:absolute; left:0; right:0; top:870px; text-align:center">Built on Base · Stocks Maxxing Season</div>
+    <div class="disc" id="disc">Not available to US persons · Not an offer · Index tokens give no rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</div>
+  </div>
+
+  <div class="scan"></div>
+  <div class="vignette"></div>
+  <div id="fade" style="position:absolute; inset:0; background:#000; pointer-events:none"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const easeInOut = (t) => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const seg = (t, a, b) => clamp((t - a) / (b - a));               // 0..1 inside [a,b]
+const fadeIO = (t, a, b, f = .5) => Math.min(seg(t, a, a + f), 1 - seg(t, b - f, b)); // fade in/out window
+const typed = (s, p) => s.slice(0, Math.round(s.length * clamp(p)));
+
+const STOCKS = [['AAPL','356.55'],['NVDA','163.34'],['MSFT','520.37'],['GOOGL','293.84'],['AMZN','266.77'],['META','628.65'],['TSLA','389.11'],['PLTR','—'],['MU','—'],['SNDK','—'],['SPCX','—'],['MSTR','—']];
+const tapeHtml = () => STOCKS.concat(STOCKS).map(([s, p]) => `<span><b>${s}</b>${p === '—' ? '' : '$' + p} <span style="color:${Math.random() > .3 ? '#35d07f' : '#ff5a5f'}"></span></span>`).join('');
+let tapeFixed = null;
+function tapes(t) {
+  if (!tapeFixed) { // deterministic colours
+    const ups = [1,1,0,1,1,0,1,1,0,1,1,1];
+    tapeFixed = STOCKS.concat(STOCKS).map(([s, p], i) => `<span><b>${s}</b>${p === '—' ? '' : '$' + p} <span style="color:${ups[i % 12] ? '#35d07f' : '#ff5a5f'}">${ups[i % 12] ? '▲' : '▼'}</span></span>`).join('');
+    for (const id of ['tape1', 'tape2', 'tape7']) $(id).innerHTML = `<div style="display:inline-block">${tapeFixed}</div>`;
+  }
+  const w = 2600;
+  $('tape1').firstChild.style.transform = `translateX(${-((t * 140) % w)}px)`;
+  $('tape2').firstChild.style.transform = `translateX(${-(((t * 110) + 900) % w)}px)`;
+  $('tape7').firstChild.style.transform = `translateX(${-((t * 140) % w)}px)`;
+}
+
+// Chart data (illustrative, deterministic)
+const pts = []; { let v = 300; for (let i = 0; i <= 60; i++) { v += Math.sin(i * 1.7) * 14 + Math.cos(i * .6) * 9 + 6; pts.push([200 + i * 25, 900 - (v - 300) * 1.1]); } }
+const lineD = 'M' + pts.map(p => p.join(' ')).join(' L ');
+const areaD = lineD + ` L ${pts[pts.length - 1][0]} 900 L 200 900 Z`;
+$('line').setAttribute('d', lineD); $('area').setAttribute('d', areaD);
+const lineLen = $('line').getTotalLength();
+$('line').style.strokeDasharray = lineLen;
+{ let h = ''; for (let i = 0; i < 24; i++) { const x = 1320 + i * 22; const o = 700 - i * 9 + Math.sin(i) * 20, c = o - 22 + Math.cos(i * 2) * 26; const up = c < o; h += `<line x1="${x}" x2="${x}" y1="${Math.min(o, c) - 14}" y2="${Math.max(o, c) + 14}" stroke="${up ? '#35d07f' : '#ff5a5f'}" stroke-width="2" opacity=".8"/><rect x="${x - 6}" y="${Math.min(o, c)}" width="12" height="${Math.abs(o - c) + 1}" fill="${up ? '#35d07f' : '#ff5a5f'}" opacity=".8"/>`; } $('candles').innerHTML = h; }
+
+const TICKETS = [['AAPL','Apple','22.9%'],['NVDA','NVIDIA','17.4%'],['MSFT','Microsoft','17.1%'],['GOOGL','Alphabet','16.0%'],['AMZN','Amazon','12.8%'],['META','Meta','7.1%'],['TSLA','Tesla','6.8%']];
+$('tickets').innerHTML = TICKETS.map(([t, n, w], i) => `<div class="ticket" id="tk${i}"><div class="t">${t}</div><div class="n">${n}</div><div class="w">${w}</div></div>`).join('');
+
+const SCENES = [
+  { id: 's1', a: 0, b: 6 },
+  { id: 's2', a: 6, b: 15 },
+  { id: 's3', a: 15, b: 22 },
+  { id: 's4', a: 22, b: 31 },
+  { id: 's5', a: 31, b: 39 },
+  { id: 's6', a: 39, b: 45 },
+  { id: 's7', a: 45, b: 52 },
+];
+const DURATION = 52;
+
+function kenBurns(img, p, from = 1, to = 1.12, ox = 0, oy = 0) {
+  const s = lerp(from, to, easeInOut(p));
+  img.style.transform = `translate(${-ox * (s - 1)}px, ${-oy * (s - 1)}px) scale(${s})`;
+}
+function caption(el, lines, t, a, step = .9) {
+  el.innerHTML = lines.map((l, i) => `<div style="opacity:${easeOut(seg(t, a + i * step, a + i * step + .5))}; transform: translateY(${(1 - easeOut(seg(t, a + i * step, a + i * step + .5))) * 24}px)">${l}</div>`).join('');
+}
+
+window.seek = function (t) {
+  t = clamp(t, 0, DURATION);
+  for (const s of SCENES) $(s.id).classList.toggle('on', t >= s.a && t < s.b);
+  $('grid').style.opacity = t < 15 ? .9 : .35;
+  tapes(t);
+  // global fade in at start and out at end
+  $('fade').style.opacity = Math.max(1 - seg(t, 0, 1), seg(t, DURATION - 1, DURATION));
+
+  // S1
+  if (t < 6) {
+    $('s1c').style.opacity = fadeIO(t, .4, 6, .4);
+    $('s1a').textContent = typed('WALL STREET', seg(t, .8, 2.0)) + (t < 2.4 && Math.floor(t * 3) % 2 ? '_' : '');
+    $('s1b').textContent = typed('MEETS ONCHAIN.', seg(t, 2.6, 4.0));
+    $('s1a').style.opacity = $('s1b').style.opacity = 1 - seg(t, 5.3, 6);
+  }
+  // S2
+  if (t >= 6 && t < 15) {
+    const u = t - 6;
+    $('line').style.strokeDashoffset = lineLen * (1 - easeInOut(seg(u, 0, 3)));
+    $('area').style.opacity = easeOut(seg(u, 1.5, 3.2)) * 1;
+    $('candles').style.opacity = easeOut(seg(u, .4, 2));
+    $('s2cap').style.opacity = fadeIO(u, .3, 9, .4);
+    // tickets fan in from the right, then stack under the clip
+    TICKETS.forEach((_, i) => {
+      const el = $('tk' + i);
+      const fan = easeOut(seg(u, 2.8 + i * .18, 3.6 + i * .18));
+      const stack = easeInOut(seg(u, 5.2, 6.4));
+      const fx = 1180 + (i % 4) * 170, fy = 150 + Math.floor(i / 4) * 175 + (i % 2) * 18, fr = -8 + i * 2.6;
+      // a visible fanned stack: each card peeks out 26px right and 20px up from the one below
+      const sx = 1230 + i * 26, sy = 470 - i * 20, sr = -6 + i * 1.5;
+      const x = lerp(lerp(2100, fx, fan), sx, stack), y = lerp(lerp(fy + 200, fy, fan), sy, stack), r = lerp(fr, sr, stack);
+      el.style.transform = `translate(${x}px, ${y}px) rotate(${r}deg)`;
+      el.style.opacity = fan;
+      el.style.zIndex = 10 + i;
+    });
+    const clipIn = easeOut(seg(u, 6.3, 7.1));
+    $('clip').style.opacity = clipIn;
+    // the clip lands on the top-left corner of the top card (card 6: x 1386, y 350)
+    $('clip').style.transform = `translate(1330px, ${lerp(-150, 250, clipIn)}px) rotate(-28deg)`;
+    caption($('cap2'), ['<b>One token.</b> Seven stocks.', 'An index token holds real tokenized stocks, clipped together onchain.'], u, 6.0, .8);
+    $('cap2').style.opacity = 1 - seg(u, 8.5, 9);
+  }
+  // S3 Indexes
+  if (t >= 15 && t < 22) {
+    const u = t - 15;
+    kenBurns($('img3'), seg(u, 0, 7), 1.0, 1.1, 250, 120);
+    caption($('cap3'), ['<b>Stock indexes,</b> live on Base.', 'MAG7, SPACE, COMPUTE and more, priced 24/7.'], u, .4);
+    $('cap3').style.opacity = 1 - seg(u, 6.4, 7);
+  }
+  // S4 Create
+  if (t >= 22 && t < 31) {
+    const u = t - 22;
+    const sw = seg(u, 4.2, 4.8);
+    $('img4a').style.opacity = 1 - sw; $('img4b').style.opacity = sw;
+    kenBurns($('img4a'), seg(u, 0, 4.8), 1.0, 1.08, 150, 300);
+    kenBurns($('img4b'), seg(u, 4.2, 9), 1.12, 1.04, 80, 520);
+    caption($('cap4'), ['<b>Build your own</b> in three steps.', 'Tap stocks. Set weights. Or take live market-cap weights.'], u, .4);
+    $('cap4').style.opacity = 1 - seg(u, 8.4, 9);
+  }
+  // S5 Trade
+  if (t >= 31 && t < 39) {
+    const u = t - 31;
+    const sw = seg(u, 4.4, 5.0);
+    $('img5a').style.opacity = 1 - sw; $('img5b').style.opacity = sw;
+    kenBurns($('img5a'), seg(u, 0, 5), 1.05, 1.18, 1000, 560);
+    kenBurns($('img5b'), seg(u, 4.4, 8), 1.18, 1.1, 1000, 600);
+    caption($('cap5'), ['<b>Buy with USDC.</b> Sell any time.', 'Or redeem for the stocks themselves. No lockups, no middleman.'], u, .4);
+    $('cap5').style.opacity = 1 - seg(u, 7.4, 8);
+  }
+  // S6 Stack
+  if (t >= 39 && t < 45) {
+    const u = t - 39;
+    kenBurns($('img6'), seg(u, 0, 6), 1.0, 1.06, 700, 160);
+    ['l1', 'l2', 'l3', 'l4'].forEach((id, i) => { const p = easeOut(seg(u, .6 + i * .45, 1.1 + i * .45)); $(id).style.opacity = p; $(id).style.transform = `translateX(${(1 - p) * -60}px)`; });
+    caption($('cap6'), ['<b>Real stocks.</b> Real prices. Onchain.'], u, .3);
+    $('cap6').style.opacity = 1 - seg(u, 5.4, 6);
+  }
+  // S7 Closer
+  if (t >= 45) {
+    const u = t - 45;
+    $('s7mark').style.opacity = easeOut(seg(u, .2, 1.2));
+    $('s7mark').style.letterSpacing = lerp(.2, .06, easeOut(seg(u, .2, 1.6))) + 'em';
+    $('s7a').style.opacity = easeOut(seg(u, 1.3, 1.9));
+    $('s7b').style.opacity = easeOut(seg(u, 2.0, 2.6));
+    $('s7c').style.opacity = easeOut(seg(u, 2.8, 3.4));
+    $('s7d').style.opacity = easeOut(seg(u, 3.2, 3.8));
+    $('disc').style.opacity = easeOut(seg(u, 3.6, 4.2)) * .9;
+  }
+};
+window.DURATION = DURATION;
+seek(0);
+</script>
+</body>
+</html>
