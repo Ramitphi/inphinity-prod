@@ -30,6 +30,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~17:45 (12:15) | Repo: `main` created from `e5a9893` (all work so far) and set as the default branch by Ramit; from now on every change lands on `main` through a PR | [main](https://github.com/Ramitphi/inphinity-prod/tree/main) |
 | ~18:30 (13:00) | **Create is back in the hackathon tile style** (Ramit): 3 steps (Name → Stocks & weights → Settings & review); selectable stock tiles, a slider and % box per picked stock, TOTAL check, Split equally, Mag 7 presets, Preview box. Playwright on live data at 1280/390 px: 12 tiles, live MAG7 preset → 7 tiles at 100.00%, totals update from typing and sliders, review shows 7 stocks, no console errors | this commit |
 
+### Tuesday 17 November
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~03:50 (22:20, 16 Nov) | **Finding + fix: small buys showed a raw revert.** A 1 USDC buy of MAG7 showed `quoteExactInputSingle reverted … 0x6190b2b0`. Decoded: V4Quoter `UnexpectedRevertBytes` → PoolManager `WrappedError(IndexHook, beforeSwap, …)` → **`IndexHook.BuyTooSmall()`** (`0xf6cdef70`); sells have `SellTooSmall()`. Neither the docs nor a view function state the floor. Probing the quoter on all 11 Base indexes: min buy ≈ max($1, $0.25 × basket size) after the index fee (MAG7 / CSUITE / BASE7 $1.76, AI12 / B12 $3.01, SPACE $1.01); MAG7 min sell ≈ 0.0199 shares. The trade box now shows the minimum buy (estimate checked against the quoter), blocks smaller buys with "Try at least $1.76", and turns every Bankr hook error into plain text. No transactions sent | branch `fix/small-buy-quote-error` |
+
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
