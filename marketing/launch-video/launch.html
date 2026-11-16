@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Inphinity launch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=VT323&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="app.css" />
+<style>
+  /* The product's own sheet is the set. Everything below only adds a camera and animation hooks. */
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #ececec; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #ececec; }
+  #cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .sheet { width: 1100px; min-height: 1180px; position: relative; }
+  .body { padding: 24px; }
+  .page { display: none; }
+  .page.on { display: block; }
+  .rv { opacity: 0; }
+  #cursor { position: absolute; width: 22px; height: 22px; border: 3px solid var(--ink); border-radius: 50%; background: rgba(255,255,255,.55); margin: -11px 0 0 -11px; pointer-events: none; z-index: 50; opacity: 0; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+  .stamp { position: absolute; border: 3px solid var(--down); color: var(--down); font: 700 22px var(--mono); letter-spacing: .14em; text-transform: uppercase; padding: 6px 12px; transform: rotate(-8deg); opacity: 0; mix-blend-mode: multiply; z-index: 40; background: rgba(255,255,255,.2); }
+  .stamp.ink { border-color: var(--ink); color: var(--ink); }
+  .headline { font-family: var(--dot); font-weight: 900; font-size: 46px; line-height: 1.05; margin: 10px 0 6px; min-height: 52px; letter-spacing: .01em; }
+  .lede { font-size: 22px; color: var(--muted); margin-bottom: 18px; min-height: 26px; }
+  .stack .kv { font-size: 20px; padding: 10px 0; }
+  .stack .kv b { font-size: 20px; }
+  .closer { text-align: center; padding: 40px 0 0; }
+  .closer .line1 { font-family: var(--dot); font-weight: 900; font-size: 54px; letter-spacing: .01em; line-height: 1.1; }
+  .closer .line2 { font-size: 34px; margin-top: 14px; }
+  .closer .url { font-size: 30px; letter-spacing: .12em; margin-top: 26px; border: 1px solid var(--ink); display: inline-block; padding: 8px 20px; }
+  .closer .eyebrow { margin-top: 20px; }
+  #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.22) 100%); }
+  #fade { position: absolute; inset: 0; background: #0a0a0a; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="cam"><div class="sheet" id="sheet">
+  <header>
+    <div class="tape" aria-label="Ticker"><div class="tape-inner" id="tape"></div></div>
+    <div class="mast">
+      <div class="side" id="side"></div>
+      <h1 id="h1"></h1>
+      <div class="right"><button class="wallet solid rv" id="walletBtn">Connect wallet</button></div>
+    </div>
+    <div class="dateline rv" id="dateline">
+      <span class="hide-sm" id="dl1"></span>
+      <span><span class="dot open"></span>NYSE OPEN · INDEXES TRADE 24/7</span>
+      <span>Base</span>
+    </div>
+    <nav class="nav rv" id="nav">
+      <a id="nav-indexes">Indexes</a><a id="nav-create">Create</a><a id="nav-portfolio">Portfolio</a><a id="nav-stocks">Stocks</a>
+    </nav>
+  </header>
+  <main class="body">
+
+    <!-- Indexes -->
+    <section class="page" id="p-indexes">
+      <div class="headline" id="hl1"></div>
+      <div class="lede" id="ld1"></div>
+      <table class="board">
+        <thead class="rv" id="th1"><tr><th>Index</th><th>Basket</th><th class="r">NAV</th><th class="r">24h</th><th class="r">Volume 24h</th><th class="r">Strength</th></tr></thead>
+        <tbody id="rows1"></tbody>
+      </table>
+      <div class="note rv" id="nt1">Only indexes made entirely of tokenized stocks are listed. NAV is the basket at Chainlink or Bankr-signed prices. Redeeming for the basket is free.</div>
+      <div class="stamp" id="st1" style="left: 760px; top: 10px">Live on Base</div>
+    </section>
+
+    <!-- Create -->
+    <section class="page" id="p-create">
+      <h2 class="title rv" id="ct">Build an index</h2>
+      <div class="sub rv" id="cs">Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.</div>
+      <div class="steps rv" id="steps"><button class="done">1 · Name</button><button class="on">2 · Stocks &amp; weights</button><button>3 · Settings &amp; review</button></div>
+      <div class="split">
+        <div>
+          <div class="lbl rv" id="plbl"><span>Tap stocks to add them</span><span><u>Mag 7, live market cap</u> · <u>Mag 7, equal</u></span></div>
+          <div class="picker rv" id="picker"></div>
+          <div id="wrows"></div>
+          <div class="total rv" id="total"><span>TOTAL</span><span class="mono" id="totalv"></span></div>
+          <div class="info rv" id="capnote"><b>Live market-cap weights</b>: each stock's Chainlink price on Base × shares outstanding from its latest SEC filing.</div>
+          <div class="row-actions rv" id="cra"><button class="btn">Split equally</button><button class="btn">Back</button><button class="btn solid" id="nextbtn">Next: settings &amp; review →</button></div>
+        </div>
+        <div class="box rv" id="preview"><h3>Preview</h3><div class="in" id="previewIn"></div></div>
+      </div>
+      <div class="stamp ink" id="st2" style="left: 470px; top: 560px">100% · ready</div>
+    </section>
+
+    <!-- Index page -->
+    <section class="page" id="p-index">
+      <div class="eyebrow rv" id="ieb">Indexes / MAG7</div>
+      <h2 class="title rv" id="ititle" style="margin-top: 4px"></h2>
+      <div class="navbig">
+        <div class="stat rv" id="s-nav">NAV per token<b><span class="num big" id="navv"></span></b></div>
+        <div class="stat rv" id="s-24">24h<b><span id="chg"></span></b></div>
+        <div class="stat rv" id="s-tot">Total NAV<b id="totnav"></b></div>
+        <div class="stat rv" id="s-vol">Volume 24h<b id="vol"></b></div>
+        <div class="stat rv" id="s-fee">Index fee<b id="fee"></b></div>
+      </div>
+      <div class="split">
+        <div>
+          <table class="board">
+            <thead class="rv" id="th3"><tr><th>Token</th><th class="r">Target</th><th class="r">Now</th><th class="r">Price</th><th class="r">Value</th></tr></thead>
+            <tbody id="rows3"></tbody>
+          </table>
+          <div class="wbar rv" id="wbar"></div>
+          <div class="box rv" id="how" style="margin-top: 16px"><h3><span>How this index works</span></h3><div class="in">
+            <div class="kv"><span>Rebalancing</span><b>Auto (monthly)</b></div>
+            <div class="kv"><span>Redeem</span><b>Any time, for the stocks, free</b></div>
+            <div class="kv"><span>Prices</span><b>Chainlink feeds</b></div>
+          </div></div>
+        </div>
+        <div>
+          <div class="box rv" id="trade">
+            <div class="seg" style="grid-template-columns: 1fr 1fr 1fr"><button class="on" id="sg-buy">buy</button><button id="sg-sell">sell</button><button id="sg-redeem">redeem</button></div>
+            <div class="in">
+              <div class="lbl"><span id="tlbl">You pay</span><span>Balance 1,250.00</span></div>
+              <div class="field"><div class="num-wrap"><input class="num-input" id="amt" readonly value="" placeholder="0.00" /></div><span class="unit" id="unit">USDC</span></div>
+              <div id="quote"></div>
+              <button class="btn block solid rv" id="tradebtn">Buy MAG7</button>
+              <div class="note" id="tnote"></div>
+            </div>
+          </div>
+          <div class="stamp" id="st3" style="left: 40px; top: 150px">Redeemable · no fee</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- The stack -->
+    <section class="page" id="p-stack">
+      <div class="headline" id="hl4"></div>
+      <div class="lede" id="ld4"></div>
+      <div class="box stack" style="max-width: 760px"><h3><span>What it runs on</span><span class="muted">Base mainnet</span></h3><div class="in" id="stackIn"></div></div>
+    </section>
+
+    <!-- Closer -->
+    <section class="page" id="p-closer">
+      <div class="closer">
+        <div class="line1 rv" id="c1">Index tokens from any tokenized stock.</div>
+        <div class="line2 rv" id="c2">US today. <span style="color: var(--down)">Indian next.</span></div>
+        <div class="url rv" id="c3">inphinity.trade</div>
+        <div class="eyebrow rv" id="c4">Built on Base · Stocks Maxxing Season</div>
+        <div class="note rv" id="c5" style="margin-top: 34px; text-align: center; font-size: 13px; letter-spacing: .04em; text-transform: uppercase">Not available to US persons · Not an offer · No rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</div>
+      </div>
+    </section>
+  </main>
+  <footer class="foot rv" id="foot">
+    <span>Not available to US persons · Not an offer · No rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</span>
+    <span>Built on Bankr index tokens · Base</span>
+  </footer>
+  <div id="cursor"></div>
+</div></div>
+<div id="vignette"></div>
+<div id="fade"></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+const D = window.DATA;
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const easeInOut = (t) => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const typed = (s, p) => s.slice(0, Math.round(s.length * clamp(p)));
+const fmt = (n, d = 2) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const usdK = (n) => Math.abs(n) >= 1e6 ? `$${fmt(n / 1e6, 1)}M` : Math.abs(n) >= 1e4 ? `$${fmt(n / 1e3, 1)}K` : `$${fmt(n)}`;
+const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%`;
+const chg = (v) => v == null ? '<span class="chg flat">—</span>' : `<span class="chg ${v > -0.005 ? 'up' : 'down'}">${v > -0.005 ? '▲' : '▼'} ${pct(v > -0.005 ? Math.abs(v) : v)}</span>`;
+const bps = (b) => `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2)}%`;
+const units = (n, max = 4) => n.toLocaleString('en-US', { maximumFractionDigits: n < 1 ? 6 : n < 100 ? max : 2 });
+
+/** opacity + lift for an element from time a over dur. */
+const show = (el, t, a, dur = .45, dy = 10) => { const p = easeOut(seg(t, a, a + dur)); el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; };
+const hide = (el) => { el.style.opacity = 0; };
+
+// ── build static DOM from live data ────────────────────────────────────────────────────────────────────────
+const TAPE = D.indexes.map((i) => `<span class="tape-item"><b>${i.symbol}</b>${i.change == null ? '<span class="flat">—</span>' : i.change > -0.005 ? `<span class="up">▲${pct(Math.abs(i.change)).slice(1)}</span>` : `<span class="down">▼${pct(i.change).slice(1)}</span>`}</span>`).join('');
+$('tape').innerHTML = TAPE + TAPE + TAPE + TAPE;
+$('h1').innerHTML = 'INPHINITY'.split('').map((c) => `<span class="rv" style="display:inline-block">${c}</span>`).join('');
+const DATE = new Date(D.generatedAt).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase();
+$('dl1').textContent = DATE;
+
+$('rows1').innerHTML = D.indexes.map((i) => `<tr class="rv click" id="row-${i.symbol}">
+  <td><span style="font-weight:700;font-size:19px">${i.symbol}</span> <span class="name">${i.name !== i.symbol ? i.name : ''}</span><div class="eyebrow">${i.n} stocks</div></td>
+  <td class="mono" style="font-size:14px">${i.basket.join(' · ')}${i.n > i.basket.length ? ' …' : ''}</td>
+  <td class="r mono">${usdK(i.nav)}</td><td class="r">${chg(i.change)}</td><td class="r mono">${usdK(i.vol)}</td><td class="r mono">${usdK(i.strength)}</td></tr>`).join('');
+
+const TILES = D.stocks;
+$('picker').innerHTML = TILES.map((s) => `<button id="tile-${s.t}"><div class="sym">${s.t}</div><div class="name">${s.name.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Technologies|Technology|Platforms)$/gi, '').replace('Space Exploration', 'SpaceX')}</div></button>`).join('');
+const ORDER = ['AAPL', 'NVDA', 'MSFT', 'GOOGL', 'AMZN', 'META', 'TSLA'];
+const CAP = Object.fromEntries(D.caps.map((c) => [c.symbol.replace(/c$/, ''), c.bps]));
+$('wrows').innerHTML = TILES.filter((s) => ORDER.includes(s.t)).map((s) => `<div class="wrow rv" id="wr-${s.t}"><span class="sym">${s.t}</span><input type="range" min="0" max="10000" id="sl-${s.t}" value="0" /><div class="pctin"><input readonly id="pi-${s.t}" value="" /><span>%</span></div></div>`).join('');
+$('previewIn').innerHTML = `<div class="kv"><span>Name</span><b id="pvName"></b></div><div class="kv"><span>Ticker</span><b id="pvSym"></b></div><div class="kv"><span>Stocks</span><b id="pvStocks" style="font-size:13px"></b></div><div class="kv"><span>Rebalancing</span><b id="pvReb"></b></div><div class="kv"><span>Index fee</span><b id="pvFee"></b></div><div class="kv"><span>First buy</span><b id="pvBuy"></b></div>`;
+
+const M = D.mag7;
+$('ititle').textContent = M.name === M.symbol ? M.symbol : `${M.name} ${M.symbol}`;
+$('rows3').innerHTML = M.holdings.map((h) => `<tr class="rv" id="h-${h.t}"><td><span class="sym">${h.t}</span> <span class="name">${h.name}</span></td><td class="r mono">${bps(h.target)}</td><td class="r mono">${bps(h.now)}</td><td class="r mono">$${fmt(h.price)}</td><td class="r mono">${usdK(h.value)}</td></tr>`).join('');
+const SHADES = ['#0a0a0a', '#4a4a4a', '#7a7a7a', '#a5a5a5', '#cfcfcf', '#2a2a2a', '#5f5f5f', '#909090', '#bababa', '#e2e2e2'];
+$('wbar').innerHTML = M.holdings.map((h, i) => `<span id="wb-${i}" style="width:0%;background:${SHADES[i % SHADES.length]}"></span>`).join('');
+$('totnav').textContent = usdK(M.nav); $('vol').textContent = usdK(M.vol); $('fee').textContent = bps(M.fee); $('chg').innerHTML = chg(M.change);
+
+const STACK = [['Stocks', 'Coinbase tokenized stocks (B20)'], ['Prices', 'Chainlink feeds, 24/7'], ['Index engine', 'Bankr index tokens'], ['Chain', 'Base'], ['Your keys', 'Every transaction signed by you'], ['Exit', 'Sell, or redeem for the stocks, any time']];
+$('stackIn').innerHTML = STACK.map(([k, v], i) => `<div class="kv rv" id="sk-${i}"><span>${k}</span><b>${v}</b></div>`).join('');
+
+// Layout helpers (sheet coordinates). Called after fonts load.
+const rect = (el) => { const s = $('sheet').getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }; };
+const center = (el) => { const r = rect(el); return [r.x + r.w / 2, r.y + r.h / 2]; };
+
+// ── camera ─────────────────────────────────────────────────────────────────────────────────────────────────
+function focus(x, y, w, h) { // sheet rect → {s, tx, ty} that frames it in 1920x1080 with margin
+  const s = Math.min(1920 / (w + 60), 1080 / (h + 60));
+  return { s, tx: (1920 - w * s) / 2 - x * s, ty: (1080 - h * s) / 2 - y * s };
+}
+let CAM = []; // [{t, f}] keyframes; linear-in-time with easeInOut between
+function camAt(t) {
+  let i = 0; while (i < CAM.length - 1 && CAM[i + 1].t <= t) i++;
+  const a = CAM[i], b = CAM[Math.min(i + 1, CAM.length - 1)];
+  const p = b.t === a.t ? 1 : easeInOut(seg(t, a.t, b.t));
+  return { s: lerp(a.f.s, b.f.s, p), tx: lerp(a.f.tx, b.f.tx, p), ty: lerp(a.f.ty, b.f.ty, p) };
+}
+
+const PAGES = { 'p-indexes': [5, 15], 'p-create': [15, 30], 'p-index': [30, 44], 'p-stack': [44, 50], 'p-closer': [50, 58] };
+const DURATION = 58;
+let LAYOUT = null;
+
+function layout() {
+  // Measure with every page visible once, then hide again.
+  const pages = Object.keys(PAGES);
+  const L = { tiles: {}, cam: {} };
+  for (const p of pages) { for (const q of pages) $(q).classList.toggle('on', q === p);
+    if (p === 'p-create') { for (const t of ORDER) L.tiles[t] = center($('tile-' + t)); L.nextBtn = center($('nextbtn')); L.cam.create = rect($('p-create')); L.cam.picker = rect($('picker')); L.cam.wrows = rect($('wrows')); }
+    if (p === 'p-indexes') { L.cam.indexes = rect($('p-indexes')); L.cam.mag7row = rect($('row-' + M.symbol)); }
+    if (p === 'p-index') { L.cam.index = rect($('p-index')); L.cam.hero = rect($('ititle')); L.cam.trade = rect($('trade')); L.cam.redeemBtn = center($('sg-redeem')); L.cam.holdings = rect($('rows3')); }
+    if (p === 'p-stack') L.cam.stack = rect($('p-stack'));
+    if (p === 'p-closer') L.cam.closer = rect($('p-closer'));
+  }
+  L.cam.header = rect(document.querySelector('header'));
+  L.cam.mast = rect(document.querySelector('.mast'));
+  L.cam.foot = rect($('foot'));
+  const F = (r, pad = 0, extraH = 0) => focus(r.x - pad, r.y - pad, r.w + pad * 2, r.h + pad * 2 + extraH);
+  const hd = L.cam.header, cr = L.cam.create, ix = L.cam.index, hero = L.cam.hero, tr = L.cam.trade;
+  CAM = [
+    { t: 0, f: focus(120, 0, 860, L.cam.mast.y + L.cam.mast.h + 8) },
+    { t: 3.2, f: focus(120, 0, 860, L.cam.mast.y + L.cam.mast.h + 8) },
+    { t: 5.2, f: focus(0, 0, 1100, 640) },
+    { t: 11, f: focus(0, 0, 1100, 640) },
+    { t: 12.5, f: F({ x: L.cam.mag7row.x, y: L.cam.mag7row.y - 50, w: 700, h: L.cam.mag7row.h + 100 }, 20) },
+    { t: 15, f: F({ x: L.cam.mag7row.x, y: L.cam.mag7row.y - 50, w: 700, h: L.cam.mag7row.h + 100 }, 20) },
+    { t: 15.01, f: focus(0, hd.h - 40, 1100, 700) },
+    { t: 17, f: focus(0, hd.h - 40, 1100, 700) },
+    { t: 18, f: F(L.cam.picker, 40) },
+    { t: 22, f: F(L.cam.picker, 40) },
+    { t: 23.5, f: F({ x: L.cam.wrows.x, y: L.cam.wrows.y, w: L.cam.wrows.w, h: L.cam.wrows.h + 60 }, 30) },
+    { t: 28.5, f: F({ x: L.cam.wrows.x, y: L.cam.wrows.y, w: L.cam.wrows.w, h: L.cam.wrows.h + 60 }, 30) },
+    { t: 30, f: F({ x: L.cam.wrows.x, y: L.cam.wrows.y, w: L.cam.wrows.w, h: L.cam.wrows.h + 60 }, 30) },
+    { t: 30.01, f: focus(0, hd.h - 40, 1100, 700) },
+    { t: 33, f: focus(0, hd.h - 40, 1100, 700) },
+    { t: 34.5, f: F({ x: L.cam.holdings.x, y: hero.y - 6, w: 720, h: L.cam.holdings.y + L.cam.holdings.h - hero.y + 30 }, 30) },
+    { t: 36.5, f: F({ x: L.cam.holdings.x, y: hero.y - 6, w: 720, h: L.cam.holdings.y + L.cam.holdings.h - hero.y + 30 }, 30) },
+    { t: 38, f: F(tr, 40, 40) },
+    { t: 44, f: F(tr, 40, 40) },
+    { t: 44.01, f: F(L.cam.stack, 60) },
+    { t: 50, f: F(L.cam.stack, 60) },
+    { t: 50.01, f: focus(0, 0, 1100, L.cam.closer.y + L.cam.closer.h + 40) },
+    { t: 54, f: focus(0, 0, 1100, L.cam.closer.y + L.cam.closer.h + 40) },
+    { t: 58, f: focus(-60, -60, 1220, L.cam.closer.y + L.cam.closer.h + 160) },
+  ];
+  LAYOUT = L;
+}
+
+function cursorAt(t, keys) { // keys: [{t, xy, click}] → position + click pulse
+  let i = 0; while (i < keys.length - 1 && keys[i + 1].t <= t) i++;
+  const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)];
+  const p = b.t === a.t ? 1 : easeInOut(seg(t, a.t, b.t));
+  const x = lerp(a.xy[0], b.xy[0], p), y = lerp(a.xy[1], b.xy[1], p);
+  const since = t - a.t; const pulse = a.click && since < .25 ? 1 - since / .25 : 0;
+  const c = $('cursor'); c.style.left = x + 'px'; c.style.top = y + 'px'; c.style.transform = `scale(${1 + pulse * .6})`;
+  c.style.opacity = t >= keys[0].t - .3 && t <= keys[keys.length - 1].t + .6 ? 1 : 0;
+}
+
+window.seek = function (t) {
+  t = clamp(t, 0, DURATION);
+  if (!LAYOUT) layout();
+  for (const [id, [a, b]] of Object.entries(PAGES)) $(id).classList.toggle('on', t >= a && t < b);
+  const c = camAt(t); $('cam').style.transform = `translate(${c.tx}px, ${c.ty}px) scale(${c.s})`;
+  $('fade').style.opacity = Math.max(1 - seg(t, 0, .8), seg(t, DURATION - 1.2, DURATION));
+  $('cursor').style.opacity = 0;
+  for (const n of ['indexes', 'create', 'portfolio', 'stocks']) $('nav-' + n).classList.toggle('on', (t < 15 || t >= 44) ? n === 'indexes' : t < 30 ? n === 'create' : n === 'indexes');
+
+  // Header build (0–5s), then stays
+  const tapeW = $('tape').scrollWidth / 4;
+  $('tape').style.animation = 'none';
+  $('tape').style.transform = `translateX(${-((t * 60) % tapeW)}px)`;
+  document.querySelector('.tape').style.clipPath = `inset(0 ${(1 - easeOut(seg(t, .2, 1.6))) * 100}% 0 0)`;
+  $('side').innerHTML = typed('INDEX TOKENS FROM|ANY TOKENIZED STOCK', seg(t, .6, 2.2)).replace('|', '<br>');
+  [...$('h1').children].forEach((ch, i) => { const p = easeOut(seg(t, 1.0 + i * .13, 1.4 + i * .13)); ch.style.opacity = p; ch.style.transform = `scale(${lerp(1.8, 1, p)})`; });
+  show($('walletBtn'), t, 2.4); show($('dateline'), t, 2.7); show($('nav'), t, 3.0);
+  $('foot').style.opacity = 0; // the closer carries the compliance line itself, so the frame stays tight
+
+  // Indexes (5–15)
+  if (t >= 5 && t < 15) {
+    const u = t - 5;
+    $('hl1').textContent = typed('Index tokens of tokenized stocks.', seg(u, .2, 1.6));
+    $('ld1').textContent = typed('One token, a whole basket of real Coinbase tokenized stocks on Base.', seg(u, 1.5, 3.0));
+    show($('th1'), u, 2.6);
+    D.indexes.forEach((i, k) => show($('row-' + i.symbol), u, 3.0 + k * .5));
+    show($('nt1'), u, 5.2);
+    $('row-' + M.symbol).classList.toggle('sel', u >= 7.6);
+    const st = $('st1'); const p = easeOut(seg(u, 4.6, 4.9)); st.style.opacity = p * .95; st.style.transform = `rotate(-8deg) scale(${lerp(1.6, 1, p)})`;
+  }
+  // Create (15–30)
+  if (t >= 15 && t < 30) {
+    const u = t - 15;
+    show($('ct'), u, .1); show($('cs'), u, .3); show($('steps'), u, .6); show($('plbl'), u, 1.0); show($('picker'), u, 1.2);
+    const taps = ORDER.map((s, k) => ({ t: 3.2 + k * .5, xy: LAYOUT.tiles[s], click: true }));
+    cursorAt(u, [{ t: 2.4, xy: [LAYOUT.tiles.AAPL[0] - 120, LAYOUT.tiles.AAPL[1] + 100] }, ...taps, { t: 7.0, xy: [LAYOUT.tiles.TSLA[0] + 60, LAYOUT.tiles.TSLA[1] + 140] }]);
+    ORDER.forEach((s, k) => {
+      const on = u >= 3.2 + k * .5; $('tile-' + s).classList.toggle('on', on);
+      const row = $('wr-' + s); show(row, u, 3.35 + k * .5);
+      // equal split as tiles are tapped, then glide to live cap weights at 7.6–9.0
+      const nOn = ORDER.filter((_, j) => u >= 3.2 + j * .5).length;
+      const eq = nOn ? 10000 / nOn : 0;
+      const v = Math.round(lerp(eq, CAP[s], easeInOut(seg(u, 7.6, 9.0))));
+      $('sl-' + s).value = on ? v : 0; $('pi-' + s).value = on ? (v / 100).toFixed(2) : '';
+    });
+    show($('total'), u, 3.6);
+    const nOn = ORDER.filter((_, j) => u >= 3.2 + j * .5).length;
+    $('totalv').textContent = nOn ? '100.00% ✓' : '—'; $('totalv').className = 'mono up';
+    show($('capnote'), u, 9.2); show($('cra'), u, 4.0); show($('preview'), u, 1.4);
+    $('pvName').textContent = typed('Magnificent 7', seg(u, 1.8, 2.6)); $('pvSym').textContent = typed('MAG7', seg(u, 2.6, 3.0));
+    $('pvStocks').textContent = ORDER.filter((_, j) => u >= 3.2 + j * .5).map((s) => `${s} ${(Number($('pi-' + s).value) || 0).toFixed(2)}%`).join(' · ') || '—';
+    $('pvReb').textContent = u >= 7.6 ? 'Manual (you propose)' : 'Auto, monthly'; $('pvFee').textContent = '0.50% · 0% to holders'; $('pvBuy').textContent = '105 USDC';
+    const st = $('st2'); const p = easeOut(seg(u, 9.4, 9.7)); st.style.opacity = p * .95; st.style.transform = `rotate(-6deg) scale(${lerp(1.6, 1, p)})`;
+  }
+  // Index page (30–44)
+  if (t >= 30 && t < 44) {
+    const u = t - 30;
+    show($('ieb'), u, .1); show($('ititle'), u, .3);
+    ['s-nav', 's-24', 's-tot', 's-vol', 's-fee'].forEach((id, k) => show($(id), u, .6 + k * .2));
+    $('navv').textContent = '$' + fmt(M.navPerShare * easeOut(seg(u, .6, 1.8)));
+    show($('th3'), u, 1.4); M.holdings.forEach((h, k) => show($('h-' + h.t), u, 1.7 + k * .3));
+    show($('wbar'), u, 4.0); M.holdings.forEach((h, k) => { $('wb-' + k).style.width = `${(h.now / 100) * easeOut(seg(u, 4.0 + k * .15, 4.6 + k * .15))}%`; });
+    show($('how'), u, 5.0); show($('trade'), u, 5.6); show($('tradebtn'), u, 6.2);
+    const redeem = u >= 11.2;
+    $('sg-buy').classList.toggle('on', !redeem); $('sg-redeem').classList.toggle('on', redeem);
+    cursorAt(u, [{ t: 10.4, xy: [LAYOUT.cam.redeemBtn[0] - 80, LAYOUT.cam.redeemBtn[1] + 120] }, { t: 11.2, xy: LAYOUT.cam.redeemBtn, click: true }, { t: 12, xy: [LAYOUT.cam.redeemBtn[0] + 40, LAYOUT.cam.redeemBtn[1] + 160] }]);
+    if (!redeem) {
+      $('tlbl').textContent = 'You pay'; $('unit').textContent = 'USDC'; $('amt').value = typed('250', seg(u, 8.2, 8.8));
+      const q = easeOut(seg(u, 9.0, 9.5));
+      $('quote').innerHTML = u >= 9.0 ? `<div class="kv" style="opacity:${q}"><span>You get (about)</span><b>${units(M.buy.shares, 2)} ${M.symbol}</b></div><div class="kv" style="opacity:${q}"><span>Cost vs NAV</span><b>${pct(-M.buy.costPct)}</b></div>` : '';
+      $('tradebtn').textContent = `Buy ${M.symbol}`; $('tnote').textContent = 'Your USDC buys every stock in the basket at its weight, in one transaction.';
+    } else {
+      $('tlbl').textContent = `${M.symbol} to redeem`; $('unit').textContent = M.symbol; $('amt').value = typed('25', seg(u, 11.6, 12.0));
+      const list = M.redeem.out.map((o) => `${units(o.amount, 4)} ${o.t}`).join(' · ');
+      $('quote').innerHTML = u >= 12.1 ? `<div class="note" style="margin-top:0">You receive: ${typed(list, seg(u, 12.1, 13.3))}</div>` : '';
+      $('tradebtn').textContent = 'Redeem for the basket'; $('tnote').textContent = 'Straight from the index contract. No fee. Works even when trading is paused.';
+    }
+    const st = $('st3'); const p = easeOut(seg(u, 13.0, 13.3)); st.style.opacity = p * .95; st.style.transform = `rotate(-8deg) scale(${lerp(1.6, 1, p)})`;
+  }
+  // Stack (44–50)
+  if (t >= 44 && t < 50) {
+    const u = t - 44;
+    $('hl4').textContent = typed('Real stocks. Real prices. Your keys.', seg(u, .1, 1.4));
+    $('ld4').textContent = typed('No middleman, no lockups. Exit any time.', seg(u, 1.2, 2.2));
+    STACK.forEach((_, k) => show($('sk-' + k), u, 1.6 + k * .4));
+  }
+  // Closer (50–58)
+  if (t >= 50) {
+    const u = t - 50;
+    show($('c1'), u, .4, .6); show($('c2'), u, 1.3, .6); show($('c3'), u, 2.2, .6); show($('c4'), u, 2.8, .6); show($('c5'), u, 3.4, .6);
+  }
+};
+window.DURATION = DURATION;
+document.fonts.ready.then(() => { layout(); seek(0); });
+</script>
+</body>
+</html>
