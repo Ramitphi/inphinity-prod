@@ -147,7 +147,7 @@ export type Proposal =
   /** No existing index fits; these weights do, within the mandate. */
   | { kind: 'create'; theme: ThemeId; p: number; weights: Weights; name: string; symbol: string; skipped: Skipped[] }
   /** Nothing fits within the mandate; the reason, and the changes that would make it fit. */
-  | { kind: 'blocked'; theme: ThemeId; p: number; reason: string; fixes: Fix[]; skipped: Skipped[] }
+  | { kind: 'blocked'; theme: ThemeId; p: number; title: string; reason: string; fixes: Fix[]; skipped: Skipped[] }
 
 /** An index that overlaps the story but breaks the mandate, so it is not offered. */
 export type Skipped = { index: Basket; overlapBps: number; reasons: string[] }
@@ -185,21 +185,23 @@ export function propose(signal: Signal, m: Mandate, indexes: Basket[]): Proposal
 
   // 5. A new index within the mandate, or a refusal that names the rule and the ways out.
   if (Object.keys(allowed).length === 0) {
-    return { kind: 'blocked', theme, p, skipped, fixes: allowAll ? [allowAll] : [],
+    return { kind: 'blocked', theme, p, skipped, fixes: allowAll ? [allowAll] : [], title: 'Only stocks you excluded',
       reason: `This story is only about ${banned.map(tk).join(', ')}, which you excluded.` }
   }
   const a = allocate(allowed, m.maxWeightBps)
   if (a.ok) {
     const label = THEMES[theme].label
-    return { kind: 'create', theme, p, weights: a.weights, skipped, name: `${label} Watch`,
+    const title = label.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+    return { kind: 'create', theme, p, weights: a.weights, skipped, name: `${title} Watch`,
       symbol: label.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8) || 'NEWS' }
   }
   const names = Object.keys(allowed).map(tk).join(', ')
   const fixes: Fix[] = []
   if (a.code === 'cap') fixes.push({ label: `Raise the cap to ${pctOf(a.needBps)}`, patch: { maxWeightBps: a.needBps } })
   if (allowAll && Object.keys(named).length * m.maxWeightBps >= 10_000) fixes.push(allowAll)
+  const title = a.code === 'cap' ? `Your ${pctOf(m.maxWeightBps)} cap can't be met` : 'Only one stock fits'
   const reason = a.code === 'cap'
-    ? `Only ${a.names} stocks fit this story (${names}). At most ${pctOf(m.maxWeightBps)} each, they add up to ${pctOf(a.names * m.maxWeightBps)}, not 100%. I won't break your cap.`
-    : `Only one stock fits this story (${names}), and an index needs at least two.`
-  return { kind: 'blocked', theme, p, reason, fixes, skipped }
+    ? `Only ${a.names} stocks fit this story (${names}). At ${pctOf(m.maxWeightBps)} each they reach ${pctOf(a.names * m.maxWeightBps)}, not 100%, and I won't break your cap.`
+    : `Only ${names} fits this story, and an index needs at least two stocks.`
+  return { kind: 'blocked', theme, p, title, reason, fixes, skipped }
 }

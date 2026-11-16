@@ -23,17 +23,17 @@ function saveMandate(m: Mandate) {
 }
 
 const pct = (b: number) => `${(b / 100).toFixed(b % 100 === 0 ? 0 : 1)}%`
-const basketText = (w: Weights) => Object.entries(w).sort((a, b) => b[1] - a[1]).map(([s, v]) => `${ticker(s)} ${pct(v)}`).join(' · ')
+const sorted = (w: Weights) => Object.entries(w).sort((a, b) => b[1] - a[1])
 
 export function Feed() {
   const [m, setM] = useState<Mandate>(loadMandate)
+  const [editing, setEditing] = useState(false)
   const [skipped, setSkipped] = useState<string[]>([])
   const [showOff, setShowOff] = useState(false)
   const { baskets, error } = useIndexBaskets()
   const config = useCreateConfig()
 
   const update = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
-  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 
   const cards = useMemo(
     () => (baskets ? SAMPLE_NEWS.map((item) => ({ item, proposal: propose(item.signal, m, baskets) })) : []),
@@ -45,14 +45,56 @@ export function Feed() {
   return (
     <>
       <h2 className="title">Feed</h2>
-      <div className="sub">News on what you follow, each story ending in one thing you can do: buy an index that already fits, create one, or see why your rules say no.</div>
-      <div className="info">
-        <b>Mock-up.</b> These are sample stories, not real news. The indexes, baskets and matches are live from Bankr on Base.
+      <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
+      <div className="mock">
+        <span className="stamp">Mock-up</span> Sample stories, not real news. Indexes and matches are live from Base.
+        Not advice · not available to US persons.
       </div>
 
-      <div className="box">
-        <h3><span>Your rules</span><button className="btn sm" onClick={() => update(DEFAULT_MANDATE)}>Reset</button></h3>
-        <div className="in">
+      <Rules m={m} editing={editing} setEditing={setEditing} update={update} />
+
+      {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
+      {!baskets && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
+
+      <div className="feed">
+        {visible.map(({ item, proposal }) => (
+          <Card key={item.id} item={item} p={proposal} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100}
+            onFix={update} onSkip={() => setSkipped((s) => [...s, item.id])} />
+        ))}
+      </div>
+
+      {baskets && (
+        <div className="feed-foot">
+          <div>
+            {skipped.length > 0 && <>{skipped.length} skipped · <button className="link" onClick={() => setSkipped([])}>show again</button> · </>}
+            {off.length} {off.length === 1 ? 'story' : 'stories'} outside your interests
+            {off.length > 0 && <> · <button className="link" onClick={() => setShowOff(!showOff)}>{showOff ? 'hide' : 'show'}</button></>}
+          </div>
+          {showOff && off.map(({ item, proposal }) => proposal.kind === 'off-interest' && (
+            <div key={item.id}>“{item.headline}”{proposal.best && <> · {THEMES[proposal.best.theme].label}: follow it to get a proposal</>}</div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+// ── Rules: a one-line summary that opens into the editor ────────────────────────────────────────────────────────
+function Rules({ m, editing, setEditing, update }: {
+  m: Mandate; editing: boolean; setEditing: (v: boolean) => void; update: (patch: Partial<Mandate>) => void
+}) {
+  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+  return (
+    <div className="rules">
+      <div className="rules-sum">
+        <span><span className="k">Following</span> {m.interests.map((t) => THEMES[t].label).join(', ') || 'nothing yet'}</span>
+        <span><span className="k">Never</span> {m.exclude.map(ticker).join(', ') || '—'}</span>
+        <span><span className="k">Max</span> {pct(m.maxWeightBps)} each</span>
+        <span><span className="k">Bet</span> ${m.amountUsd}</span>
+        <button className="btn sm" onClick={() => setEditing(!editing)} aria-expanded={editing}>{editing ? 'Done' : 'Edit rules'}</button>
+      </div>
+      {editing && (
+        <div className="rules-edit">
           <div className="lbl">Interests</div>
           <div className="chips">
             {THEME_IDS.map((t) => (
@@ -79,78 +121,74 @@ export function Feed() {
               <input className="sel" inputMode="decimal" value={m.amountUsd}
                 onChange={(e) => { const v = Number(e.target.value.replace(/[^0-9.]/g, '')); if (Number.isFinite(v)) update({ amountUsd: v }) }} />
             </label>
+            <button className="btn sm" onClick={() => update(DEFAULT_MANDATE)}>Reset</button>
           </div>
         </div>
-      </div>
-
-      {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
-      {!baskets && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
-
-      <div className="feed">
-        {visible.map(({ item, proposal }) => (
-          <Card key={item.id} item={item} p={proposal} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100}
-            onFix={update} onSkip={() => setSkipped((s) => [...s, item.id])} />
-        ))}
-      </div>
-
-      {baskets && (
-        <div className="note">
-          {skipped.length > 0 && <>{skipped.length} skipped · <button className="link" onClick={() => setSkipped([])}>show again</button> · </>}
-          {off.length} {off.length === 1 ? 'story' : 'stories'} outside your interests
-          {off.length > 0 && <> · <button className="link" onClick={() => setShowOff(!showOff)}>{showOff ? 'hide' : 'show'}</button></>}
-        </div>
       )}
-      {showOff && off.map(({ item, proposal }) => proposal.kind === 'off-interest' && (
-        <div key={item.id} className="note">
-          “{item.headline}”{proposal.best && <> · about {THEMES[proposal.best.theme].label} ({proposal.best.p.toFixed(2)}); follow it to see a proposal</>}
-        </div>
-      ))}
-    </>
+    </div>
   )
+}
+
+// ── Card: the story on the left, one action panel on the right ──────────────────────────────────────────────────
+const HEAD: Record<Exclude<Proposal['kind'], 'off-interest'>, string> = {
+  buy: 'Buy · an index fits', create: 'Create · no index fits yet', blocked: 'Blocked by your rules', 'no-exposure': 'Nothing to buy',
 }
 
 function Card({ item, p, m, seedUsd, onFix, onSkip }: {
   item: NewsItem; p: Proposal; m: Mandate; seedUsd: number
   onFix: (patch: Partial<Mandate>) => void; onSkip: () => void
 }) {
+  const [more, setMore] = useState(false)
   if (p.kind === 'off-interest') return null
   const stocks = Object.entries(item.signal.stocks).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1])
   return (
-    <article className="card">
-      <div className="card-top">
-        <span className="chips tight">{stocks.length ? stocks.map(([s]) => <span key={s} className={`tag ${m.exclude.includes(s) ? 'no' : ''}`} title={m.exclude.includes(s) ? 'Excluded by your rules' : undefined}>{ticker(s)}</span>) : <span className="tag muted">No listed stock</span>}</span>
-        <span className="eyebrow">{item.sample && <span className="stamp">Sample</span>} {item.source.name} · {ago(item.publishedAt)}</span>
-      </div>
-      <h3 className="headline">{item.headline}</h3>
-      <p className="summary">{item.summary}</p>
-      {item.facts.map((f) => <div key={f.text} className="claim"><span className="badge fact">Fact</span>{f.text}</div>)}
-      {item.opinions.map((o) => <div key={o} className="claim"><span className="badge opinion">Opinion</span>{o}</div>)}
-      <div className="claim muted">Matches your interest: <b>{THEMES[p.theme].label}</b> · {p.p.toFixed(2)}</div>
-
-      <div className="act">
-        {p.kind === 'buy' && <BuyAction p={p} m={m} />}
-        {p.kind === 'create' && <CreateAction p={p} seedUsd={seedUsd} />}
-        {p.kind === 'blocked' && (
-          <>
-            <div className="refuse"><b>Not within your rules.</b> {p.reason}</div>
-            {p.fixes.length > 0 && (
-              <div className="row-actions">
-                <span className="lbl">Change a rule?</span>
-                {p.fixes.map((f) => <button key={f.label} className="btn" onClick={() => onFix(f.patch)}>{f.label}</button>)}
-              </div>
-            )}
-          </>
-        )}
-        {p.kind === 'no-exposure' && (
-          <div className="info">
-            <b>Nothing to buy.</b> This story names no company whose tokenized stock an index on Base can hold.
-            {' '}Stocks we link to {THEMES[p.theme].label} (our assumption, not this story): {p.related.map(ticker).join(', ')}.
+    <article className={`card k-${p.kind}`}>
+      <div className="story">
+        <div className="meta">
+          <span>{item.sample && <span className="stamp">Sample</span>} {ago(item.publishedAt)} · <b>{THEMES[p.theme].label}</b> {p.p.toFixed(2)}</span>
+          <button className="x" onClick={onSkip} aria-label="Skip this story" title="Skip">✕</button>
+        </div>
+        <h3 className="headline">{item.headline}</h3>
+        <div className="chips tight">
+          {stocks.length
+            ? stocks.map(([s]) => <span key={s} className={`tag ${m.exclude.includes(s) ? 'no' : ''}`} title={m.exclude.includes(s) ? 'Excluded by your rules' : undefined}>{ticker(s)}</span>)
+            : <span className="tag ghost">No listed stock</span>}
+        </div>
+        <p className={`summary ${more ? '' : 'clamp'}`}>{item.summary}</p>
+        <button className="link small" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Less ▾' : 'Full story · fact & opinion ▸'}</button>
+        {more && (
+          <div className="why">
+            {item.facts.map((f) => <div key={f.text}><span className="badge fact">Fact</span>{f.text}</div>)}
+            {item.opinions.map((o) => <div key={o}><span className="badge opinion">Opinion</span>{o}</div>)}
           </div>
         )}
-        {'skipped' in p && <SkippedList list={p.skipped} />}
-        <div className="row-actions end"><button className="btn" onClick={onSkip}>Skip</button></div>
       </div>
-      <div className="fine">Not advice. Opinions are Inphinity’s, not any issuer’s or company’s. Not available to US persons.</div>
+
+      <aside className="action">
+        <div className="action-head">{HEAD[p.kind]}</div>
+        <div className="action-body">
+          {p.kind === 'buy' && <BuyAction p={p} m={m} />}
+          {p.kind === 'create' && <CreateAction p={p} seedUsd={seedUsd} />}
+          {p.kind === 'blocked' && (
+            <>
+              <div className="big">{p.title}</div>
+              <div className="small">{p.reason}</div>
+              <div className="cta">
+                {p.fixes.map((f, i) => <button key={f.label} className={`btn block ${i === 0 ? 'solid' : ''}`} onClick={() => onFix(f.patch)}>{f.label}</button>)}
+                {p.fixes.length === 0 && <div className="small">No rule change makes this fit.</div>}
+              </div>
+            </>
+          )}
+          {p.kind === 'no-exposure' && (
+            <>
+              <div className="big">No stock on Base</div>
+              <div className="small">The story names no company whose tokenized stock an index can hold. Related to {THEMES[p.theme].label} (our assumption): {p.related.map(ticker).join(', ')}.</div>
+              <div className="cta"><button className="btn block" onClick={onSkip}>Got it</button></div>
+            </>
+          )}
+          {'skipped' in p && <SkippedList list={p.skipped} />}
+        </div>
+      </aside>
     </article>
   )
 }
@@ -158,13 +196,13 @@ function Card({ item, p, m, seedUsd, onFix, onSkip }: {
 function BuyAction({ p, m }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate }) {
   return (
     <>
-      <div className="lbl">An existing index fits</div>
-      <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>
-        ▶ Buy ${m.amountUsd} of {p.index.symbol}
-      </button>
-      <div className="note">
-        {p.index.name}: {basketText(p.index.weights)}. Shares {pct(p.overlapBps)} of its weight with this story’s stocks and fits your rules.
-        {' '}One signature, no creation minimum.
+      <div><span className="big">{p.index.symbol}</span> <span className="small">{p.index.name}</span></div>
+      <div className="match"><span style={{ width: `${p.overlapBps / 100}%` }} /></div>
+      <div className="small">{Math.round(p.overlapBps / 100)}% match with this story · fits your rules</div>
+      <WeightBar w={p.index.weights} />
+      <div className="cta">
+        <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
+        <div className="small">One signature · no $100 creation minimum</div>
       </div>
     </>
   )
@@ -174,32 +212,39 @@ function CreateAction({ p, seedUsd }: { p: Extract<Proposal, { kind: 'create' }>
   const q = new URLSearchParams({ basket: Object.entries(p.weights).map(([s, w]) => `${s}:${w}`).join(','), name: p.name, symbol: p.symbol })
   return (
     <>
-      <div className="lbl">No index fits yet: create one</div>
+      <div className="big">{p.name}</div>
+      <div className="small">Weighted by relevance to the story, within your cap</div>
       <WeightBar w={p.weights} />
-      <div className="note mono">{basketText(p.weights)}</div>
-      <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>▶ Create “{p.name}”</button>
-      <div className="note">Weights follow how closely each stock is tied to the story, capped by your rules. Creating needs a first buy of at least ${seedUsd}, and the index fee can never be changed later.</div>
+      <div className="cta">
+        <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create this index</button>
+        <div className="small">First buy at least ${seedUsd} · fee fixed for good</div>
+      </div>
     </>
   )
 }
 
 function SkippedList({ list }: { list: Skipped[] }) {
+  const [open, setOpen] = useState(false)
   if (!list.length) return null
   return (
-    <div className="note">
-      {list.map((s: Skipped) => (
-        <div key={s.index.address}>Not offered: <b>{s.index.symbol}</b> shares {pct(s.overlapBps)} with this story but {s.reasons.join(' and ')}.</div>
+    <div className="small">
+      <button className="link small" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {list.length} {list.length === 1 ? 'index' : 'indexes'} not offered {open ? '▾' : '▸'}
+      </button>
+      {open && list.map((s) => <div key={s.index.address}><b>{s.index.symbol}</b> ({pct(s.overlapBps)} match) {s.reasons.join(' and ')}.</div>)}
+    </div>
+  )
+}
+
+/** Stacked bar of a basket with the ticker and weight inside each wide-enough segment. */
+function WeightBar({ w }: { w: Weights }) {
+  return (
+    <div className="wstack">
+      {sorted(w).map(([s, v], i) => (
+        <span key={s} className={i % 2 ? 'alt' : ''} style={{ flexGrow: v }} title={`${ticker(s)} ${pct(v)}`}>
+          {v >= 1200 && <>{ticker(s)} <i>{pct(v)}</i></>}
+        </span>
       ))}
     </div>
   )
 }
-
-function WeightBar({ w }: { w: Weights }) {
-  const rows = Object.entries(w).sort((a, b) => b[1] - a[1])
-  return (
-    <div className="wbar" aria-hidden>
-      {rows.map(([s, v], i) => <span key={s} title={`${ticker(s)} ${pct(v)}`} style={{ width: `${v / 100}%`, background: i % 2 ? '#fff' : 'var(--ink)', borderRight: '1px solid var(--ink)' }} />)}
-    </div>
-  )
-}
-
