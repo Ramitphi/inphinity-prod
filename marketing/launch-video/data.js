@@ -1,5 +1,5 @@
 window.DATA = {
- "generatedAt": "2026-11-16T14:57:11.867Z",
+ "generatedAt": "2026-11-16T22:47:41.848Z",
  "indexes": [
   {
    "symbol": "CSUITE",
@@ -12,10 +12,10 @@ window.DATA = {
     "TSLA",
     "AAPL"
    ],
-   "nav": 119.04662926876446,
-   "change": -0.4228628465616234,
-   "vol": 0,
-   "strength": 475864.28571428574,
+   "nav": 117.57358750263319,
+   "change": -2.43154444166666,
+   "vol": 3.9769699809140002,
+   "strength": 586000,
    "createdAt": "2026-11-13T00:10:30.000Z"
   },
   {
@@ -29,10 +29,10 @@ window.DATA = {
     "GOOGL",
     "AMZN"
    ],
-   "nav": 111.78896668202988,
-   "change": -0.28775832795597983,
+   "nav": 110.28090171557815,
+   "change": -2.515295438104459,
    "vol": 0,
-   "strength": 383319.9079401611,
+   "strength": 534662.2983870967,
    "createdAt": "2026-11-11T23:24:27.000Z"
   },
   {
@@ -45,10 +45,10 @@ window.DATA = {
     "NVDA",
     "GOOGL"
    ],
-   "nav": 139.41244550662213,
-   "change": -0.45082875512238746,
+   "nav": 137.9785379921538,
+   "change": -2.688397308498629,
    "vol": 0,
-   "strength": 163000,
+   "strength": 411845,
    "createdAt": "2026-11-12T02:32:10.000Z"
   },
   {
@@ -62,10 +62,10 @@ window.DATA = {
     "MSFT",
     "GOOGL"
    ],
-   "nav": 1063.1609408733577,
-   "change": -1.1919878242843813,
+   "nav": 1042.5640266272017,
+   "change": -4.527115221261736,
    "vol": 50.787938556,
-   "strength": 134275,
+   "strength": 157280,
    "createdAt": "2026-11-12T00:30:20.000Z"
   }
  ],
@@ -73,9 +73,9 @@ window.DATA = {
   "symbol": "MAG7",
   "name": "MAG7",
   "address": "0x4a2f6e708868d503fd6401c24dd13bb44136591f",
-  "navPerShare": 2.085100699071437,
-  "nav": 111.78896668202988,
-  "change": -0.28775832795597983,
+  "navPerShare": 2.0569720973934404,
+  "nav": 110.28090171557815,
+  "change": -2.515295438104459,
   "vol": 0,
   "fee": 50,
   "holdings": [
@@ -83,63 +83,64 @@ window.DATA = {
     "t": "AAPL",
     "name": "Apple Inc.",
     "target": 2195,
-    "now": 2206,
-    "price": 355.70175,
-    "value": 24.6705378843975
+    "now": 2219,
+    "price": 352.84146979318285,
+    "value": 24.472156371789605
    },
    {
     "t": "NVDA",
     "name": "NVIDIA Corporation",
     "target": 1984,
-    "now": 2008,
-    "price": 160.70385248,
-    "value": 22.457919841447154
+    "now": 1976,
+    "price": 155.94384326237295,
+    "value": 21.792721690909215
    },
    {
     "t": "MSFT",
     "name": "Microsoft Corporation",
     "target": 1738,
-    "now": 1748,
-    "price": 521.06625,
-    "value": 19.5476909448375
+    "now": 1764,
+    "price": 518.725,
+    "value": 19.45985944275
    },
    {
     "t": "GOOGL",
     "name": "Alphabet Inc.",
     "target": 1533,
-    "now": 1507,
-    "price": 289.04271231,
-    "value": 16.85196476214199
+    "now": 1505,
+    "price": 284.7073279754128,
+    "value": 16.59920023660554
    },
    {
     "t": "AMZN",
     "name": "Amazon.com Inc.",
     "target": 1237,
-    "now": 1212,
-    "price": 261.4155,
-    "value": 13.55400155175
+    "now": 1213,
+    "price": 258.135,
+    "value": 13.3839125475
    },
    {
     "t": "META",
     "name": "Meta Platforms Inc.",
     "target": 688,
     "now": 697,
-    "price": 633.68328255,
-    "value": 7.798017759400743
+    "price": 625.1517571769699,
+    "value": 7.693030002573786
    },
    {
     "t": "TSLA",
     "name": "Tesla Inc.",
     "target": 625,
-    "now": 618,
-    "price": 380.1805,
-    "value": 6.908833938055
+    "now": 623,
+    "price": 378.595,
+    "value": 6.88002142345
    }
   ],
   "buy": {
    "usdc": 250,
-   "shares": 118.81504298876173,
-   "costPct": 0.9034683215720318
+   "minBuy": "1.76",
+   "shares": 120.71925093684973,
+   "costPct": 0.6735476818652608
   },
   "redeem": {
    "shares": 25,
@@ -180,124 +181,124 @@ window.DATA = {
    "t": "AAPL",
    "name": "Apple Inc.",
    "source": "chainlink",
-   "depth": 103576
+   "depth": 132925
   },
   {
    "t": "AMZN",
    "name": "Amazon.com Inc.",
    "source": "chainlink",
-   "depth": 250253
+   "depth": 274224
   },
   {
    "t": "GOOGL",
    "name": "Alphabet Inc.",
    "source": "chainlink",
-   "depth": 189473
+   "depth": 181421
   },
   {
    "t": "META",
    "name": "Meta Platforms Inc.",
    "source": "chainlink",
-   "depth": 74143
+   "depth": 97573
   },
   {
    "t": "MSFT",
    "name": "Microsoft Corporation",
    "source": "chainlink",
-   "depth": 84169
+   "depth": 107734
   },
   {
    "t": "MSTR",
    "name": "Strategy Inc.",
    "source": "chainlink",
-   "depth": 71032
+   "depth": 105435
   },
   {
    "t": "MU",
    "name": "Micron Technology Inc.",
    "source": "signed",
-   "depth": 27439
+   "depth": 36892
   },
   {
    "t": "NVDA",
    "name": "NVIDIA Corporation",
    "source": "chainlink",
-   "depth": 142069
+   "depth": 128586
   },
   {
    "t": "PLTR",
    "name": "Palantir Technologies Inc.",
    "source": "signed",
-   "depth": 105139
+   "depth": 114187
   },
   {
    "t": "SNDK",
    "name": "Sandisk Corporation",
    "source": "chainlink",
-   "depth": 79331
+   "depth": 119808
   },
   {
    "t": "SPCX",
    "name": "Space Exploration Technologies Corp.",
    "source": "chainlink",
-   "depth": 161532
+   "depth": 185427
   },
   {
    "t": "TSLA",
    "name": "Tesla Inc.",
    "source": "chainlink",
-   "depth": 129651
+   "depth": 167449
   }
  ],
  "caps": [
   {
    "symbol": "AAPLc",
    "company": "Apple",
-   "price": 355.70175,
-   "cap": 5169122568718.5,
-   "bps": 2306
+   "price": 351.95552669,
+   "cap": 5114681769764.9375,
+   "bps": 2313
   },
   {
    "symbol": "MSFTc",
    "company": "Microsoft",
-   "price": 521.06625,
-   "cap": 3869539346981.07,
-   "bps": 1726
+   "price": 518.21624999,
+   "cap": 3848374692433.6084,
+   "bps": 1740
   },
   {
    "symbol": "GOOGLc",
    "company": "Alphabet",
-   "price": 289.04271231,
-   "cap": 3553491105139.14,
-   "bps": 1585
+   "price": 284.58728272,
+   "cap": 3498716053759.68,
+   "bps": 1582
   },
   {
    "symbol": "AMZNc",
    "company": "Amazon",
-   "price": 261.4155,
-   "cap": 2826721956832.143,
-   "bps": 1261
+   "price": 257.695,
+   "cap": 2786491675764.67,
+   "bps": 1260
   },
   {
    "symbol": "NVDAc",
    "company": "NVIDIA",
-   "price": 160.70385248,
-   "cap": 3872962844768,
-   "bps": 1728
+   "price": 156.30903961,
+   "cap": 3767047854601.0005,
+   "bps": 1703
   },
   {
    "symbol": "METAc",
    "company": "Meta",
-   "price": 633.68328255,
-   "cap": 1619847348190.765,
-   "bps": 723
+   "price": 626.93716633,
+   "cap": 1602602647611.6685,
+   "bps": 725
   },
   {
    "symbol": "TSLAc",
    "company": "Tesla",
-   "price": 380.1805,
-   "cap": 1502761492289.253,
-   "bps": 671
+   "price": 379.05499999,
+   "cap": 1498312663181.5024,
+   "bps": 677
   }
  ]
 };

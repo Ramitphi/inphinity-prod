@@ -6,7 +6,7 @@
 import { createPublicClient, formatUnits, http } from 'viem'
 import { base } from 'viem/chains'
 import { writeFileSync } from 'node:fs'
-import { BANKR, bankrApi, hookAbi, lensAbi, quoterAbi, zeroForOne } from '../../src/lib/bankr'
+import { BANKR, bankrApi, findMinBuy, hookAbi, lensAbi, quoterAbi, zeroForOne } from '../../src/lib/bankr'
 import { FEED_DECIMALS, MAG7, feedAbi, toWeightsBps } from '../../src/lib/mag7'
 
 const client = createPublicClient({ chain: base, transport: http(process.env.RPC_URL || undefined) })
@@ -28,6 +28,13 @@ const { result } = await client.simulateContract({
 const shares = result[0]
 const [, , navPerShareE18] = await client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [mag7.address] })
 const [tokens, amounts] = await client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [mag7.address, 25n * 10n ** 18n] })
+const minBuy = await findMinBuy(async (amount) => {
+  const r = await client.simulateContract({
+    address: BANKR.v4Quoter, abi: quoterAbi, functionName: 'quoteExactInputSingle',
+    args: [{ poolKey: stableKey, zeroForOne: zeroForOne(stableKey, BANKR.usdc), exactAmount: amount, hookData: '0x' }], blockTag: 'latest',
+  })
+  return r.result[0]
+}, detail.components.length, detail.feeBps)
 const byAddr = new Map(detail.components.map((c) => [c.address.toLowerCase(), c]))
 
 const data = {
@@ -36,7 +43,7 @@ const data = {
   mag7: {
     symbol: detail.symbol, name: detail.name, address: detail.address, navPerShare: detail.navPerShareUsd, nav: detail.navUsd, change: detail.change24hPct, vol: detail.vol24hUsd, fee: detail.feeBps,
     holdings: detail.components.filter((c) => c.lifecycle === 'active').map((c) => ({ t: c.symbol.replace(/c$/, ''), name: c.name, target: c.targetBps, now: c.currentBps, price: c.priceUsd, value: c.valueUsd })),
-    buy: { usdc: 250, shares: Number(formatUnits(shares, 18)), costPct: 100 * (1 - (Number(formatUnits(shares, 18)) * Number(formatUnits(navPerShareE18, 18))) / 250) },
+    buy: { usdc: 250, minBuy: minBuy === null ? null : formatUnits(minBuy, 6), shares: Number(formatUnits(shares, 18)), costPct: 100 * (1 - (Number(formatUnits(shares, 18)) * Number(formatUnits(navPerShareE18, 18))) / 250) },
     redeem: { shares: 25, out: tokens.map((t, i) => { const c = byAddr.get(t.toLowerCase()); return { t: (c?.symbol ?? t).replace(/c$/, ''), amount: Number(formatUnits(amounts[i], c?.decimals ?? 18)) } }) },
   },
   stocks: components.map((c) => ({ t: c.symbol.replace(/c$/, ''), name: c.name, source: c.priceSource, depth: c.depth2PctUsd })),

@@ -90,6 +90,9 @@ export function usePassRequired(index: Address | undefined) {
   })
 }
 
+/** Balances under 0.000001 index token (dust a sell can leave behind) are not shown as positions. */
+const DUST_SHARES = 10n ** 12n
+
 /** The connected wallet's balance of every index, plus onchain NAV per share for the ones it holds. */
 export function usePositions(indexes: IndexSummary[] | undefined) {
   const { address } = useAccount()
@@ -98,7 +101,7 @@ export function usePositions(indexes: IndexSummary[] | undefined) {
     contracts: address ? list.map((i) => ({ chainId, address: i.address, abi: vaultAbi, functionName: 'balanceOf', args: [address] }) as const) : [],
     query: { enabled: !!address && list.length > 0, refetchInterval: POLL },
   })
-  const held = list.map((i, k) => ({ index: i, shares: bals.data?.[k]?.result ?? 0n })).filter((p) => p.shares > 0n)
+  const held = list.map((i, k) => ({ index: i, shares: bals.data?.[k]?.result ?? 0n })).filter((p) => p.shares >= DUST_SHARES)
   const navs = useReadContracts({
     contracts: held.map((p) => ({ chainId, address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [p.index.address] }) as const),
     query: { enabled: held.length > 0, refetchInterval: POLL },
