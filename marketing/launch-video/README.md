@@ -28,7 +28,7 @@ Every scene is a pure function of time (`window.seek(t)` in `launch.html`), so t
    python3 marketing/launch-video/score.py marketing/launch-video/score.wav
    ```
 
-   Needs numpy. Target: about -16 LUFS integrated, peak under -1 dBFS (check with `ffmpeg -af ebur128`).
+   Needs numpy. Target: about -13 to -14 LUFS integrated, peak under -1 dBFS (check with `ffmpeg -af ebur128`).
 
 4. Preview stills, then render:
 
@@ -68,13 +68,21 @@ separately.
 
 ## Score
 
-`score.py` composes the audio from scratch: 72 bpm in D major, a warm detuned pad moving Dmaj9 → Bm11 → Gmaj7(9) →
-Asus2 (two bars each), a soft plucked arpeggio from 5 s, a sub bass on the roots, a swell from 40 s into the closer,
-and a high shimmer from 50 s. Sound design lands on the picture: tape ticks (0.2–1.6 s), masthead letter stamps
-(1.0 s + 0.13 s each), typing, board rows (8 s), the three rubber stamps (9.6, 24.4, 43.0 s), tile taps
-(18.2 s + 0.5 s each), the slider whoosh (22.5 s), the NAV riser (30.6 s), the redeem click (41.2 s) and a low settle
-at the closer (50.4 s). Mixed to leave room for a voiceover. If a scene time changes in `launch.html`, move the
-matching cue in `score.py`.
+`score.py` composes the audio from scratch: a lofi track, a little upbeat, on the same four chords as the first score
+(Dmaj9 → Bm11 → Gmaj7(9) → Asus2, two bars each), at 88 bpm with swung 8ths.
+
+- **Layers:** a warm pad; Rhodes-style chord comping with tremolo and tape wow; a round bass that ducks under the kick;
+  a soft boom-bap kit (kick, snare, swung hats with ghost notes, an open hat every fourth bar); a swung arpeggio from
+  Create (15 s); a bell hook from the MAG7 scene (30 s) and again in the closer; vinyl crackle and hiss; a 7.5 kHz
+  roll-off and tape saturation on the master.
+- **Arrangement (bars of 2.73 s):** intro 0–5.5 s (pad, keys, crackle; hats and a filtered kick creep in from 2.7 s);
+  groove 5.5–43.6 s; breakdown 43.6–49.1 s under "the stack" (kick and snare drop out, a riser builds); closer
+  49.1–54.5 s (full groove, hook doubled, shimmer); drums stop at 54.5 s and the last chord rings out.
+- **On-cue sounds:** tape ticks (0.2–1.6 s), masthead letter stamps (1.0 s + 0.13 s each), typing, board rows (8 s),
+  the three rubber stamps (9.6, 24.4, 43.0 s), tile taps (18.2 s + 0.5 s each), amount typing (38.2, 41.6 s) and the
+  redeem click (41.2 s).
+
+If a scene time changes in `launch.html`, move the matching cue or section in `score.py`.
 
 ## Compliance
 
