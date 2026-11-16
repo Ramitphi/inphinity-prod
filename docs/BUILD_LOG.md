@@ -45,12 +45,15 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
 | ~03:50 (22:20, 16 Nov) | **Finding + fix: small buys showed a raw revert.** A 1 USDC buy of MAG7 showed `quoteExactInputSingle reverted … 0x6190b2b0`. Decoded: V4Quoter `UnexpectedRevertBytes` → PoolManager `WrappedError(IndexHook, beforeSwap, …)` → **`IndexHook.BuyTooSmall()`** (`0xf6cdef70`); sells have `SellTooSmall()`. Neither the docs nor a view function state the floor. Probing the quoter on all 11 Base indexes: min buy ≈ max($1, $0.25 × basket size) after the index fee (MAG7 / CSUITE / BASE7 $1.76, AI12 / B12 $3.01, SPACE $1.01); MAG7 min sell ≈ 0.0199 shares. The trade box now shows the minimum buy (estimate checked against the quoter), blocks smaller buys with "Try at least $1.76", and turns every Bankr hook error into plain text. No transactions sent | branch `fix/small-buy-quote-error` |
+| ~03:55 (22:25, 16 Nov) | **Compliance pass for the live product** (Ramit): rules audit against base.org/stocksmaxxing/rules; a Vercel middleware tags the visitor's country and trading and creating are off in the US, the UK and sanctioned regions (pages stay readable); `/disclosures` page; masthead tagline "Build your own index of tokenized stocks"; footer names Base and links the disclosures; creator descriptions labelled; launch-video copy fixed (no "Real stocks", no "US today"). `bun test` 6/6, typecheck, oxlint, build pass; Playwright on live data at 1280/390 px with and without a US cookie: gate blocks US and Crimea, allows India, no console errors | [DECISIONS §8](DECISIONS.md) |
 
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
 - [ ] Confirm whether MAG7 (`0x4a2f…591f`, creator `0xf762…0abb`) is Ramit's
-- [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL
+- [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL; check the `inphinity_geo` cookie is set (middleware live)
+- [ ] Re-render the launch video with the new copy
+- [ ] Ramit: review the restricted-countries list (`src/lib/geo.ts`) and the `/disclosures` text, ideally with counsel
 - [ ] First real trade from Ramit's wallet (small buy)
 - [ ] ENS names (DECISIONS §6): deferred by Ramit until the Base app ships
 - [ ] Register a Builder Code on dashboard.base.org
