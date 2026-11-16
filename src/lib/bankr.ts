@@ -4,7 +4,7 @@
  *
  * No browser-only code here (no import.meta.env), so scripts can import it too.
  */
-import { encodeAbiParameters, encodeFunctionData, type Address, type Hex } from 'viem'
+import { BaseError, decodeErrorResult, encodeAbiParameters, encodeFunctionData, parseAbi, type Address, type Hex } from 'viem'
 
 // ── Base mainnet addresses (docs.bankr.bot "Index token contracts" and Uniswap v4 on Base) ──────────────────────
 export const BANKR = {
@@ -245,5 +245,115 @@ export function describeBlocker(b: Blocker): string {
   switch (b.code) {
     case 'SEED_BELOW_FLOOR': return `The first buy must be worth at least $${b.floorUsd ?? 100} (it is $${(b.seedUsd ?? 0).toFixed(2)}).`
     default: return b.code.replace(/_/g, ' ').toLowerCase() + (b.symbol ? ` (${b.symbol})` : '')
+  }
+}
+
+// ── Reverts: unwrap Uniswap v4's wrappers down to Bankr's own error ─────────────────────────────────────────────
+/**
+ * A revert inside Bankr's hook reaches the caller wrapped twice: the V4Quoter re-throws it as
+ * `UnexpectedRevertBytes(bytes)` (0x6190b2b0), and the PoolManager wraps hook reverts in
+ * `WrappedError(target, selector, reason, details)` (0x90bfb865). `reason` holds the hook's error. Bankr errors below
+ * come from https://docs.bankr.bot/index-tokens/abis/IndexHook.json and IndexVault.json.
+ */
+export const revertAbi = parseAbi([
+  'error UnexpectedRevertBytes(bytes revertData)',
+  'error WrappedError(address target, bytes4 selector, bytes reason, bytes details)',
+  // IndexHook
+  'error BuyTooSmall()',
+  'error SellTooSmall()',
+  'error SellTooLarge()',
+  'error BuysPaused()',
+  'error SellsPaused()',
+  'error PassInvalid()',
+  'error ExactOutputNotSupported()',
+  'error ComponentListChanged()',
+  'error ComponentNotBuyable(address token)',
+  'error ComponentStatus(address token, uint8 status)',
+  'error LegBelowMinimum(address token, uint256 out, uint256 minOut)',
+  'error LegDispersion(address token, uint256 spreadBps)',
+  'error LegFeeTooHigh(address token, uint24 feePips)',
+  'error LegOutOfBand(address token, uint256 valueInUsdE18, uint256 valueOutUsdE18)',
+  'error LegacyMaterial(uint256 legacyUsdE18, uint256 navUsdE18)',
+  'error LegacyUnpriced(address token)',
+  'error MispricedComponent(address token)',
+  'error NoVenue(address token, address quote)',
+  'error PartialFill(address token)',
+  'error InsufficientPoolManagerFloat(address currency)',
+  'error UnknownIndex(address vault)',
+  // IndexVault
+  'error ZeroShares()',
+])
+
+export type BankrRevert = { name: string; args: readonly unknown[] }
+
+/** The innermost error in revert data, unwrapping `UnexpectedRevertBytes` and `WrappedError`. Null if unknown. */
+export function decodeRevert(data: Hex | undefined): BankrRevert | null {
+  for (let depth = 0; data && data.length >= 10 && depth < 4; depth++) {
+    let e
+    try { e = decodeErrorResult({ abi: revertAbi, data }) } catch { return null }
+    if (e.errorName === 'UnexpectedRevertBytes') data = e.args[0]
+    else if (e.errorName === 'WrappedError') data = e.args[2]
+    else return { name: e.errorName, args: e.args ?? [] }
+  }
+  return null
+}
+
+/** Raw revert data carried by a viem error (from `simulateContract`, `readContract` or `call`), if any. */
+export function revertData(err: unknown): Hex | undefined {
+  const isHex = (v: unknown): v is Hex => typeof v === 'string' && /^0x[0-9a-f]*$/i.test(v) && v.length >= 10
+  const found = err instanceof BaseError ? err.walk((e) => {
+    const x = e as { raw?: unknown; data?: unknown }
+    return isHex(x.raw) || isHex(x.data) || isHex((x.data as { data?: unknown } | undefined)?.data)
+  }) : null
+  const x = found as { raw?: unknown; data?: unknown } | null
+  if (!x) return undefined
+  if (isHex(x.raw)) return x.raw
+  if (isHex(x.data)) return x.data
+  const nested = (x.data as { data?: unknown } | undefined)?.data
+  return isHex(nested) ? nested : undefined
+}
+
+/** The decoded Bankr error behind a viem error, or null. */
+export const bankrRevert = (err: unknown) => decodeRevert(revertData(err))
+
+// ── Minimum buy ─────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * Bankr's hook rejects small buys with `BuyTooSmall()`; neither the docs nor a view function state the floor. Probing
+ * the V4Quoter on every live Base index (16 Nov 2026) puts it at about max($1, $0.25 × basket size) after the index
+ * fee, e.g. $1.76 for a 7-stock index at 0.50%. This is that estimate in USDC units, rounded up to a cent.
+ */
+export function estimateMinBuy(componentCount: number, feeBps: number): bigint {
+  const usd = Math.max(1, 0.25 * componentCount) / (1 - feeBps / 10_000)
+  return BigInt(Math.ceil(usd * 100)) * 10_000n
+}
+
+const CENT = 10_000n // 0.01 USDC
+
+/**
+ * The smallest whole-cent USDC buy the hook accepts right now: starts at `estimateMinBuy` and moves a cent at a time,
+ * checking each amount with `quote` (which must throw on a revert). Usually two quotes. Null when a quote fails for
+ * any reason other than `BuyTooSmall` (buys paused, a price out of band, …) or the floor is far from the estimate.
+ */
+export async function findMinBuy(quote: (usdcIn: bigint) => Promise<unknown>, componentCount: number, feeBps: number): Promise<bigint | null> {
+  /** true = fills, false = too small; throws for anything else. */
+  const fills = async (amount: bigint) => {
+    try { await quote(amount); return true } catch (e) {
+      if (bankrRevert(e)?.name === 'BuyTooSmall') return false
+      throw e
+    }
+  }
+  try {
+    let amount = estimateMinBuy(componentCount, feeBps)
+    if (await fills(amount)) {
+      for (let i = 0; i < 25 && amount > CENT && (await fills(amount - CENT)); i++) amount -= CENT
+      return amount
+    }
+    for (let i = 0; i < 25; i++) {
+      amount += CENT
+      if (await fills(amount)) return amount
+    }
+    return null
+  } catch {
+    return null
   }
 }
