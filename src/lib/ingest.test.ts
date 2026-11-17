@@ -9,7 +9,7 @@ import { nearDuplicate, similarity } from './dedupe.ts'
 import { clampWords, filingCard, parseJson, validateCard, words } from './summarize.ts'
 import { MAX_ATTEMPTS, runIngest, storyId, type MetricsDoc, type StateDoc, type StoriesDoc } from './ingest.ts'
 import { aggregate, percentile } from './metrics.ts'
-import { memoryStore, KEYS } from './store.ts'
+import { memoryStore, storeFromEnv, KEYS } from './store.ts'
 import { authorized } from './cron-auth.ts'
 import { firstBuyFor } from './mandate.ts'
 
@@ -279,15 +279,25 @@ describe('metrics and helpers', () => {
 describe('routes', () => {
   test('/api/feed serves the samples with a note when no Blob store is connected', async () => {
     const saved = process.env.BLOB_READ_WRITE_TOKEN
+    const savedId = process.env.BLOB_STORE_ID
     delete process.env.BLOB_READ_WRITE_TOKEN
+    delete process.env.BLOB_STORE_ID
     const { GET } = await import('../../api/feed.ts')
     const res = await GET()
     const body = (await res.json()) as { tagger: string; source: string; note: string; items: { sample: boolean }[] }
     expect(body.tagger).toBe('sample')
     expect(body.source).toBe('sample')
-    expect(body.note).toContain('BLOB_READ_WRITE_TOKEN')
+    expect(body.note).toContain('BLOB_STORE_ID')
     expect(body.items.every((i) => i.sample)).toBe(true)
     if (saved) process.env.BLOB_READ_WRITE_TOKEN = saved
+    if (savedId) process.env.BLOB_STORE_ID = savedId
+  })
+
+  test('a store connected by id (OIDC, no read-write token) counts as connected', () => {
+    expect(storeFromEnv({})).toBeNull()
+    expect(storeFromEnv({ BLOB_STORE_ID: 'store_abc' })).not.toBeNull()
+    expect(storeFromEnv({ BLOB_STORE_ID: 'store_abc' }, new Request('https://x', { headers: { 'x-vercel-oidc-token': 't' } }))).not.toBeNull()
+    expect(storeFromEnv({ BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_abc_x' })).not.toBeNull()
   })
 
   test('/api/cron/ingest and /api/metrics refuse requests without the secret', async () => {
