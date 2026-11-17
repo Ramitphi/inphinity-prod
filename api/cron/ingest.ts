@@ -18,10 +18,14 @@ export async function GET(request: Request): Promise<Response> {
   if (!store) return json({ ok: false, error: NO_STORE }, 503)
   try {
     const run = await runIngest({ store, env: process.env })
+    // One line per run for Vercel's Runtime Logs: counts, cost and errors (errors are already scrubbed of the key).
+    console.log(`ingest ${JSON.stringify({ fetched: run.fetched, new: run.candidates, ...run.outcomes, retagged: run.retagged, deferred: run.deferred, costUsd: Number(run.costUsd.toFixed(5)), ms: run.durationMs })}`)
+    for (const e of run.errors) console.warn(`ingest error: ${e}`)
     return json({ ok: true, run })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const key = process.env.BANKR_LLM_KEY
+    console.error(`ingest failed: ${(key ? msg.split(key).join('[key]') : msg).slice(0, 300)}`)
     return json({ ok: false, error: (key ? msg.split(key).join('[key]') : msg).slice(0, 300) }, 500)
   }
 }
