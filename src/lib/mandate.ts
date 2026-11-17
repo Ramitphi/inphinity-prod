@@ -141,6 +141,25 @@ export function allocate(scores: Record<string, number>, capBps: number): Alloca
  */
 export const firstBuyFor = (amountUsd: number, seedUsd: number) => (amountUsd >= seedUsd ? amountUsd : Math.ceil(seedUsd * 1.05))
 
+/** One line of "why these stocks": the weight, how strongly the story concerns the stock, and whether the cap bit. */
+export type BasketReason = { symbol: string; weightBps: number; relevance: number; capped: boolean }
+
+/**
+ * Plain-code explanation of a proposed basket (Create) or of how an index matches a story (Buy): every stock in it
+ * with the tagger's relevance, which ones the cap clipped, the story's stocks left out by the user's exclusions, and
+ * those below STOCK_THRESHOLD (named only in passing). No model involved.
+ */
+export function explainBasket(weights: Weights, signal: Signal, m: Mandate) {
+  const rows: BasketReason[] = Object.entries(weights)
+    .map(([symbol, weightBps]) => ({ symbol, weightBps, relevance: signal.stocks[symbol] ?? 0, capped: weightBps >= m.maxWeightBps }))
+    .sort((a, b) => b.weightBps - a.weightBps)
+  const excluded = Object.entries(signal.stocks).filter(([s, v]) => v >= STOCK_THRESHOLD && m.exclude.includes(s)).map(([s]) => s)
+  const weak = Object.entries(signal.stocks).filter(([s, v]) => v > 0.2 && v < STOCK_THRESHOLD && !(s in weights)).map(([s]) => s)
+  // The story's companies (allowed by the rules) that the basket does not hold: only possible for an existing index.
+  const missing = Object.entries(signal.stocks).filter(([s, v]) => v >= STOCK_THRESHOLD && !m.exclude.includes(s) && !(s in weights)).map(([s]) => s)
+  return { rows, excluded, weak, missing }
+}
+
 /** A one-click change to the mandate the user can accept from a refusal. */
 export type Fix = { label: string; patch: Partial<Mandate> }
 

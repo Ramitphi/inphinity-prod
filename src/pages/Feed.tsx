@@ -5,10 +5,11 @@ import { Link, navigate } from '../lib/router'
 import { useEligibility } from '../lib/compliance'
 import { ago, ticker } from '../lib/format'
 import {
-  DEFAULT_MANDATE, THEMES, THEME_IDS, UNIVERSE, firstBuyFor, propose,
-  type Mandate, type Proposal, type Skipped, type Weights,
+  DEFAULT_MANDATE, STOCK_THRESHOLD, THEMES, THEME_IDS, UNIVERSE, explainBasket, firstBuyFor, propose,
+  type Mandate, type Proposal, type Signal, type Skipped, type Weights,
 } from '../lib/mandate'
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
+import { similarity } from '../lib/dedupe'
 import type { FeedResponse } from '../../api/feed'
 
 const STORE = 'inphinity.mandate.v1'
@@ -198,19 +199,33 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
         </div>
         <p className={`summary ${more ? '' : 'clamp'}`}>{item.summary}</p>
         <div className="story-links">
-          <button className="link small" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Less ▾' : 'Fact & opinion ▸'}</button>
+          <button className="link small" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Less ▾' : 'Facts & our read ▸'}</button>
           {item.source.url && <a className="link small" href={item.source.url} target="_blank" rel="noopener noreferrer" data-testid="feed-read-source">Read at source ↗</a>}
         </div>
         {more && (
           <div className="why">
-            {item.facts.map((f) => (
-              <div key={f.text}>
-                <span className="badge fact">Fact</span>{f.text}
-                {f.quote && <> <q className="quote">{f.quote}</q></>}
-                {f.cite && <> <a className="link small" href={f.cite} target="_blank" rel="noopener noreferrer">source</a></>}
-              </div>
-            ))}
-            {item.opinions.map((o) => <div key={o}><span className="badge opinion">Opinion</span>{o} <span className="small">(Inphinity’s interpretation, written by an AI model)</span></div>)}
+            <section>
+              <h4 className="why-h">What the source says</h4>
+              <ul className="facts">
+                {item.facts.map((f) => (
+                  <li key={f.text}>
+                    {/* When the restatement is near the quote, show the source's own words once. */}
+                    {!(f.quote && similarity(f.text, f.quote) >= 0.5) && <p>{f.text}</p>}
+                    {f.quote && (
+                      <blockquote className="quote">
+                        “{f.quote}”{f.cite && <> <a href={f.cite} target="_blank" rel="noopener noreferrer">source ↗</a></>}
+                      </blockquote>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            {item.opinions.length > 0 && (
+              <section className="opinions">
+                <h4 className="why-h">Our read <span>· interpretation written by an AI model, not advice</span></h4>
+                <ul className="facts">{item.opinions.map((o) => <li key={o}><p>{o}</p></li>)}</ul>
+              </section>
+            )}
           </div>
         )}
       </div>
@@ -218,8 +233,8 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
       <aside className="action">
         <div className="action-head">{HEAD[p.kind]}</div>
         <div className="action-body">
-          {p.kind === 'buy' && <BuyAction p={p} m={m} blocked={blocked} />}
-          {p.kind === 'create' && <CreateAction p={p} amountUsd={m.amountUsd} seedUsd={seedUsd} blocked={blocked} />}
+          {p.kind === 'buy' && <BuyAction p={p} m={m} signal={item.signal} blocked={blocked} />}
+          {p.kind === 'create' && <CreateAction p={p} m={m} signal={item.signal} seedUsd={seedUsd} blocked={blocked} />}
           {p.kind === 'blocked' && (
             <>
               <div className="big">{p.title}</div>
@@ -249,13 +264,13 @@ function Unavailable({ where }: { where: string }) {
   return <div className="small" data-testid="feed-geo-blocked">Not available where you are ({where}). <Link to="/disclosures">Why</Link></div>
 }
 
-function BuyAction({ p, m, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate; blocked: string | null }) {
+function BuyAction({ p, m, signal, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate; signal: Signal; blocked: string | null }) {
   return (
     <>
       <div><span className="big">{p.index.symbol}</span> <span className="small">{p.index.name}</span></div>
       <div className="match"><span style={{ width: `${p.overlapBps / 100}%` }} /></div>
-      <div className="small">{Math.round(p.overlapBps / 100)}% match with this story · fits your rules</div>
       <WeightBar w={p.index.weights} />
+      <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" overlapBps={p.overlapBps} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
           <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
@@ -266,25 +281,61 @@ function BuyAction({ p, m, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; m
   )
 }
 
-function CreateAction({ p, amountUsd, seedUsd, blocked }: { p: Extract<Proposal, { kind: 'create' }>; amountUsd: number; seedUsd: number; blocked: string | null }) {
-  const first = firstBuyFor(amountUsd, seedUsd)
+function CreateAction({ p, m, signal, seedUsd, blocked }: {
+  p: Extract<Proposal, { kind: 'create' }>; m: Mandate; signal: Signal; seedUsd: number; blocked: string | null
+}) {
+  const first = firstBuyFor(m.amountUsd, seedUsd)
   const q = new URLSearchParams({ basket: Object.entries(p.weights).map(([s, w]) => `${s}:${w}`).join(','), name: p.name, symbol: p.symbol, firstBuy: String(first) })
   return (
     <>
       <div className="big">{p.name}</div>
-      <div className="small">Weighted by relevance to the story, within your cap</div>
       <WeightBar w={p.weights} />
+      <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
           <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create with ${first}</button>
-          <div className="small" data-testid="feed-seed-note">
-            {amountUsd < seedUsd
-              ? <>Your bet is ${amountUsd}, but a new index’s first buy must be worth at least ${seedUsd} (Bankr’s minimum). Pre-filled ${first} to leave room for fees; you can change it.</>
-              : <>First buy at least ${seedUsd} · fee fixed for good</>}
+          <div className="small" data-testid="feed-seed-note"
+            title={`Bankr requires a first buy of at least $${seedUsd} for a new index; the extra 5% covers fees. You can change it on the next page.`}>
+            {m.amountUsd < seedUsd ? <>Bankr’s minimum for a new index is ${seedUsd} (your bet: ${m.amountUsd})</> : <>First buy at least ${seedUsd}</>}
           </div>
         </>}
       </div>
     </>
+  )
+}
+
+/**
+ * Why these stocks, from plain code (explainBasket): each stock's weight and how strongly the story concerns it,
+ * which weights the cap clipped, and the story's stocks left out by the user's rules or named only in passing.
+ */
+function WhyStocks({ weights, signal, m, mode, overlapBps }: { weights: Weights; signal: Signal; m: Mandate; mode: 'create' | 'buy'; overlapBps?: number }) {
+  const { rows, excluded, weak, missing } = explainBasket(weights, signal, m)
+  const inStory = rows.filter((r) => r.relevance >= STOCK_THRESHOLD)
+  const shown = mode === 'buy' ? inStory : rows
+  const about = (v: number) => (v >= 0.85 ? 'the story is about it' : v >= STOCK_THRESHOLD ? 'the story involves it' : 'not in the story')
+  return (
+    <div className="whystocks" data-testid="feed-why-stocks">
+      <div className="why-h">{mode === 'create' ? 'Why these stocks' : 'Why this index'}</div>
+      <ul>
+        {shown.map((r) => (
+          <li key={r.symbol}>
+            <b>{ticker(r.symbol)}</b> <span className="w">{pct(r.weightBps)}</span>{' '}
+            <span className="r">
+              {about(r.relevance)} ({Math.round(r.relevance * 100)}%)
+              {mode === 'create' && r.capped && <> · held to your {pct(m.maxWeightBps)} cap</>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="note">
+        {mode === 'create'
+          ? <>Weights follow how strongly the story concerns each company, at most {pct(m.maxWeightBps)} each.</>
+          : <>{Math.round((overlapBps ?? 0) / 100)}% match: the share of the story’s companies this index already holds. The rest of the index is outside the story. It breaks none of your rules.</>}
+        {excluded.length > 0 && <> Left out: {excluded.map(ticker).join(', ')} (your never-hold list).</>}
+        {mode === 'buy' && missing.length > 0 && <> Story companies it doesn’t hold: {missing.map(ticker).join(', ')}.</>}
+        {weak.length > 0 && <> Not included: {weak.map(ticker).join(', ')} (only mentioned in passing).</>}
+      </p>
+    </div>
   )
 }
 

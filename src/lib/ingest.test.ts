@@ -11,7 +11,7 @@ import { MAX_ATTEMPTS, runIngest, storyId, type MetricsDoc, type StateDoc, type 
 import { aggregate, percentile } from './metrics.ts'
 import { memoryStore, storeFromEnv, KEYS } from './store.ts'
 import { authorized } from './cron-auth.ts'
-import { firstBuyFor } from './mandate.ts'
+import { DEFAULT_MANDATE, explainBasket, firstBuyFor } from './mandate.ts'
 import { TAG_VERSION, decisionRequest, type NewsItem } from './news.ts'
 
 // ── Sources ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -293,6 +293,15 @@ describe('metrics and helpers', () => {
     expect(authorized(req(), 's3cret')).toBe(false)
     expect(authorized(req('Bearer '), undefined)).toBe(false)
     expect(authorized(req('Bearer undefined'), '')).toBe(false)
+  })
+
+  test('why these stocks: relevance per stock, cap hits, exclusions and passing mentions', () => {
+    const m = { ...DEFAULT_MANDATE, exclude: ['TSLAc'], maxWeightBps: 3000 }
+    const signal = { themes: {}, stocks: { MUc: 0.95, SNDKc: 0.9, GOOGLc: 0.7, METAc: 0.6, TSLAc: 0.8, AAPLc: 0.3 } }
+    const { rows, excluded, weak } = explainBasket({ MUc: 3000, SNDKc: 2900, GOOGLc: 2200, METAc: 1900 }, signal, m)
+    expect(rows.map((r) => [r.symbol, r.relevance, r.capped])).toEqual([['MUc', 0.95, true], ['SNDKc', 0.9, false], ['GOOGLc', 0.7, false], ['METAc', 0.6, false]])
+    expect(excluded).toEqual(['TSLAc'])
+    expect(weak).toEqual(['AAPLc'])
   })
 
   test('first buy on a Create card meets Bankr’s minimum', () => {
