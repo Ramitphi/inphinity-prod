@@ -487,5 +487,15 @@ why. The never-hold chips use the live stock list.
 **Thresholds chosen (to revisit with the metrics):** relevance 0.6 (same as THEME_THRESHOLD), near-duplicate 0.6
 within 72 h, 20 items per run, 1 gateway call per second (limit 60/min), 7-day window.
 
+**Finding after the first live run (17 Nov, ~06:57 IST): Strategy tagged on everything.** All 9 stored stories
+(Meta's messaging app, Google Maps, NVIDIA benchmarks) had MSTRc at 0.74–0.97: the question named the company only
+as "Strategy" (Bankr's name, cleaned), which the decision model read as the ordinary word. Options: (a) drop MSTRc from
+tagging (loses the bitcoin theme's only stock); (b) raise STOCK_THRESHOLD (hurts every stock); (c) **name every
+company with its ticker and spell out ambiguous ones** ("Strategy Inc. (ticker MSTR, formerly MicroStrategy …), not
+the word 'strategy'") and ask for yes only when the story names the company or its products. Chosen: (c), as tag
+version 2 (`TAG_VERSION`); the ingest job re-tags stored stories from older versions (up to 15 per run, on headline
+and summary). To check in the metrics: MSTRc's rate of ≥ 0.5 across stories should fall to near zero outside bitcoin
+news.
+
 **Not done:** the stretch release cadence (digest Mon/Wed/Fri, "major" score question, 7-day no-repeat, one card per
 theme per batch). It needs per-user state the app doesn't have yet; the metrics above are the input for choosing it.

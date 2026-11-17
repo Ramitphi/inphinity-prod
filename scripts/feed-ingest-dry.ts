@@ -47,7 +47,7 @@ const mocked = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typ
       if (k.startsWith('theme_')) answers[k] = { type: 'noul', noul: THEME_WORDS[k.slice(6)]?.test(state) ? 0.8 : 0.1 }
       else {
         const q = (body.questions as Record<string, { instructions: string }>)[k].instructions
-        const name = q.match(/concern (.+?) \(/)?.[1] ?? '@@'
+        const name = q.match(/the company (.+?) \(/)?.[1] ?? '@@'
         answers[k] = { type: 'noul', noul: state.toLowerCase().includes(name.toLowerCase()) ? 0.9 : 0.05 }
       }
     }
