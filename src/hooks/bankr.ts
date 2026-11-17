@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useAccount, useReadContract, useReadContracts } from 'wagmi'
 import { erc20Abi, type Address } from 'viem'
 import { appChain } from '../config'
 import { BANKR, bankrApi, hookAbi, lensAbi, vaultAbi, type IndexSummary } from '../lib/bankr'
 import { FEED_DECIMALS, MAG7, feedAbi, toWeightsBps } from '../lib/mag7'
+import type { Basket } from '../lib/mandate'
 
 const chainId = appChain.id
 export const POLL = 30_000
@@ -38,6 +39,30 @@ export function useMag7Weights() {
   })
   const bps = toWeightsBps(rows.map((r) => r.cap))
   return { rows: rows.map((r, i) => ({ ...r, bps: bps[i] })), isLoading: false, error: null }
+}
+
+/**
+ * Target baskets of every live stock-only index (one detail call each), for matching news to existing indexes.
+ * `baskets` is undefined until all have loaded.
+ */
+export function useIndexBaskets() {
+  const list = useIndexes()
+  const details = useQueries({
+    queries: (list.data ?? []).map((i) => ({
+      queryKey: ['bankr', 'index', i.address.toLowerCase()],
+      queryFn: () => bankrApi.getIndex(i.address),
+      staleTime: 5 * 60_000,
+    })),
+  })
+  const error = list.error ?? details.find((d) => d.error)?.error ?? null
+  const ready = !!list.data && details.every((d) => d.data)
+  const baskets: Basket[] | undefined = ready
+    ? details.map((d) => {
+      const x = d.data!
+      return { address: x.address, symbol: x.symbol, name: x.name, weights: Object.fromEntries(x.components.map((c) => [c.symbol, c.targetBps])) }
+    })
+    : undefined
+  return { baskets, error }
 }
 
 export function useIndex(address: string | undefined) {

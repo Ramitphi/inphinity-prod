@@ -6,6 +6,7 @@ import { Create } from './pages/Create'
 import { Portfolio } from './pages/Portfolio'
 import { Stocks } from './pages/Stocks'
 import { Disclosures } from './pages/Disclosures'
+import { Feed } from './pages/Feed'
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => redirect(to), [to])
@@ -20,6 +21,7 @@ function Route({ path }: { path: string }) {
   if (path === '/portfolio') return <Portfolio />
   if (path === '/stocks') return <Stocks />
   if (path === '/disclosures' || path === '/terms' || path === '/risks') return <Disclosures />
+  if (path === '/feed') return <Feed />
   if (path === '/prices' || path === '/markets') return <Redirect to="/stocks" />
   return <div className="empty">Page not found. <Link to="/">Back to indexes</Link></div>
 }

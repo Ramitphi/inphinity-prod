@@ -8,8 +8,9 @@ import { geolocation, next } from '@vercel/functions'
 import { GEO_COOKIE } from './src/lib/geo'
 
 export const config = {
-  // Pages only: skip the hashed build assets and static files
-  matcher: ['/((?!assets/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json)$).*)'],
+  // Pages only: skip the hashed build assets, static files and API routes (api/feed.ts is CDN-cached, and Vercel
+  // does not cache a response that sets a cookie)
+  matcher: ['/((?!assets/|api/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json)$).*)'],
 }
 
 export default function middleware(request: Request) {
