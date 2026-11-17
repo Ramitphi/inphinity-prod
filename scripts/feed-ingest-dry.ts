@@ -54,6 +54,7 @@ const mocked = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typ
     return Response.json({ answers, usage: { input_tokens: Math.ceil(state.length / 4) + 600, output_tokens: 0 } })
   }
   const content = (body.messages as { content: string }[])[0].content
+  if (String(body.system).startsWith('Reply with only')) return Response.json({ content: [{ type: 'text', text: 'Mock Topic' }], usage: { input_tokens: 150, output_tokens: 4 } })
   const src = content.split('<source>\n')[1]?.split('\n</source>')[0] ?? ''
   const first = src.split(/(?<=[.!?])\s/)[0]?.split(/\s+/).slice(0, 25).join(' ') ?? ''
   const title = content.match(/^Title: (.*)$/m)?.[1] ?? ''

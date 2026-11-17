@@ -17,6 +17,8 @@ export type NewsItem = {
   /** True for the made-up stories below; the Feed stamps them SAMPLE. */
   sample: boolean
   headline: string
+  /** 2–4 words naming what the story is about ("Gemini Voice Features"); names a proposed index. Real stories only. */
+  topic?: string
   /** At most 60 words. */
   summary: string
   source: { name: string; url?: string; kind?: 'sec' | 'newsroom' | 'sample' }

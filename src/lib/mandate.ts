@@ -73,7 +73,7 @@ export type Weights = Record<string, number>
 /** An index's target basket, as read from Bankr. */
 export type Basket = { address: string; symbol: string; name: string; weights: Weights }
 
-const tk = (s: string) => s.replace(/c$/, '')
+export const tk = (s: string) => s.replace(/c$/, '')
 const pctOf = (b: number) => `${(b / 100).toFixed(b % 100 === 0 ? 0 : 1)}%`
 
 /** Shared weight between two baskets: the sum of the smaller weight of each stock they both hold (0–10000). */
@@ -169,17 +169,43 @@ export type Proposal =
   /** The story names no stock an index on Base can hold. */
   | { kind: 'no-exposure'; theme: ThemeId; p: number; related: string[] }
   /** An existing index fits the story and the mandate. */
-  | { kind: 'buy'; theme: ThemeId; p: number; index: Basket; overlapBps: number; skipped: Skipped[] }
+  | { kind: 'buy'; theme: ThemeId; p: number; index: Basket; overlapBps: number; skipped: Skipped[]; ai?: AiPick }
   /** No existing index fits; these weights do, within the mandate. */
-  | { kind: 'create'; theme: ThemeId; p: number; weights: Weights; name: string; symbol: string; skipped: Skipped[] }
+  | { kind: 'create'; theme: ThemeId; p: number; weights: Weights; name: string; symbol: string; skipped: Skipped[]; ai?: AiPick }
+  /** The AI picked no action for this story, from options that all keep the rules (src/lib/recommend.ts). */
+  | { kind: 'pass'; theme: ThemeId; p: number; ai: AiPick }
   /** Nothing fits within the mandate; the reason, and the changes that would make it fit. */
   | { kind: 'blocked'; theme: ThemeId; p: number; title: string; reason: string; fixes: Fix[]; skipped: Skipped[] }
 
 /** An index that overlaps the story but breaks the mandate, so it is not offered. */
 export type Skipped = { index: Basket; overlapBps: number; reasons: string[] }
 
-/** Turns one tagged story into one proposal under the mandate, given the live index baskets. */
-export function propose(signal: Signal, m: Mandate, indexes: Basket[]): Proposal {
+/** How the AI chose (src/lib/recommend.ts): its confidence, how many rule-keeping options it had, the runner-up. */
+export type AiPick = { confidence: number; options: number; runnerUp?: string }
+
+export const shortName = (symbol: string) => UNIVERSE.find((u) => u.symbol === symbol)?.name.replace(/ (Technology|Platforms)$/, '') ?? tk(symbol)
+
+/**
+ * A name and ticker for a proposed index, so two stories on one theme don't both offer "AI Software Watch".
+ * The name is the story's topic (2–4 words the summariser wrote, e.g. "Gemini Voice Features") when there is one,
+ * else the lead companies and the theme ("Palantir & Microsoft AI Software"). The ticker joins the first four letters
+ * of the two largest holdings (PLTRMSFT). The Create page checks the ticker is free and lets the user edit both.
+ */
+export function indexName(weights: Weights, theme: ThemeId, topic?: string): { name: string; symbol: string } {
+  const top = Object.entries(weights).sort((a, b) => b[1] - a[1]).map(([s]) => s)
+  const clean = topic?.replace(/[^\p{L}\p{N} &'-]/gu, '').replace(/\s+/g, ' ').trim()
+  const name = clean && clean.length >= 3
+    ? clean.slice(0, 40)
+    : `${top.slice(0, 2).map(shortName).join(' & ')} ${THEMES[theme].label.replace(/\b[a-z]/g, (c) => c.toUpperCase())}`
+  const symbol = top.slice(0, 2).map((s) => tk(s).slice(0, 4)).join('').toUpperCase().slice(0, 8) || 'NEWS'
+  return { name, symbol }
+}
+
+/**
+ * Turns one tagged story into one proposal under the mandate, given the live index baskets. `topic` (from the story)
+ * only names a proposed index; it never changes which action is chosen.
+ */
+export function propose(signal: Signal, m: Mandate, indexes: Basket[], opts: { topic?: string } = {}): Proposal {
   // 1. Interest: the user's theme with the highest probability, if any clears the threshold.
   const ranked = (Object.entries(signal.themes) as [ThemeId, number][]).sort((a, b) => b[1] - a[1])
   const hit = ranked.find(([t, p]) => m.interests.includes(t) && p >= THEME_THRESHOLD)
@@ -215,17 +241,12 @@ export function propose(signal: Signal, m: Mandate, indexes: Basket[]): Proposal
       reason: `This story is only about ${banned.map(tk).join(', ')}, which you excluded.` }
   }
   const a = allocate(allowed, m.maxWeightBps)
-  if (a.ok) {
-    const label = THEMES[theme].label
-    const title = label.replace(/\b[a-z]/g, (c) => c.toUpperCase())
-    return { kind: 'create', theme, p, weights: a.weights, skipped, name: `${title} Watch`,
-      symbol: label.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8) || 'NEWS' }
-  }
+  if (a.ok) return { kind: 'create', theme, p, weights: a.weights, skipped, ...indexName(a.weights, theme, opts.topic) }
   const names = Object.keys(allowed).map(tk).join(', ')
   const fixes: Fix[] = []
   if (a.code === 'cap') fixes.push({ label: `Raise the cap to ${pctOf(a.needBps)}`, patch: { maxWeightBps: a.needBps } })
   if (allowAll && Object.keys(named).length * m.maxWeightBps >= 10_000) fixes.push(allowAll)
-  const title = a.code === 'cap' ? `Your ${pctOf(m.maxWeightBps)} cap can't be met` : 'Only one stock fits'
+  const title = a.code === 'cap' ? `Your ${pctOf(m.maxWeightBps)} cap can't be met` : `Only ${Object.keys(allowed).map(shortName).join(', ')} fits`
   const reason = a.code === 'cap'
     ? `Only ${a.names} stocks fit this story (${names}). At ${pctOf(m.maxWeightBps)} each they reach ${pctOf(a.names * m.maxWeightBps)}, not 100%, and I won't break your cap.`
     : `Only ${names} fits this story, and an index needs at least two stocks.`

@@ -19,7 +19,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const run = await runIngest({ store, env: process.env })
     // One line per run for Vercel's Runtime Logs: counts, cost and errors (errors are already scrubbed of the key).
-    console.log(`ingest ${JSON.stringify({ fetched: run.fetched, new: run.candidates, ...run.outcomes, retagged: run.retagged, deferred: run.deferred, costUsd: Number(run.costUsd.toFixed(5)), ms: run.durationMs })}`)
+    console.log(`ingest ${JSON.stringify({ fetched: run.fetched, new: run.candidates, ...run.outcomes, retagged: run.retagged, topics: run.topicsAdded, deferred: run.deferred, costUsd: Number(run.costUsd.toFixed(5)), ms: run.durationMs })}`)
     for (const e of run.errors) console.warn(`ingest error: ${e}`)
     return json({ ok: true, run })
   } catch (e) {

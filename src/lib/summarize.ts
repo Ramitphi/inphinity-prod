@@ -17,6 +17,8 @@ const MAX_OPINIONS = 2
 
 export type Card = {
   headline: string
+  /** 2–4 words naming what the story is about, used to name a proposed index. */
+  topic?: string
   summary: string
   facts: { text: string; quote: string; cite: string }[]
   opinions: string[]
@@ -28,6 +30,7 @@ const SYSTEM = `You write short, neutral news cards about listed companies for a
 
 Return only a JSON object, no prose, with these keys:
 - "headline": at most 14 words, factual, no hype, no question marks.
+- "topic": 2 to 4 words in Title Case naming what the story is about, specific enough to tell it apart from other news about the same company (e.g. "Gemini Voice Features", "Vera Rubin Benchmarks"). No hype words.
 - "summary": at most 50 words, neutral, only what the source says. No advice, no price predictions.
 - "facts": 1 to 3 objects {"text": a plain restatement, "quote": the exact words from the source that support it, copied character for character, at most 30 words}.
 - "opinions": 0 to 2 short sentences of interpretation about why this may matter for the company's business. They are labelled as opinion in the app. Never tell the reader to buy, sell or hold, and never say a stock will rise or fall.
@@ -65,7 +68,7 @@ const ADVICE = /\b(you should|we recommend|recommend(ed|s)? (buying|selling)|(bu
 /** Checks and repairs the model's JSON against the source. Returns null when nothing usable is left. */
 export function validateCard(raw: unknown, src: SourceForSummary): Card | null {
   if (!raw || typeof raw !== 'object') return null
-  const r = raw as { headline?: unknown; summary?: unknown; facts?: unknown; opinions?: unknown }
+  const r = raw as { headline?: unknown; topic?: unknown; summary?: unknown; facts?: unknown; opinions?: unknown }
   const headline = typeof r.headline === 'string' ? r.headline.trim().replace(/\s+/g, ' ').slice(0, 140) : ''
   const summary = typeof r.summary === 'string' ? clampWords(r.summary.replace(/\s+/g, ' ')) : ''
   if (!headline || !summary || ADVICE.test(summary)) return null
@@ -83,7 +86,8 @@ export function validateCard(raw: unknown, src: SourceForSummary): Card | null {
     .map((o) => o.trim().slice(0, 280))
     .slice(0, MAX_OPINIONS)
   if (!facts.length) return null
-  return { headline, summary, facts, opinions }
+  const topic = cleanTopic(r.topic)
+  return { headline, summary, facts, opinions, ...(topic ? { topic } : {}) }
 }
 
 /** Pulls the first JSON object out of a model reply (tolerates code fences). */
@@ -113,6 +117,38 @@ export async function summarize(src: SourceForSummary, key: string, opts: { sign
   const text = (json.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('')
   return {
     card: validateCard(parseJson(text), src),
+    metric: { model: SUMMARY_MODEL, endpoint: '/v1/messages', latencyMs: Date.now() - t0, inputTokens: json.usage?.input_tokens, outputTokens: json.usage?.output_tokens, ok: true },
+  }
+}
+
+/** Checks a topic: 1–5 words, letters/digits and simple punctuation, at most 40 characters. */
+export function cleanTopic(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const t = raw.replace(/^["“']|["”']$/g, '').replace(/[^\p{L}\p{N} &'-]/gu, '').replace(/\s+/g, ' ').trim()
+  return t.length >= 3 && words(t).length <= 5 ? t.slice(0, 40) : undefined
+}
+
+/**
+ * A 2–4 word topic for a stored story that has none (stories ingested before topics existed), from its headline and
+ * summary. A tiny call: about 150 tokens in, 10 out. Returns undefined if the reply isn't a usable topic.
+ */
+export async function topicFor(story: { headline: string; summary: string }, key: string, opts: { signal?: AbortSignal; fetcher?: typeof fetch } = {}): Promise<{ topic?: string; metric: CallMetric }> {
+  const t0 = Date.now()
+  const res = await (opts.fetcher ?? fetch)(SUMMARY_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: SUMMARY_MODEL, max_tokens: 20, temperature: 0,
+      system: 'Reply with only 2 to 4 words in Title Case naming what this news story is about, specific enough to tell it apart from other news about the same company (e.g. "Gemini Voice Features"). No company names unless needed, no hype, no punctuation.',
+      messages: [{ role: 'user', content: `Headline: ${story.headline}\n\n${story.summary}` }],
+    }),
+    signal: opts.signal,
+  })
+  if (!res.ok) throw new Error(`Bankr LLM Gateway /v1/messages HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  const json = (await res.json()) as MessagesResponse
+  const text = (json.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('')
+  return {
+    topic: cleanTopic(text.split('\n')[0]),
     metric: { model: SUMMARY_MODEL, endpoint: '/v1/messages', latencyMs: Date.now() - t0, inputTokens: json.usage?.input_tokens, outputTokens: json.usage?.output_tokens, ok: true },
   }
 }
