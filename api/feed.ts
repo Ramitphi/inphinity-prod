@@ -11,7 +11,7 @@
  * The CDN caches the response for 15 minutes, so the model runs at most about 4 times an hour, however many people
  * open the Feed.
  */
-import { SAMPLE_NEWS, tagStory, type NewsItem } from '../src/lib/news'
+import { SAMPLE_NEWS, tagStory, type NewsItem } from '../src/lib/news.js'
 
 export type FeedResponse = {
   items: NewsItem[]
