@@ -7,7 +7,7 @@
  *
  * No browser-only code here, so scripts can import it too.
  */
-import { toWeightsBps } from './mag7'
+import { toWeightsBps } from './mag7.js'
 
 /** Bankr's limits for an index basket. */
 export const MIN_WEIGHT_BPS = 100

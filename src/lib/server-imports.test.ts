@@ -1,0 +1,38 @@
+/// <reference types="bun" />
+/**
+ * Vercel runs `middleware.ts` and `api/*.ts` on Node, converting each file to JavaScript on its own (no bundling).
+ * package.json has "type": "module", so Node needs every relative import to name its file: `./geo.js`, not `./geo`.
+ * An extensionless import crashed production on 17 Nov (500 MIDDLEWARE_INVOCATION_FAILED and
+ * FUNCTION_INVOCATION_FAILED). This walks the server entry points and everything they import from this repo.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+
+const ROOT = resolve(import.meta.dir, '../..')
+const ENTRIES = ['middleware.ts', ...readdirSync(join(ROOT, 'api')).filter((f) => f.endsWith('.ts')).map((f) => `api/${f}`)]
+// Value imports and re-exports; `import type` is erased and never loaded at runtime.
+const IMPORT = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"](\.{1,2}\/[^'"]+)['"]/gm
+
+function walk(): { file: string; spec: string }[] {
+  const bad: { file: string; spec: string }[] = []
+  const seen = new Set<string>()
+  const queue = ENTRIES.map((e) => join(ROOT, e))
+  while (queue.length) {
+    const file = queue.pop()!
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const [, spec] of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+      if (!spec.endsWith('.js')) { bad.push({ file: relative(ROOT, file), spec }); continue }
+      const target = resolve(dirname(file), spec.replace(/\.js$/, '.ts'))
+      if (existsSync(target)) queue.push(target)
+    }
+  }
+  return bad
+}
+
+describe('server code loads on Vercel', () => {
+  test('every relative import reachable from middleware.ts and api/ ends in .js', () => {
+    expect(walk()).toEqual([])
+  })
+})

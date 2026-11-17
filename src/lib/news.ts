@@ -9,7 +9,7 @@
  *
  * No browser-only code here, so scripts can import it too.
  */
-import { THEMES, THEME_IDS, UNIVERSE, type Signal, type ThemeId } from './mandate'
+import { THEMES, THEME_IDS, UNIVERSE, type Signal, type ThemeId } from './mandate.js'
 
 export type NewsItem = {
   id: string

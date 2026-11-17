@@ -9,7 +9,7 @@
  * preview, 17 Nov). The two pieces used are plain HTTP: Vercel's geolocation request headers, and the
  * `x-middleware-next` response header that tells Vercel to continue to the page.
  */
-import { GEO_COOKIE } from './src/lib/geo'
+import { GEO_COOKIE } from './src/lib/geo.js'
 
 export const config = {
   // Pages only: skip the hashed build assets, static files and API routes (api/feed.ts is CDN-cached, and Vercel
