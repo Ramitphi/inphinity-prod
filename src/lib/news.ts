@@ -10,6 +10,7 @@
  * No browser-only code here, so scripts can import it too.
  */
 import { THEMES, THEME_IDS, UNIVERSE, type Signal, type ThemeId } from './mandate.js'
+import { LLM_BASE, type CallMetric } from './gateway.js'
 
 export type NewsItem = {
   id: string
@@ -18,10 +19,14 @@ export type NewsItem = {
   headline: string
   /** At most 60 words. */
   summary: string
-  source: { name: string; url?: string }
+  source: { name: string; url?: string; kind?: 'sec' | 'newsroom' | 'sample' }
   publishedAt: string
-  /** Statements taken from the source. Each needs a citation once stories are real. */
-  facts: { text: string; cite?: string }[]
+  /** When the ingest job stored the story (real stories only). */
+  ingestedAt?: string
+  /** Bankr symbol of the filer or newsroom owner (real stories only). */
+  symbol?: string
+  /** Statements supported by the source: `quote` is the source's own words, `cite` its URL. */
+  facts: { text: string; cite?: string; quote?: string }[]
   /** Interpretation: Inphinity's, labelled as opinion, never the issuer's. */
   opinions: string[]
   signal: Signal
@@ -30,7 +35,7 @@ export type NewsItem = {
 }
 
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
-const SAMPLE_SOURCE = { name: 'not real news' }
+const SAMPLE_SOURCE = { name: 'not real news', kind: 'sample' as const }
 
 /**
  * Illustrative stories for the mock-up. They are not real news: the headlines, figures and quotes are invented to
@@ -80,18 +85,21 @@ export const SAMPLE_NEWS: NewsItem[] = [
 ]
 
 // ── Tagging with a Bankr decision model ──────────────────────────────────────────────────────────────────────────
-export const DECISION_URL = 'https://llm.bankr.bot/v1/systemone'
+export const DECISION_URL = `${LLM_BASE}/v1/systemone`
 export const DECISION_MODEL = 'gemini-decision-1'
 
 type Question = { type: 'noul'; instructions: string }
 
-/** One SystemOne request per story: a yes/no question for every theme and for every stock in the universe. */
-export function decisionRequest(story: Pick<NewsItem, 'headline' | 'summary'>) {
+/**
+ * One SystemOne request per story: a yes/no question for every theme and for every stock in the universe (the live
+ * Bankr list when the caller has it, else UNIVERSE).
+ */
+export function decisionRequest(story: Pick<NewsItem, 'headline' | 'summary'>, universe: { symbol: string; name: string }[] = UNIVERSE) {
   const questions: Record<string, Question> = {}
   for (const t of THEME_IDS) {
     questions[`theme_${t}`] = { type: 'noul', instructions: `Is this news story mainly about ${THEMES[t].label}?` }
   }
-  for (const s of UNIVERSE) {
+  for (const s of universe) {
     questions[`stock_${s.symbol}`] = {
       type: 'noul',
       instructions: `Does this story directly concern ${s.name} (its products, customers, suppliers or results)? Answer no if the company is not involved.`,
@@ -100,7 +108,7 @@ export function decisionRequest(story: Pick<NewsItem, 'headline' | 'summary'>) {
   return { model: DECISION_MODEL, state: `Headline: ${story.headline}\n\n${story.summary}`, questions }
 }
 
-export type DecisionResponse = { answers: Record<string, { type: string; noul?: number }> }
+export type DecisionResponse = { answers: Record<string, { type: string; noul?: number }>; usage?: { input_tokens?: number; output_tokens?: number } }
 
 /** Maps the decision model's answers back to a Signal (probabilities by theme and by Bankr symbol). */
 export function toSignal(res: DecisionResponse): Signal {
@@ -116,12 +124,25 @@ export function toSignal(res: DecisionResponse): Signal {
 
 /** Tags one story with the decision model. Throws on any HTTP or network error; the caller decides the fallback. */
 export async function tagStory(story: Pick<NewsItem, 'headline' | 'summary'>, key: string, signal?: AbortSignal): Promise<Signal> {
-  const res = await fetch(DECISION_URL, {
+  return (await tagStoryMetered(story, key, { signal })).signal
+}
+
+/** Like tagStory, plus the call's latency and token usage for evals. */
+export async function tagStoryMetered(
+  story: Pick<NewsItem, 'headline' | 'summary'>, key: string,
+  opts: { signal?: AbortSignal; universe?: { symbol: string; name: string }[]; fetcher?: typeof fetch } = {},
+): Promise<{ signal: Signal; metric: CallMetric }> {
+  const t0 = Date.now()
+  const res = await (opts.fetcher ?? fetch)(DECISION_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': key },
-    body: JSON.stringify(decisionRequest(story)),
-    signal,
+    body: JSON.stringify(decisionRequest(story, opts.universe)),
+    signal: opts.signal,
   })
   if (!res.ok) throw new Error(`Bankr LLM Gateway HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
-  return toSignal((await res.json()) as DecisionResponse)
+  const json = (await res.json()) as DecisionResponse
+  return {
+    signal: toSignal(json),
+    metric: { model: DECISION_MODEL, endpoint: '/v1/systemone', latencyMs: Date.now() - t0, inputTokens: json.usage?.input_tokens, outputTokens: json.usage?.output_tokens, ok: true },
+  }
 }

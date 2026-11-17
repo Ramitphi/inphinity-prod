@@ -56,7 +56,11 @@ export function Create() {
   const [drift, setDrift] = useState(50)
   const [feeBps, setFeeBps] = useState(50)
   const [holderPct, setHolderPct] = useState(0)
-  const [firstBuy, setFirstBuy] = useState('105')
+  // ?firstBuy=105 (from a Feed proposal) pre-fills the first buy; anything not a positive number keeps the default.
+  const [firstBuy, setFirstBuy] = useState(() => {
+    const v = Number(params.get('firstBuy'))
+    return Number.isFinite(v) && v > 0 && v <= 1_000_000 ? String(Math.round(v * 100) / 100) : '105'
+  })
 
   // /create?with=NVDAc (from the Stocks page) pre-selects that stock until the user changes the basket.
   const want = params.get('with')?.toLowerCase()

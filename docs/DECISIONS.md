@@ -410,3 +410,80 @@ a key exists).
 **Decided (Ramit, 17 Nov): the key lives only in Vercel's environment** (`BANKR_LLM_KEY`, server-only). The code
 reads it from `process.env` in `api/feed.ts`; it is not given to the agent session. Trade-off accepted: the real
 gateway is first exercised on the Vercel deploy, not in the session.
+
+## 10. Make the Feed real: free primary sources, a 15-minute ingest job, Blob storage, eval metrics (17 Nov 2026; built, awaiting Ramit's env vars)
+
+**Prompt (Ramit):** replace the five sample stories with real ones from free sources (SEC filings first, company
+newsrooms where they exist), deduped, tagged by the decision model and summarised, served from storage instead of
+calling the model per request, and instrumented so an eval plan can measure freshness, latency and cost.
+
+**Sources (free only):**
+
+| Option | For | Against |
+|---|---|---|
+| **SEC EDGAR submissions JSON** (`data.sec.gov/submissions/CIK….json`), one request per company | Primary, free, covers every material event (8-K items), every company in the universe has a CIK (SpaceX too: CIK 1181412) | Filings arrive minutes to hours after a press release; legal language |
+| EDGAR "latest filings" Atom feed (one request for all filers) | One request per run | Only the last ~100 filings across all of EDGAR; busy hours could push ours out |
+| **Company newsroom RSS/Atom** | Often first; plain language | Only 5 of 12 have a working public feed; mostly product posts, not results |
+| Paid news API | Breadth, wire stories | Cost; licensing; not "free" |
+
+**Chosen:** EDGAR submissions JSON for 8-K, 10-Q and 10-K (≈26 KB gzipped each, 12 per run) plus the newsrooms
+whose feeds were fetched from the session and returned current items on 17 Nov: NVIDIA (`nvidianews.nvidia.com/releases.xml`),
+Microsoft (`news.microsoft.com/source/feed/`; the older `/feed/` stopped in 2025), Apple (Atom), Meta (`about.fb.com/feed/`)
+and Google (`blog.google/rss/`). Amazon's guessed URL returned 404 and Micron/Palantir's IR sites refused (403), so
+those, Tesla, Strategy, Sandisk and SpaceX rely on their 8-Ks. The universe is loaded live from Bankr
+(`/indexes/components?kind=stocks`, eligible stocks), with `UNIVERSE` as fallback; tickers map to CIKs through SEC's
+`company_tickers.json` (cached a week in state), with a checked table as fallback.
+
+**SEC fair access:** `User-Agent: Inphinity feed (<SEC_CONTACT>)` from an env var (never hardcoded), at most
+8 requests/second (limit 10), CIK map cached, and an 8-K is read at most 3 requests deep (primary document, index,
+EX-99.1). 8-Ks with only Item 9.01 (exhibits) are skipped. 10-Q/10-K cards are written from metadata alone: their
+numbers are already in the 8-K (Item 2.02), and reading a 10-K would cost tokens for little.
+
+**Pipeline (`src/lib/ingest.ts`, run by `api/cron/ingest.ts` every 15 min):**
+1. Fetch everything published in the last 72 h; skip ids already seen (`sec:<accession>`, `rss:<canonical URL>`), so the
+   overlap between runs is free and a missed run is caught up.
+2. Exact dedupe (same id twice in one batch), then up to 20 new items, newest first, processed oldest first so an
+   original beats its re-post.
+3. Newsroom titles are checked for near-duplicates **before** any model call (Jaccard ≥ 0.6 on content words, same
+   company, within 72 h). SEC titles are generic until summarised, so they are checked on the written headline.
+4. Tag with `gemini-decision-1` (one call, every theme and every live stock), on the title and the first 2,000
+   characters of the source. **If no theme reaches 0.6, the story is dropped as irrelevant** (no mandate could act on
+   it) and nothing more is spent.
+5. Summarise with `claude-haiku-5.5` on `/v1/messages` (cheap, Anthropic-compatible; the source is fenced as data, not
+   instructions). Plain code then checks the output: every Fact must carry a quote found word for word in the
+   source (else dropped; a card with none is rejected), the summary is cut to 60 words, opinions that read as advice
+   ("you should", "will rise", "price target") are dropped. The source text is never stored, only summaries, quotes
+   of at most 40 words and links.
+6. Store the story; failures are retried on the next two runs, then given up.
+
+**Storage:**
+
+| Option | For | Against |
+|---|---|---|
+| **Vercel Blob, three JSON documents** | One click to connect; no schema; reads are one request; fits a 300-story window | Whole-document rewrites; no transactions (two overlapping runs could double-process; maxDuration 300 s < 15 min makes that unlikely) |
+| Vercel KV / Upstash Redis | Atomic updates | Another integration; more than needed for ~100 writes a day |
+| Postgres (Neon) | Queries for evals | Schema and migrations for a hackathon feed |
+
+**Chosen: Blob**, `feed/stories.json` (last 7 days, at most 300), `feed/state.json` (seen ids for 14 days, retry
+counts, CIK map) and `feed/metrics.json` (last 3,000 items and 1,000 runs). Access defaults to **private**
+(`BLOB_ACCESS=public` only if the store was created public), so state and metrics are not world-readable.
+`/api/feed` serves the stored window (CDN 5 min) and falls back to the samples with a `note`; it no longer calls a model.
+
+**Instrumentation (for the eval plan):** per item: source and kind, form, published and ingested time, freshness,
+each call's model, endpoint, latency (rate-limit waits excluded), tokens in/out and estimated cost, the decision
+model's probabilities, the outcome (stored / duplicate / irrelevant / rejected / failed) and the proposal kind under
+`DEFAULT_MANDATE` with the live indexes (an eval label only; each user's card still comes from `propose()`). Per run:
+counts, dedupe, cost, errors. **Cost is estimated from list prices** in `GET /v1/models`, since the gateway returns
+no per-call cost; discounts are not reflected and `GET /v1/usage` stays the billed truth. `/api/metrics?days=7`
+(CRON_SECRET) returns freshness p50/p95 (all, SEC, newsroom), latency p50/p95 per endpoint, tokens, cost per stored
+story and per day, counts by outcome and proposal kind, and the dedupe rate.
+
+**Card logic:** the Create card pre-fills the first buy as the bet, or, when the bet is below Bankr's first-buy
+minimum for a new index (`seedFloorUsd.stocks`, $100), the minimum plus 5% ($105, Create's own default) and says
+why. The never-hold chips use the live stock list.
+
+**Thresholds chosen (to revisit with the metrics):** relevance 0.6 (same as THEME_THRESHOLD), near-duplicate 0.6
+within 72 h, 20 items per run, 1 gateway call per second (limit 60/min), 7-day window.
+
+**Not done:** the stretch release cadence (digest Mon/Wed/Fri, "major" score question, 7-day no-repeat, one card per
+theme per batch). It needs per-user state the app doesn't have yet; the metrics above are the input for choosing it.

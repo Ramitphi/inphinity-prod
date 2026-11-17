@@ -295,6 +295,9 @@ input::placeholder, textarea::placeholder { color: #767676; opacity: 1; }
 .badge { display: inline-block; min-width: 72px; margin-right: 8px; padding: 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; text-align: center; border: 1px solid var(--ink); }
 .badge.fact { background: var(--ink); color: #fff; }
 .badge.opinion { border-style: dashed; }
+.src { display: inline-block; border: 1px solid var(--muted); padding: 0 6px; color: var(--ink); font-size: 15px; letter-spacing: .04em; }
+.story-links { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.quote { color: var(--muted); font-style: italic; }
 
 .action { border-left: 1px solid var(--ink); background: var(--wash); display: flex; flex-direction: column; min-width: 0; }
 .action-head { background: var(--accent); color: #fff; padding: 6px 14px; font-size: 18px; text-transform: uppercase; letter-spacing: .08em; }
