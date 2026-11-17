@@ -9,7 +9,7 @@
  */
 import { SAMPLE_NEWS, type NewsItem } from '../src/lib/news.js'
 import { WINDOW_DAYS, type StoriesDoc } from '../src/lib/ingest.js'
-import { KEYS, storeFromEnv } from '../src/lib/store.js'
+import { KEYS, NO_STORE, storeFromEnv } from '../src/lib/store.js'
 
 export type FeedResponse = {
   items: NewsItem[]
@@ -27,10 +27,10 @@ const samples = (note: string): FeedResponse => ({
   items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note, generatedAt: new Date().toISOString(),
 })
 
-export async function GET(): Promise<Response> {
+export async function GET(request?: Request): Promise<Response> {
   let body: FeedResponse
-  const store = storeFromEnv()
-  if (!store) body = samples('No Blob store connected yet (BLOB_READ_WRITE_TOKEN is not set)')
+  const store = storeFromEnv(process.env, request)
+  if (!store) body = samples(NO_STORE)
   else {
     try {
       const doc = await store.read<StoriesDoc>(KEYS.stories)

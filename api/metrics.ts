@@ -5,7 +5,7 @@
  */
 import { authorized, unauthorized } from '../src/lib/cron-auth.js'
 import { aggregate } from '../src/lib/metrics.js'
-import { KEYS, storeFromEnv } from '../src/lib/store.js'
+import { KEYS, NO_STORE, storeFromEnv } from '../src/lib/store.js'
 import type { MetricsDoc } from '../src/lib/ingest.js'
 
 const json = (body: unknown, status = 200) =>
@@ -13,8 +13,8 @@ const json = (body: unknown, status = 200) =>
 
 export async function GET(request: Request): Promise<Response> {
   if (!authorized(request, process.env.CRON_SECRET)) return unauthorized()
-  const store = storeFromEnv()
-  if (!store) return json({ error: 'No Blob store connected (BLOB_READ_WRITE_TOKEN is not set)' }, 503)
+  const store = storeFromEnv(process.env, request)
+  if (!store) return json({ error: NO_STORE }, 503)
   const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days')) || 7))
   const doc = (await store.read<MetricsDoc>(KEYS.metrics)) ?? { stories: [], runs: [] }
   return json(aggregate(doc, new Date(), days))

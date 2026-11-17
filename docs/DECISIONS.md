@@ -465,7 +465,9 @@ numbers are already in the 8-K (Item 2.02), and reading a 10-K would cost tokens
 | Postgres (Neon) | Queries for evals | Schema and migrations for a hackathon feed |
 
 **Chosen: Blob**, `feed/stories.json` (last 7 days, at most 300), `feed/state.json` (seen ids for 14 days, retry
-counts, CIK map) and `feed/metrics.json` (last 3,000 items and 1,000 runs). Access defaults to **private**
+counts, CIK map) and `feed/metrics.json` (last 3,000 items and 1,000 runs). Vercel connected the store
+(`inphinity-prod-blob`, private, iad1) with `BLOB_STORE_ID` and OIDC rather than a `BLOB_READ_WRITE_TOKEN`, so the
+code accepts either: the store id plus the request's `x-vercel-oidc-token` (no long-lived secret), or the token. Access defaults to **private**
 (`BLOB_ACCESS=public` only if the store was created public), so state and metrics are not world-readable.
 `/api/feed` serves the stored window (CDN 5 min) and falls back to the samples with a `note`; it no longer calls a model.
 
