@@ -59,12 +59,12 @@ separately.
 
 | Seconds | What happens |
 |---|---|
-| 0–5 | The tape prints across the top; "INDEX TOKENS FROM ANY TOKENIZED STOCK" types; INPHINITY stamps in letter by letter; dateline and nav appear |
+| 0–5 | The tape prints across the top; "BUILD YOUR OWN INDEX OF TOKENIZED STOCKS" types; INPHINITY stamps in letter by letter; dateline and nav appear |
 | 5–15 | Indexes: headline and lede type; the board fills with the live stock-only indexes; "LIVE ON BASE" stamp; zoom onto the MAG7 row |
 | 15–30 | Create: steps bar and tiles; a cursor taps AAPL, NVDA, MSFT, GOOGL, AMZN, META, TSLA; weight rows appear at an equal split, then glide to live market-cap weights; TOTAL 100.00% ✓; the preview fills; "100% · READY" stamp |
 | 30–44 | MAG7: NAV per token counts up, holdings print, the weight bar fills; the trade box quotes a real 250 USDC buy; the cursor clicks REDEEM and 25 MAG7 lists the stocks it returns; "REDEEMABLE · NO FEE" stamp |
-| 44–50 | "Real stocks. Real prices. Your keys." and the stack: Coinbase tokenized stocks, Chainlink, Bankr index tokens, Base, your keys, exit any time |
-| 50–58 | Closer: "Index tokens from any tokenized stock. US today. Indian next.", inphinity.trade, Built on Base · Stocks Maxxing Season, and the compliance line |
+| 44–50 | "Tokenized stocks. Live prices. Your keys." and the stack: Coinbase tokenized stocks, Chainlink, Bankr index tokens, Base, your keys, exit any time |
+| 50–58 | Closer: "Build your own index of tokenized stocks. US stocks today. More markets as they come onchain.", inphinity.trade, "Built on Base · An entry in Base's Stocks Maxxing Season", and the compliance line |
 
 ## Score
 

@@ -268,7 +268,7 @@ export function Create() {
               {quote.error && <div className="alert">{friendlyError(quote.error)}</div>}
               {lowUsdc && <div className="alert">Not enough USDC on Base for the first buy.</div>}
               {!address && <div className="info">Connect a wallet to create the index.</div>}
-              {address && !elig.ok && <EligibilityBox onConfirm={elig.confirm} />}
+              {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
               <div className="row-actions">
                 <button className="btn" onClick={() => setStep(2)}>Back</button>
                 <button className="btn solid" data-testid="create-submit" disabled={!ready || !elig.ok || !!tx.busy} onClick={() => void create()}>

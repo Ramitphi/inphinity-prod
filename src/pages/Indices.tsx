@@ -15,8 +15,8 @@ export function Indices() {
     <>
       <h2 className="title">Index tokens of tokenized stocks</h2>
       <div className="sub">
-        One token, a whole basket. Each index holds real Coinbase tokenized stocks on Base, mints and burns against its basket,
-        and can always be redeemed for the stocks themselves. <Link to="/create">Build your own →</Link>
+        One token, a whole basket. Each index holds Coinbase-issued tokenized stocks on Base, mints and burns against its
+        basket, and can always be redeemed for the tokenized stocks it holds. <Link to="/create">Build your own →</Link>
       </div>
       {error && <div className="alert">Could not load indexes: {error.message}</div>}
       <table className="board">
@@ -52,7 +52,8 @@ export function Indices() {
         </tbody>
       </table>
       <div className="note">
-        Only indexes made entirely of tokenized stocks are listed. They run on Bankr's index-token contracts on Base. NAV is the
+        Only indexes made entirely of tokenized stocks are listed; a listing is not a recommendation. They are created by
+        their creators on Bankr's index-token contracts on Base. NAV is the
         basket at Chainlink or Bankr-signed prices. Every buy and sell pays the index's fee (0.25–1%) plus the basket's pool
         costs; redeeming for the basket is free.
       </div>
@@ -74,7 +75,12 @@ export function IndexPage({ address }: { address: string }) {
     <>
       <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>
       <h2 className="title" style={{ marginTop: 4 }}>{d.name} {d.name !== d.symbol && <span className="muted mono" style={{ fontSize: 22 }}>{d.symbol}</span>}</h2>
-      {d.description && <div className="sub" style={{ whiteSpace: 'pre-line' }}>{d.description}</div>}
+      {d.description && (
+        <div className="sub" style={{ whiteSpace: 'pre-line' }} data-testid="creator-description">
+          <span className="eyebrow" style={{ display: 'block', marginBottom: 4 }}>From the index's creator, not Inphinity</span>
+          {d.description}
+        </div>
+      )}
       <div className="navbig">
         <div className="stat">NAV per token<b><Num big value={usdN(d.navPerShareUsd)} /></b></div>
         <div className="stat">24h<b><Change v={d.change24hPct ?? undefined} /></b></div>

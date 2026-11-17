@@ -60,7 +60,7 @@ export function Header() {
     <header>
       <Tape />
       <div className="mast">
-        <div className="side">Index tokens from<br />any tokenized stock</div>
+        <div className="side">Build your own index<br />of tokenized stocks</div>
         <h1><Link to="/">INPHINITY</Link></h1>
         <div className="right"><Wallet /></div>
       </div>
@@ -79,8 +79,11 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="foot">
-      <span>Not available to US persons · Not an offer · No rights in the listed companies · Not affiliated with Coinbase, Bankr or the companies</span>
-      <span>Built on Bankr index tokens · Base</span>
+      <span>
+        Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or
+        endorsed by Coinbase, Base, Bankr or the companies · <Link to="/disclosures">Disclosures</Link>
+      </span>
+      <span>Runs on Bankr index tokens on Base</span>
     </footer>
   )
 }

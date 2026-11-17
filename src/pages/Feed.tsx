@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useCreateConfig, useIndexBaskets } from '../hooks/bankr'
-import { navigate } from '../lib/router'
+import { Link, navigate } from '../lib/router'
+import { useEligibility } from '../lib/compliance'
 import { ago, ticker } from '../lib/format'
 import {
   DEFAULT_MANDATE, THEMES, THEME_IDS, UNIVERSE, propose,
@@ -52,6 +53,7 @@ export function Feed() {
   const [showOff, setShowOff] = useState(false)
   const { baskets, error } = useIndexBaskets()
   const stories = useStories()
+  const { blocked } = useEligibility()
   const config = useCreateConfig()
 
   const update = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
@@ -71,7 +73,7 @@ export function Feed() {
         <span className="stamp">Mock-up</span> Sample stories, not real news.
         {' '}{stories.data?.tagger === 'model' ? 'Tagged live by Bankr’s decision model.' : 'Tags are hand-written.'}
         {' '}Indexes and matches are live from Base.
-        Not advice · not available to US persons.
+        {' '}Not advice. Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
       </div>
 
       <Rules m={m} editing={editing} setEditing={setEditing} update={update} />
@@ -81,7 +83,7 @@ export function Feed() {
 
       <div className="feed">
         {visible.map(({ item, proposal }) => (
-          <Card key={item.id} item={item} p={proposal} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100}
+          <Card key={item.id} item={item} p={proposal} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100} blocked={blocked}
             onFix={update} onSkip={() => setSkipped((s) => [...s, item.id])} />
         ))}
       </div>
@@ -157,8 +159,8 @@ const HEAD: Record<Exclude<Proposal['kind'], 'off-interest'>, string> = {
   buy: 'Buy · an index fits', create: 'Create · no index fits yet', blocked: 'Blocked by your rules', 'no-exposure': 'Nothing to buy',
 }
 
-function Card({ item, p, m, seedUsd, onFix, onSkip }: {
-  item: NewsItem; p: Proposal; m: Mandate; seedUsd: number
+function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
+  item: NewsItem; p: Proposal; m: Mandate; seedUsd: number; blocked: string | null
   onFix: (patch: Partial<Mandate>) => void; onSkip: () => void
 }) {
   const [more, setMore] = useState(false)
@@ -190,8 +192,8 @@ function Card({ item, p, m, seedUsd, onFix, onSkip }: {
       <aside className="action">
         <div className="action-head">{HEAD[p.kind]}</div>
         <div className="action-body">
-          {p.kind === 'buy' && <BuyAction p={p} m={m} />}
-          {p.kind === 'create' && <CreateAction p={p} seedUsd={seedUsd} />}
+          {p.kind === 'buy' && <BuyAction p={p} m={m} blocked={blocked} />}
+          {p.kind === 'create' && <CreateAction p={p} seedUsd={seedUsd} blocked={blocked} />}
           {p.kind === 'blocked' && (
             <>
               <div className="big">{p.title}</div>
@@ -216,7 +218,12 @@ function Card({ item, p, m, seedUsd, onFix, onSkip }: {
   )
 }
 
-function BuyAction({ p, m }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate }) {
+/** Where trading is off (src/lib/geo.ts), the action shows why instead of a button. */
+function Unavailable({ where }: { where: string }) {
+  return <div className="small" data-testid="feed-geo-blocked">Not available where you are ({where}). <Link to="/disclosures">Why</Link></div>
+}
+
+function BuyAction({ p, m, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate; blocked: string | null }) {
   return (
     <>
       <div><span className="big">{p.index.symbol}</span> <span className="small">{p.index.name}</span></div>
@@ -224,14 +231,16 @@ function BuyAction({ p, m }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate
       <div className="small">{Math.round(p.overlapBps / 100)}% match with this story · fits your rules</div>
       <WeightBar w={p.index.weights} />
       <div className="cta">
-        <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
-        <div className="small">One signature · no $100 creation minimum</div>
+        {blocked ? <Unavailable where={blocked} /> : <>
+          <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
+          <div className="small">One signature · no $100 creation minimum</div>
+        </>}
       </div>
     </>
   )
 }
 
-function CreateAction({ p, seedUsd }: { p: Extract<Proposal, { kind: 'create' }>; seedUsd: number }) {
+function CreateAction({ p, seedUsd, blocked }: { p: Extract<Proposal, { kind: 'create' }>; seedUsd: number; blocked: string | null }) {
   const q = new URLSearchParams({ basket: Object.entries(p.weights).map(([s, w]) => `${s}:${w}`).join(','), name: p.name, symbol: p.symbol })
   return (
     <>
@@ -239,8 +248,10 @@ function CreateAction({ p, seedUsd }: { p: Extract<Proposal, { kind: 'create' }>
       <div className="small">Weighted by relevance to the story, within your cap</div>
       <WeightBar w={p.weights} />
       <div className="cta">
-        <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create this index</button>
-        <div className="small">First buy at least ${seedUsd} · fee fixed for good</div>
+        {blocked ? <Unavailable where={blocked} /> : <>
+          <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create this index</button>
+          <div className="small">First buy at least ${seedUsd} · fee fixed for good</div>
+        </>}
       </div>
     </>
   )
