@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
-import middleware from '../../middleware'
+import middleware, { config } from '../../middleware'
 import { GEO_COOKIE, parseGeo, restriction } from './geo'
 
 describe('restriction', () => {
@@ -42,5 +42,10 @@ describe('middleware', () => {
     const res = middleware(req({}))
     expect(res.headers.get('set-cookie')).toBeNull()
     expect(res.headers.get('x-middleware-next')).toBe('1')
+  })
+  test('runs on pages, not on API routes or static files', () => {
+    const m = new RegExp(`^${config.matcher[0]}$`)
+    for (const p of ['/', '/feed', '/create', '/index/0x0bf9b1d2de9215d8777aa87fc4071079f0f87129']) expect(m.test(p)).toBe(true)
+    for (const p of ['/api/feed', '/assets/index-abc.js', '/favicon.svg']) expect(m.test(p)).toBe(false)
   })
 })
