@@ -407,6 +407,8 @@ a key exists).
 - A server job (Vercel cron + a small store) to fetch, tag and serve real stories.
 - Create the LLM-only Bankr key and top up a few dollars of credits.
 
+**Revised 17 Nov (§11): the AI now picks the move** among options that keep the rules; code still enforces them.
+
 **Decided (Ramit, 17 Nov): the key lives only in Vercel's environment** (`BANKR_LLM_KEY`, server-only). The code
 reads it from `process.env` in `api/feed.ts`; it is not given to the agent session. Trade-off accepted: the real
 gateway is first exercised on the Vercel deploy, not in the session.
@@ -499,3 +501,43 @@ news.
 
 **Not done:** the stretch release cadence (digest Mon/Wed/Fri, "major" score question, 7-day no-repeat, one card per
 theme per batch). It needs per-user state the app doesn't have yet; the metrics above are the input for choosing it.
+
+## 11. The AI picks the move, within the user's rules (17 Nov 2026; decided by Ramit, built)
+
+**Prompt (Ramit):** "The recommendation should also come from a model, based on user settings and preferences and the
+information available." This revises §9's "a model tags; code decides".
+
+**Options weighed (asked in the session):**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Model chooses, rules guard** | Personal choice among real options; hard rules (never-hold list, cap, Bankr limits) still enforced by code; keeps the "agent refuses to break a constraint" story | Two layers to explain |
+| B. Model decides everything | Most flexible | Could break the cap or hold an excluded stock; a refusal story becomes "the model usually behaves" |
+| C. Model only explains | Cheapest | The choice stays rule-based, which is what Ramit wanted to change |
+
+| When it runs | For | Against |
+|---|---|---|
+| **On open, decision model, cached per rule set** | Personal; ~$0.0002 per story; CDN shares answers between people with the same rules | 1–2 s on a cold cache |
+| On open, chat model each time | Richer reasons | ~10–25× the cost, 3–6 s |
+| In the 15-min job, default rules only | Instant, cheapest | Not personal |
+
+**Chosen (Ramit): A, on open, cached per rule set.** How it works (`src/lib/recommend.ts`, `api/recommend.ts`):
+1. Code lists the options that keep the rules: every compliant existing index that holds at least one of the story's
+   companies (up to 4, best overlap first: so a one-company story can now be offered an index that holds it), a new
+   basket when two or more companies fit, and "skip". Off-interest and no-stock stories never reach the model.
+2. `gemini-decision-1` gets the story, the companies with their relevance, the person's interests, never-hold list,
+   cap and usual bet, and each option in plain words; it returns a `choice` with probabilities and, when a new basket is
+   possible, a yes/no per company ("should it be in it?").
+3. Code applies the pick: the option must be one it listed (else the rules' proposal stands); new-basket weights are
+   relevance × the model's per-company score, re-run through `allocate()` so the cap, the 1% floor and 2–20 names hold
+   (else the rules' basket); excluded stocks can't appear because they were never options.
+4. The card says it's an AI pick, how sure the AI was (in words), and the runner-up.
+
+**Cost guard:** the CDN caches `/api/recommend?m=<rule set>&v=<stories version>` for 15 min; a daily cap
+(`RECOMMEND_DAILY_USD`, default $1, tracked in Blob per UTC day) stops calls after it's spent and the cards fall back to
+the rules; Bankr's own per-key daily budget is the outer limit. Bankr allows 60 requests/minute per key: a burst of
+distinct rule sets can hit it; failed picks fall back to the rules for that story.
+
+**Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
+never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
+the default rules) stays rules-based; AI-pick metrics are a follow-up.

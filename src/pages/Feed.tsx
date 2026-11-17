@@ -6,11 +6,13 @@ import { useEligibility } from '../lib/compliance'
 import { ago, ticker } from '../lib/format'
 import {
   DEFAULT_MANDATE, STOCK_THRESHOLD, THEMES, THEME_IDS, UNIVERSE, explainBasket, firstBuyFor, propose,
-  type Mandate, type Proposal, type Signal, type Skipped, type Weights,
+  type AiPick, type Mandate, type Proposal, type Signal, type Skipped, type Weights,
 } from '../lib/mandate'
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
 import { similarity } from '../lib/dedupe'
+import { applyPick, mandateKey } from '../lib/recommend'
 import type { FeedResponse } from '../../api/feed'
+import type { PicksResponse } from '../../api/recommend'
 
 const STORE = 'inphinity.mandate.v1'
 const CAPS = [2000, 2500, 3000, 3500, 4000, 5000]
@@ -37,6 +39,27 @@ function useStories() {
       return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note: 'no server', generatedAt: new Date().toISOString() }
     },
     staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * AI picks for the real stories under these rules (api/recommend.ts). Cached by the CDN per rule set; `v` refetches
+ * when new stories arrive. Without picks (samples, no server, failure) the cards follow the rules.
+ */
+function usePicks(m: Mandate, feed: FeedResponse | undefined) {
+  const key = mandateKey(m)
+  return useQuery({
+    queryKey: ['picks', key, feed?.updatedAt],
+    enabled: feed?.source === 'ingest',
+    queryFn: async (): Promise<PicksResponse | null> => {
+      try {
+        const res = await fetch(`/api/recommend?m=${key}&v=${encodeURIComponent(feed?.updatedAt ?? '')}`)
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) return (await res.json()) as PicksResponse
+      } catch { /* the rules decide */ }
+      return null
+    },
+    staleTime: 10 * 60_000,
+    retry: false,
   })
 }
 
@@ -67,12 +90,19 @@ export function Feed() {
   const config = useCreateConfig()
   const universe = useUniverse()
   const real = stories.data?.source === 'ingest'
+  const picks = usePicks(m, stories.data)
 
   const update = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
 
   const cards = useMemo(
-    () => (baskets && stories.data ? stories.data.items.map((item) => ({ item, proposal: propose(item.signal, m, baskets, { topic: item.topic }) })) : []),
-    [baskets, stories.data, m],
+    () => (baskets && stories.data
+      ? stories.data.items.map((item) => ({
+        item,
+        // The AI's pick among the options that keep the rules, re-checked by code; the rules' own proposal otherwise.
+        proposal: picks.data ? applyPick(picks.data.picks[item.id], item.signal, m, baskets, item.topic) : propose(item.signal, m, baskets, { topic: item.topic }),
+      }))
+      : []),
+    [baskets, stories.data, picks.data, m],
   )
   const visible = cards.filter((c) => c.proposal.kind !== 'off-interest' && !skipped.includes(c.item.id))
   const off = cards.filter((c) => c.proposal.kind === 'off-interest')
@@ -83,7 +113,7 @@ export function Feed() {
       <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
       <div className="mock" data-testid="feed-banner">
         {real
-          ? <>Stories from SEC filings and company newsrooms, summarised and tagged by AI models through Bankr; summaries can be wrong, so check the source. The action on each card comes from your rules, not a model.</>
+          ? <>Stories from SEC filings and company newsrooms, summarised and tagged by AI models through Bankr; summaries can be wrong, so check the source. On each card an AI picks one move from the options that keep your rules; your never-hold list and cap are enforced by code, whatever the AI says.</>
           : <><span className="stamp">Mock-up</span> Sample stories, not real news. Tags are hand-written.</>}
         {' '}Indexes and matches are live from Base. Not advice; no company or issuer endorses Inphinity.
         {' '}Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
@@ -93,6 +123,8 @@ export function Feed() {
 
       {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
       {(!baskets || !stories.data) && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
+      {real && picks.isLoading && <div className="small" data-testid="feed-ai-loading">The AI is choosing a move for each story under your rules…</div>}
+      {picks.data?.note && <div className="small" data-testid="feed-ai-note">{picks.data.note}</div>}
 
       <div className="feed">
         {visible.map(({ item, proposal }) => (
@@ -171,6 +203,7 @@ function Rules({ m, editing, setEditing, update, universe }: {
 // ── Card: the story on the left, one action panel on the right ──────────────────────────────────────────────────
 const HEAD: Record<Exclude<Proposal['kind'], 'off-interest'>, string> = {
   buy: 'Buy · an index fits', create: 'Create · no index fits yet', blocked: 'Blocked by your rules', 'no-exposure': 'Nothing to buy',
+  pass: 'No move suggested',
 }
 
 function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
@@ -231,7 +264,7 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
       </div>
 
       <aside className="action">
-        <div className="action-head">{HEAD[p.kind]}</div>
+        <div className="action-head">{HEAD[p.kind]}{'ai' in p && p.ai && <span className="ai-tag" title="Picked by an AI model from options that keep your rules">AI pick</span>}</div>
         <div className="action-body">
           {p.kind === 'buy' && <BuyAction p={p} m={m} signal={item.signal} blocked={blocked} />}
           {p.kind === 'create' && <CreateAction p={p} m={m} signal={item.signal} seedUsd={seedUsd} blocked={blocked} />}
@@ -243,6 +276,13 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
                 {p.fixes.map((f, i) => <button key={f.label} className={`btn block ${i === 0 ? 'solid' : ''}`} onClick={() => onFix(f.patch)}>{f.label}</button>)}
                 {p.fixes.length === 0 && <div className="small">No rule change makes this fit.</div>}
               </div>
+            </>
+          )}
+          {p.kind === 'pass' && (
+            <>
+              <div className="big">Worth knowing, not buying</div>
+              <AiLine ai={p.ai} lead="Of the options that keep your rules, the AI thinks none is worth your money for this story" />
+              <div className="cta"><button className="btn block" onClick={onSkip}>Got it</button></div>
             </>
           )}
           {p.kind === 'no-exposure' && (
@@ -259,6 +299,17 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
   )
 }
 
+/** How sure the AI was and what came second, in words. */
+function AiLine({ ai, lead }: { ai: AiPick; lead: string }) {
+  const sure = ai.confidence >= 0.8 ? 'fairly sure' : ai.confidence >= 0.55 ? 'leaning this way' : 'a close call'
+  return (
+    <p className="ai-line" data-testid="feed-ai-line">
+      {lead} ({sure}{ai.options > 2 ? `, out of ${ai.options} options` : ''}).
+      {ai.runnerUp && <> Next best: {ai.runnerUp}.</>}
+    </p>
+  )
+}
+
 /** Where trading is off (src/lib/geo.ts), the action shows why instead of a button. */
 function Unavailable({ where }: { where: string }) {
   return <div className="small" data-testid="feed-geo-blocked">Not available where you are ({where}). <Link to="/disclosures">Why</Link></div>
@@ -270,7 +321,7 @@ function BuyAction({ p, m, signal, blocked }: { p: Extract<Proposal, { kind: 'bu
       <div><span className="big">{p.index.symbol}</span> <span className="small">{p.index.name}</span></div>
       <div className="match"><span style={{ width: `${p.overlapBps / 100}%` }} /></div>
       <WeightBar w={p.index.weights} />
-      <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} />
+      <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} ai={p.ai} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
           <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
@@ -290,7 +341,7 @@ function CreateAction({ p, m, signal, seedUsd, blocked }: {
     <>
       <div className="big">{p.name}</div>
       <WeightBar w={p.weights} />
-      <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" />
+      <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" ai={p.ai} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
           <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create with ${first}</button>
@@ -321,38 +372,46 @@ const CENTRAL = 0.85
  * only play a part, where the user's cap or never-hold list shaped the basket, and what was left out. The weights
  * themselves are in the bar above.
  */
-function WhyStocks({ weights, signal, m, mode, indexSymbol }: { weights: Weights; signal: Signal; m: Mandate; mode: 'create' | 'buy'; indexSymbol?: string }) {
+function WhyStocks({ weights, signal, m, mode, indexSymbol, ai }: { weights: Weights; signal: Signal; m: Mandate; mode: 'create' | 'buy'; indexSymbol?: string; ai?: AiPick }) {
   const { rows, excluded, weak, missing } = explainBasket(weights, signal, m)
   const central = rows.filter((r) => r.relevance >= CENTRAL).map((r) => r.symbol)
   const partial = rows.filter((r) => r.relevance >= STOCK_THRESHOLD && r.relevance < CENTRAL).map((r) => r.symbol)
   const capped = rows.filter((r) => r.capped).map((r) => r.symbol)
   const even = rows.length > 1 && rows.every((r) => r.weightBps === rows[0].weightBps)
+  // For an existing index: how much of it is in the story's companies.
+  const inIndexBps = rows.filter((r) => r.relevance >= STOCK_THRESHOLD).reduce((a, r) => a + r.weightBps, 0)
   const s = (list: string[], one: string, many: string) => (list.length === 1 ? one : many)
   return (
     <div className="whystocks" data-testid="feed-why-stocks">
       <div className="why-h">{mode === 'create' ? 'Why these stocks' : 'Why this index'}</div>
       {mode === 'create' ? (
-        <>
-          {central.length > 0 && (
-            <p>This story is about <Names list={central} />
-              {even && !partial.length ? <>, so {s(central, 'it gets', 'they split')} the index evenly.</> : <>, so {s(central, 'it gets', 'they get')} the biggest share.</>}
-            </p>
-          )}
-          {partial.length > 0 && <p><Names list={partial} /> {s(partial, 'plays', 'play')} a smaller part, so {s(partial, 'it gets', 'they get')} less.</p>}
-          {capped.length > 0 && !even && <p>You asked for no more than {pct(m.maxWeightBps)} in any one company, so <Names list={capped} /> {s(capped, 'stops', 'stop')} there.</p>}
-        </>
+        even ? (
+          // Equal weights (usually the cap at work): say so instead of "biggest share".
+          <p>
+            {central.length > 0 && <>This story is about <Names list={central} />{partial.length > 0 ? <>, and <Names list={partial} /> {s(partial, 'plays', 'play')} a part</> : null}. </>}
+            {capped.length > 0 ? <>With your {pct(m.maxWeightBps)} limit per company, {rows.length === 2 ? 'the two' : `all ${rows.length}`} split the index evenly.</> : <>They split the index evenly.</>}
+          </p>
+        ) : (
+          <>
+            {central.length > 0 && <p>This story is about <Names list={central} />, so {s(central, 'it gets', 'they get')} the biggest share.</p>}
+            {partial.length > 0 && <p><Names list={partial} /> {s(partial, 'plays', 'play')} a smaller part, so {s(partial, 'it gets', 'they get')} less.</p>}
+            {capped.length > 0 && <p>You asked for no more than {pct(m.maxWeightBps)} in any one company, so <Names list={capped} /> {s(capped, 'stops', 'stop')} there.</p>}
+          </>
+        )
       ) : (
         <>
           <p>
             <b>{indexSymbol}</b> already holds <Names list={[...central, ...partial]} />
-            {central.length > 0 && partial.length > 0 ? <>, the companies in this story.</> : <>, which this story is about.</>}
+            {central.length > 0 && partial.length > 0 ? <>, the companies in this story</> : <>, which this story is about</>}
+            {inIndexBps < 10_000 && <> ({pct(inIndexBps)} of the index)</>}.
             {missing.length > 0 ? <> It doesn’t hold <Names list={missing} />, but it’s the closest fit that follows your rules.</> : <> It also follows your rules.</>}
           </p>
-          <p>The rest of the index is in companies outside this story.</p>
+          {inIndexBps < 10_000 && <p>The other {pct(10_000 - inIndexBps)} is in companies outside this story, so you get the story plus a broader mix.</p>}
         </>
       )}
       {excluded.length > 0 && <p>We left out <Names list={excluded} />: {s(excluded, 'it’s', 'they’re')} on your never-hold list.</p>}
       {weak.length > 0 && <p><Names list={weak} /> only {s(weak, 'comes', 'come')} up in passing, so {s(weak, 'it isn’t', 'they aren’t')} included.</p>}
+      {ai && <AiLine ai={ai} lead={mode === 'buy' ? 'The AI picked this index from the options that keep your rules' : 'The AI picked a new index from the options that keep your rules'} />}
     </div>
   )
 }

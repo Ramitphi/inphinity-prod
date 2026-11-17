@@ -73,7 +73,7 @@ export type Weights = Record<string, number>
 /** An index's target basket, as read from Bankr. */
 export type Basket = { address: string; symbol: string; name: string; weights: Weights }
 
-const tk = (s: string) => s.replace(/c$/, '')
+export const tk = (s: string) => s.replace(/c$/, '')
 const pctOf = (b: number) => `${(b / 100).toFixed(b % 100 === 0 ? 0 : 1)}%`
 
 /** Shared weight between two baskets: the sum of the smaller weight of each stock they both hold (0–10000). */
@@ -169,16 +169,21 @@ export type Proposal =
   /** The story names no stock an index on Base can hold. */
   | { kind: 'no-exposure'; theme: ThemeId; p: number; related: string[] }
   /** An existing index fits the story and the mandate. */
-  | { kind: 'buy'; theme: ThemeId; p: number; index: Basket; overlapBps: number; skipped: Skipped[] }
+  | { kind: 'buy'; theme: ThemeId; p: number; index: Basket; overlapBps: number; skipped: Skipped[]; ai?: AiPick }
   /** No existing index fits; these weights do, within the mandate. */
-  | { kind: 'create'; theme: ThemeId; p: number; weights: Weights; name: string; symbol: string; skipped: Skipped[] }
+  | { kind: 'create'; theme: ThemeId; p: number; weights: Weights; name: string; symbol: string; skipped: Skipped[]; ai?: AiPick }
+  /** The AI picked no action for this story, from options that all keep the rules (src/lib/recommend.ts). */
+  | { kind: 'pass'; theme: ThemeId; p: number; ai: AiPick }
   /** Nothing fits within the mandate; the reason, and the changes that would make it fit. */
   | { kind: 'blocked'; theme: ThemeId; p: number; title: string; reason: string; fixes: Fix[]; skipped: Skipped[] }
 
 /** An index that overlaps the story but breaks the mandate, so it is not offered. */
 export type Skipped = { index: Basket; overlapBps: number; reasons: string[] }
 
-const shortName = (symbol: string) => UNIVERSE.find((u) => u.symbol === symbol)?.name.replace(/ (Technology|Platforms)$/, '') ?? tk(symbol)
+/** How the AI chose (src/lib/recommend.ts): its confidence, how many rule-keeping options it had, the runner-up. */
+export type AiPick = { confidence: number; options: number; runnerUp?: string }
+
+export const shortName = (symbol: string) => UNIVERSE.find((u) => u.symbol === symbol)?.name.replace(/ (Technology|Platforms)$/, '') ?? tk(symbol)
 
 /**
  * A name and ticker for a proposed index, so two stories on one theme don't both offer "AI Software Watch".
