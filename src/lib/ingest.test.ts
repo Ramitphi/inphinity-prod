@@ -11,7 +11,8 @@ import { MAX_ATTEMPTS, runIngest, storyId, type MetricsDoc, type StateDoc, type 
 import { aggregate, percentile } from './metrics.ts'
 import { memoryStore, storeFromEnv, KEYS } from './store.ts'
 import { authorized } from './cron-auth.ts'
-import { firstBuyFor } from './mandate.ts'
+import { DEFAULT_MANDATE, explainBasket, firstBuyFor } from './mandate.ts'
+import { TAG_VERSION, decisionRequest, type NewsItem } from './news.ts'
 
 // ── Sources ──────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('sources', () => {
@@ -247,6 +248,30 @@ describe('runIngest', () => {
     expect(run.outcomes.stored).toBe(1)
   })
 
+  test('stored stories tagged by older questions are re-tagged; new ones carry the current version', async () => {
+    const old: NewsItem = { id: 'rss-old', sample: false, headline: 'NVIDIA memory story', summary: 'NVIDIA and memory.', source: { name: 'NVIDIA Newsroom', url: 'https://x/old', kind: 'newsroom' },
+      publishedAt: '2026-11-16T10:00:00Z', facts: [], opinions: [], signal: { themes: { memory: 0.9 }, stocks: { NVDAc: 0.9, MSTRc: 0.95 } }, taggedBy: 'model' }
+    const store = memoryStore({ [KEYS.stories]: { items: [old], updatedAt: '2026-11-16T10:00:00Z' } })
+    const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions }
+    const run = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: () => NOW, secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(run.retagged).toBe(1)
+    const { items } = store.data[KEYS.stories] as StoriesDoc
+    const again = items.find((i) => i.id === 'rss-old')!
+    expect(again.tagVersion).toBe(TAG_VERSION)
+    expect(again.signal.stocks.MSTRc).toBeUndefined() // the mock universe has no MSTRc; v1's tag is gone
+    expect(items.filter((i) => i.id !== 'rss-old').every((i) => i.tagVersion === TAG_VERSION)).toBe(true)
+    // A later run has nothing left to re-tag.
+    const run2 = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: () => new Date(NOW.getTime() + 900_000), secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(run2.retagged).toBe(0)
+  })
+
+  test('stock questions name the ticker and spell out Strategy', () => {
+    const q = decisionRequest({ headline: 'h', summary: 's' }, [{ symbol: 'MSTRc', name: 'Strategy' }, { symbol: 'METAc', name: 'Meta Platforms' }]).questions
+    expect(q.stock_MSTRc.instructions).toContain('formerly MicroStrategy')
+    expect(q.stock_MSTRc.instructions).toContain('not the word "strategy"')
+    expect(q.stock_METAc.instructions).toContain('Meta Platforms (ticker META)')
+  })
+
   test('story ids are stable and URL-safe', () => {
     expect(storyId({ id: 'rss:https://a.b/c', kind: 'newsroom' })).toBe(storyId({ id: 'rss:https://a.b/c', kind: 'newsroom' }))
     expect(storyId({ id: 'rss:https://a.b/c', kind: 'newsroom' })).toMatch(/^rss-[0-9a-f]{16}$/)
@@ -268,6 +293,15 @@ describe('metrics and helpers', () => {
     expect(authorized(req(), 's3cret')).toBe(false)
     expect(authorized(req('Bearer '), undefined)).toBe(false)
     expect(authorized(req('Bearer undefined'), '')).toBe(false)
+  })
+
+  test('why these stocks: relevance per stock, cap hits, exclusions and passing mentions', () => {
+    const m = { ...DEFAULT_MANDATE, exclude: ['TSLAc'], maxWeightBps: 3000 }
+    const signal = { themes: {}, stocks: { MUc: 0.95, SNDKc: 0.9, GOOGLc: 0.7, METAc: 0.6, TSLAc: 0.8, AAPLc: 0.3 } }
+    const { rows, excluded, weak } = explainBasket({ MUc: 3000, SNDKc: 2900, GOOGLc: 2200, METAc: 1900 }, signal, m)
+    expect(rows.map((r) => [r.symbol, r.relevance, r.capped])).toEqual([['MUc', 0.95, true], ['SNDKc', 0.9, false], ['GOOGLc', 0.7, false], ['METAc', 0.6, false]])
+    expect(excluded).toEqual(['TSLAc'])
+    expect(weak).toEqual(['AAPLc'])
   })
 
   test('first buy on a Create card meets Bankr’s minimum', () => {

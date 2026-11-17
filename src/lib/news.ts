@@ -32,6 +32,8 @@ export type NewsItem = {
   signal: Signal
   /** Who produced `signal`: hand-written for the samples, or the decision model. */
   taggedBy?: 'sample' | 'model'
+  /** TAG_VERSION of the questions that produced `signal` (real stories; missing means 1). */
+  tagVersion?: number
 }
 
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
@@ -91,6 +93,21 @@ export const DECISION_MODEL = 'gemini-decision-1'
 type Question = { type: 'noul'; instructions: string }
 
 /**
+ * Version of the tagging questions. Bump it when they change: the ingest job re-tags stored stories from older
+ * versions. v2 (17 Nov): every company is named with its ticker, and Strategy is spelled out, after v1 gave MSTRc
+ * 0.74–0.97 on nearly every story (the model read "Strategy" as an ordinary word).
+ */
+export const TAG_VERSION = 2
+
+/** Companies whose plain name is also an ordinary word, spelled out so the model can't read them as one. */
+export const STOCK_HINTS: Record<string, string> = {
+  MSTRc: 'Strategy Inc. (ticker MSTR, formerly MicroStrategy: the software company that holds bitcoin as a treasury asset), not the word "strategy"',
+}
+
+/** How the stock question names a company: its hint, or its name and ticker. */
+export const stockLabel = (s: { symbol: string; name: string }) => STOCK_HINTS[s.symbol] ?? `${s.name} (ticker ${s.symbol.replace(/c$/, '')})`
+
+/**
  * One SystemOne request per story: a yes/no question for every theme and for every stock in the universe (the live
  * Bankr list when the caller has it, else UNIVERSE).
  */
@@ -102,7 +119,7 @@ export function decisionRequest(story: Pick<NewsItem, 'headline' | 'summary'>, u
   for (const s of universe) {
     questions[`stock_${s.symbol}`] = {
       type: 'noul',
-      instructions: `Does this story directly concern ${s.name} (its products, customers, suppliers or results)? Answer no if the company is not involved.`,
+      instructions: `Does this story directly concern the company ${stockLabel(s)}: its products, customers, suppliers or results? Answer yes only if the story names this company or its products; answer no otherwise.`,
     }
   }
   return { model: DECISION_MODEL, state: `Headline: ${story.headline}\n\n${story.summary}`, questions }

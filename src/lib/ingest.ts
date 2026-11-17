@@ -11,7 +11,7 @@
  * stored or logged (errors pass through `scrub`).
  */
 import { DEFAULT_MANDATE, THEME_THRESHOLD, propose, type Basket, type Proposal, type Signal } from './mandate.js'
-import { tagStoryMetered, type NewsItem } from './news.js'
+import { TAG_VERSION, tagStoryMetered, type NewsItem } from './news.js'
 import { nearDuplicate } from './dedupe.js'
 import { fetchPricing, costOf, scrub, type CallMetric, type Pricing } from './gateway.js'
 import { filingCard, summarize, type Card } from './summarize.js'
@@ -30,6 +30,8 @@ export const WINDOW_MAX = 300
 export const MAX_NEW_PER_RUN = 20
 /** A source item that fails this many runs in a row is given up on. */
 export const MAX_ATTEMPTS = 3
+/** Stored stories re-tagged per run after TAG_VERSION changes. */
+export const MAX_RETAG_PER_RUN = 15
 const SEEN_DAYS = 14
 const METRIC_STORIES_MAX = 3_000
 const METRIC_RUNS_MAX = 1_000
@@ -73,6 +75,8 @@ export type RunRecord = {
   exactDuplicates: number
   deferred: number
   outcomes: Record<Outcome, number>
+  /** Stored stories re-tagged because their tags came from older questions (TAG_VERSION). */
+  retagged?: number
   costUsd: number
   errors: string[]
 }
@@ -176,7 +180,8 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
   // The newest MAX_NEW_PER_RUN, processed oldest first so an original beats its later re-post in dedupe.
   const batch = unique.slice(0, MAX_NEW_PER_RUN).reverse()
 
-  const pricing: Pricing = key && batch.length ? await fetchPricing(key, fetcher) : {}
+  const stale = stories.filter((x) => !x.sample && (x.tagVersion ?? 1) < TAG_VERSION)
+  const pricing: Pricing = key && (batch.length || stale.length) ? await fetchPricing(key, fetcher) : {}
   const baskets = batch.length ? await loadBaskets(fetcher) : []
   // The gateway allows 60 requests a minute per key. Waiting happens before each call, so latency excludes it.
   const llmTurn = pacer(deps.llmPerSecond ?? 1)
@@ -251,7 +256,7 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
         id: storyId(raw), sample: false, headline: card.headline, summary: card.summary,
         source: { name: raw.sourceName, url: raw.url, kind: raw.kind }, publishedAt: raw.publishedAt, ingestedAt, symbol: raw.symbol,
         facts: card.facts.map((f) => ({ text: f.text, quote: f.quote, cite: f.cite })), opinions: card.opinions,
-        signal: tagged.signal, taggedBy: 'model',
+        signal: tagged.signal, taggedBy: 'model', tagVersion: TAG_VERSION,
       }
       m.storyId = item.id
       m.proposalKind = propose(item.signal, DEFAULT_MANDATE, baskets).kind
@@ -266,7 +271,24 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
     }
   }
 
-  // 8. Rolling window, pruning, write-back.
+  // 8. Re-tag stored stories whose tags came from older questions (on their headline and summary), a few per run.
+  let retagged = 0
+  if (key) {
+    for (const s of stale.slice(0, MAX_RETAG_PER_RUN)) {
+      if (now().getTime() - t0 > budget) break
+      try {
+        await llmTurn()
+        const t = await tagStoryMetered({ headline: s.headline, summary: s.summary }, key, { universe, fetcher, signal: AbortSignal.timeout(20_000) })
+        const cost = costOf(pricing, t.metric.model, t.metric.inputTokens, t.metric.outputTokens)
+        runCost += cost ?? 0
+        s.signal = t.signal
+        s.tagVersion = TAG_VERSION
+        retagged++
+      } catch (e) { err(`retag ${s.id}`, e) }
+    }
+  }
+
+  // 9. Rolling window, pruning, write-back.
   const cutoff = t0 - WINDOW_DAYS * 86_400_000
   const items = [...added, ...stories]
     .filter((s) => new Date(s.publishedAt).getTime() >= cutoff)
@@ -279,14 +301,14 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
   const run: RunRecord = {
     at: state.lastRunAt, durationMs: now().getTime() - t0, universe: live ? 'live' : 'fallback', companies: companies.length,
     fetched: fetched.length, alreadySeen: fetched.length - fresh.length, candidates: unique.length, exactDuplicates,
-    deferred: unique.length - processed, outcomes,
+    deferred: unique.length - processed, outcomes, retagged,
     costUsd: runCost,
     errors: errors.slice(0, 30),
   }
   metrics.runs = [...metrics.runs, run].slice(-METRIC_RUNS_MAX)
   metrics.stories = metrics.stories.slice(-METRIC_STORIES_MAX)
 
-  if (added.length || !storiesDoc) await deps.store.write(KEYS.stories, { items, updatedAt: run.at } satisfies StoriesDoc)
+  if (added.length || retagged || !storiesDoc) await deps.store.write(KEYS.stories, { items, updatedAt: run.at } satisfies StoriesDoc)
   await deps.store.write(KEYS.state, state)
   await deps.store.write(KEYS.metrics, metrics)
   return run
