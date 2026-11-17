@@ -10,7 +10,9 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '../..')
-const ENTRIES = ['middleware.ts', ...readdirSync(join(ROOT, 'api')).filter((f) => f.endsWith('.ts')).map((f) => `api/${f}`)]
+// api/ and its subfolders (api/cron/ingest.ts), without tests.
+const ENTRIES = ['middleware.ts', ...readdirSync(join(ROOT, 'api'), { recursive: true }).map(String)
+  .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).map((f) => `api/${f}`)]
 // Value imports and re-exports; `import type` is erased and never loaded at runtime.
 const IMPORT = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"](\.{1,2}\/[^'"]+)['"]/gm
 
@@ -32,6 +34,9 @@ function walk(): { file: string; spec: string }[] {
 }
 
 describe('server code loads on Vercel', () => {
+  test('finds the nested cron route', () => {
+    expect(ENTRIES).toContain('api/cron/ingest.ts')
+  })
   test('every relative import reachable from middleware.ts and api/ ends in .js', () => {
     expect(walk()).toEqual([])
   })

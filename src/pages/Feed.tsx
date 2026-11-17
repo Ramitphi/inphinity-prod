@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useCreateConfig, useIndexBaskets } from '../hooks/bankr'
+import { useCreateConfig, useIndexBaskets, useStockComponents } from '../hooks/bankr'
 import { Link, navigate } from '../lib/router'
 import { useEligibility } from '../lib/compliance'
 import { ago, ticker } from '../lib/format'
 import {
-  DEFAULT_MANDATE, THEMES, THEME_IDS, UNIVERSE, propose,
+  DEFAULT_MANDATE, THEMES, THEME_IDS, UNIVERSE, firstBuyFor, propose,
   type Mandate, type Proposal, type Skipped, type Weights,
 } from '../lib/mandate'
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
@@ -22,8 +22,8 @@ function loadMandate(): Mandate {
   return DEFAULT_MANDATE
 }
 /**
- * Stories from the server (api/feed.ts, tagged by Bankr's decision model when BANKR_LLM_KEY is set on Vercel).
- * Falls back to the bundled samples where there is no server, such as `bun run dev`.
+ * Stories from the server (api/feed.ts): real stories from the ingest job (SEC filings and company newsrooms), or the
+ * samples when nothing is stored yet. Falls back to the bundled samples where there is no server (`bun run dev`).
  */
 function useStories() {
   return useQuery({
@@ -33,7 +33,7 @@ function useStories() {
         const res = await fetch('/api/feed')
         if (res.ok && res.headers.get('content-type')?.includes('application/json')) return (await res.json()) as FeedResponse
       } catch { /* no server here: use the samples */ }
-      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', note: 'no server', generatedAt: new Date().toISOString() }
+      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note: 'no server', generatedAt: new Date().toISOString() }
     },
     staleTime: 5 * 60_000,
   })
@@ -41,6 +41,15 @@ function useStories() {
 
 function saveMandate(m: Mandate) {
   try { localStorage.setItem(STORE, JSON.stringify(m)) } catch { /* not essential */ }
+}
+
+/**
+ * The stocks an index can hold now (live from Bankr), for the never-hold list; UNIVERSE while loading or on error.
+ */
+function useUniverse() {
+  const comps = useStockComponents()
+  const live = (comps.data ?? []).filter((c) => c.isStock && c.eligible).map((c) => ({ symbol: c.symbol, name: c.name }))
+  return live.length ? live : UNIVERSE
 }
 
 const pct = (b: number) => `${(b / 100).toFixed(b % 100 === 0 ? 0 : 1)}%`
@@ -55,6 +64,8 @@ export function Feed() {
   const stories = useStories()
   const { blocked } = useEligibility()
   const config = useCreateConfig()
+  const universe = useUniverse()
+  const real = stories.data?.source === 'ingest'
 
   const update = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
 
@@ -69,14 +80,15 @@ export function Feed() {
     <>
       <h2 className="title">Feed</h2>
       <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
-      <div className="mock">
-        <span className="stamp">Mock-up</span> Sample stories, not real news.
-        {' '}{stories.data?.tagger === 'model' ? 'Tagged live by Bankr’s decision model.' : 'Tags are hand-written.'}
-        {' '}Indexes and matches are live from Base.
-        {' '}Not advice. Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
+      <div className="mock" data-testid="feed-banner">
+        {real
+          ? <>Stories from SEC filings and company newsrooms, summarised and tagged by AI models through Bankr; summaries can be wrong, so check the source. The action on each card comes from your rules, not a model.</>
+          : <><span className="stamp">Mock-up</span> Sample stories, not real news. Tags are hand-written.</>}
+        {' '}Indexes and matches are live from Base. Not advice; no company or issuer endorses Inphinity.
+        {' '}Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
       </div>
 
-      <Rules m={m} editing={editing} setEditing={setEditing} update={update} />
+      <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} />
 
       {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
       {(!baskets || !stories.data) && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
@@ -105,8 +117,9 @@ export function Feed() {
 }
 
 // ── Rules: a one-line summary that opens into the editor ────────────────────────────────────────────────────────
-function Rules({ m, editing, setEditing, update }: {
+function Rules({ m, editing, setEditing, update, universe }: {
   m: Mandate; editing: boolean; setEditing: (v: boolean) => void; update: (patch: Partial<Mandate>) => void
+  universe: { symbol: string; name: string }[]
 }) {
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
   return (
@@ -129,7 +142,7 @@ function Rules({ m, editing, setEditing, update }: {
           </div>
           <div className="lbl">Never hold</div>
           <div className="chips">
-            {UNIVERSE.map((s) => (
+            {universe.map((s) => (
               <button key={s.symbol} className={`chip ${m.exclude.includes(s.symbol) ? 'on no' : ''}`} aria-pressed={m.exclude.includes(s.symbol)}
                 onClick={() => update({ exclude: toggle(m.exclude, s.symbol) })}>{ticker(s.symbol)}</button>
             ))}
@@ -170,7 +183,11 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
     <article className={`card k-${p.kind}`}>
       <div className="story">
         <div className="meta">
-          <span>{item.sample && <span className="stamp">Sample</span>} {ago(item.publishedAt)} · <b>{THEMES[p.theme].label}</b> {p.p.toFixed(2)}</span>
+          <span>
+            {item.sample ? <span className="stamp">Sample</span> : <span className="src" data-testid="feed-source">{item.source.name}</span>}
+            {' '}<time dateTime={item.publishedAt} title={new Date(item.publishedAt).toLocaleString()}>{ago(item.publishedAt)}</time>
+            {' '}· <b>{THEMES[p.theme].label}</b> {p.p.toFixed(2)}
+          </span>
           <button className="x" onClick={onSkip} aria-label="Skip this story" title="Skip">✕</button>
         </div>
         <h3 className="headline">{item.headline}</h3>
@@ -180,11 +197,20 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
             : <span className="tag ghost">No listed stock</span>}
         </div>
         <p className={`summary ${more ? '' : 'clamp'}`}>{item.summary}</p>
-        <button className="link small" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Less ▾' : 'Full story · fact & opinion ▸'}</button>
+        <div className="story-links">
+          <button className="link small" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Less ▾' : 'Fact & opinion ▸'}</button>
+          {item.source.url && <a className="link small" href={item.source.url} target="_blank" rel="noopener noreferrer" data-testid="feed-read-source">Read at source ↗</a>}
+        </div>
         {more && (
           <div className="why">
-            {item.facts.map((f) => <div key={f.text}><span className="badge fact">Fact</span>{f.text}</div>)}
-            {item.opinions.map((o) => <div key={o}><span className="badge opinion">Opinion</span>{o}</div>)}
+            {item.facts.map((f) => (
+              <div key={f.text}>
+                <span className="badge fact">Fact</span>{f.text}
+                {f.quote && <> <q className="quote">{f.quote}</q></>}
+                {f.cite && <> <a className="link small" href={f.cite} target="_blank" rel="noopener noreferrer">source</a></>}
+              </div>
+            ))}
+            {item.opinions.map((o) => <div key={o}><span className="badge opinion">Opinion</span>{o} <span className="small">(Inphinity’s interpretation, written by an AI model)</span></div>)}
           </div>
         )}
       </div>
@@ -193,7 +219,7 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
         <div className="action-head">{HEAD[p.kind]}</div>
         <div className="action-body">
           {p.kind === 'buy' && <BuyAction p={p} m={m} blocked={blocked} />}
-          {p.kind === 'create' && <CreateAction p={p} seedUsd={seedUsd} blocked={blocked} />}
+          {p.kind === 'create' && <CreateAction p={p} amountUsd={m.amountUsd} seedUsd={seedUsd} blocked={blocked} />}
           {p.kind === 'blocked' && (
             <>
               <div className="big">{p.title}</div>
@@ -240,8 +266,9 @@ function BuyAction({ p, m, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; m
   )
 }
 
-function CreateAction({ p, seedUsd, blocked }: { p: Extract<Proposal, { kind: 'create' }>; seedUsd: number; blocked: string | null }) {
-  const q = new URLSearchParams({ basket: Object.entries(p.weights).map(([s, w]) => `${s}:${w}`).join(','), name: p.name, symbol: p.symbol })
+function CreateAction({ p, amountUsd, seedUsd, blocked }: { p: Extract<Proposal, { kind: 'create' }>; amountUsd: number; seedUsd: number; blocked: string | null }) {
+  const first = firstBuyFor(amountUsd, seedUsd)
+  const q = new URLSearchParams({ basket: Object.entries(p.weights).map(([s, w]) => `${s}:${w}`).join(','), name: p.name, symbol: p.symbol, firstBuy: String(first) })
   return (
     <>
       <div className="big">{p.name}</div>
@@ -249,8 +276,12 @@ function CreateAction({ p, seedUsd, blocked }: { p: Extract<Proposal, { kind: 'c
       <WeightBar w={p.weights} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
-          <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create this index</button>
-          <div className="small">First buy at least ${seedUsd} · fee fixed for good</div>
+          <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create with ${first}</button>
+          <div className="small" data-testid="feed-seed-note">
+            {amountUsd < seedUsd
+              ? <>Your bet is ${amountUsd}, but a new index’s first buy must be worth at least ${seedUsd} (Bankr’s minimum). Pre-filled ${first} to leave room for fees; you can change it.</>
+              : <>First buy at least ${seedUsd} · fee fixed for good</>}
+          </div>
         </>}
       </div>
     </>

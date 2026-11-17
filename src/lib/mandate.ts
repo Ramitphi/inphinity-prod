@@ -134,6 +134,13 @@ export function allocate(scores: Record<string, number>, capBps: number): Alloca
   return { ok: true, weights: Object.fromEntries(names.map(([s], i) => [s, bps[i]])) }
 }
 
+/**
+ * The first buy to pre-fill when a Feed card proposes creating an index: the user's bet, or, when the bet is below
+ * Bankr's first-buy minimum for a new index (`seedFloorUsd`, $100 for stocks), the minimum plus 5% so fees and
+ * slippage don't take the buy under it. The Create page re-quotes and shows Bankr's own blockers.
+ */
+export const firstBuyFor = (amountUsd: number, seedUsd: number) => (amountUsd >= seedUsd ? amountUsd : Math.ceil(seedUsd * 1.05))
+
 /** A one-click change to the mandate the user can accept from a refusal. */
 export type Fix = { label: string; patch: Partial<Mandate> }
 
