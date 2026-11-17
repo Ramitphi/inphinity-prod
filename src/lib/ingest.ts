@@ -14,7 +14,7 @@ import { DEFAULT_MANDATE, THEME_THRESHOLD, propose, type Basket, type Proposal, 
 import { TAG_VERSION, tagStoryMetered, type NewsItem } from './news.js'
 import { nearDuplicate } from './dedupe.js'
 import { fetchPricing, costOf, scrub, type CallMetric, type Pricing } from './gateway.js'
-import { filingCard, summarize, type Card } from './summarize.js'
+import { filingCard, summarize, topicFor, type Card } from './summarize.js'
 import { KEYS, type Store } from './store.js'
 import {
   loadUniverse, newsroomItems, pacer, rateLimited, resolveCiks, secExcerpt, secFilings, secUserAgent,
@@ -77,6 +77,8 @@ export type RunRecord = {
   outcomes: Record<Outcome, number>
   /** Stored stories re-tagged because their tags came from older questions (TAG_VERSION). */
   retagged?: number
+  /** Stored stories given a topic (stored before topics existed). */
+  topicsAdded?: number
   costUsd: number
   errors: string[]
 }
@@ -180,7 +182,8 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
   // The newest MAX_NEW_PER_RUN, processed oldest first so an original beats its later re-post in dedupe.
   const batch = unique.slice(0, MAX_NEW_PER_RUN).reverse()
 
-  const stale = stories.filter((x) => !x.sample && (x.tagVersion ?? 1) < TAG_VERSION)
+  // topic === undefined: stored before topics existed. '' means tried and none was usable (the name falls back).
+  const stale = stories.filter((x) => !x.sample && ((x.tagVersion ?? 1) < TAG_VERSION || x.topic === undefined))
   const pricing: Pricing = key && (batch.length || stale.length) ? await fetchPricing(key, fetcher) : {}
   const baskets = batch.length ? await loadBaskets(fetcher) : []
   // The gateway allows 60 requests a minute per key. Waiting happens before each call, so latency excludes it.
@@ -255,6 +258,7 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
       const item: NewsItem = {
         id: storyId(raw), sample: false, headline: card.headline, summary: card.summary,
         source: { name: raw.sourceName, url: raw.url, kind: raw.kind }, publishedAt: raw.publishedAt, ingestedAt, symbol: raw.symbol,
+        topic: card.topic ?? '',
         facts: card.facts.map((f) => ({ text: f.text, quote: f.quote, cite: f.cite })), opinions: card.opinions,
         signal: tagged.signal, taggedBy: 'model', tagVersion: TAG_VERSION,
       }
@@ -271,20 +275,32 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
     }
   }
 
-  // 8. Re-tag stored stories whose tags came from older questions (on their headline and summary), a few per run.
+  // 8. Refresh stored stories, a few per run (on their headline and summary): re-tag those from older questions,
+  //    and give a topic to those stored before topics existed (it names a proposed index).
   let retagged = 0
+  let topicsAdded = 0
+  let topicsTried = 0
   if (key) {
     for (const s of stale.slice(0, MAX_RETAG_PER_RUN)) {
       if (now().getTime() - t0 > budget) break
       try {
-        await llmTurn()
-        const t = await tagStoryMetered({ headline: s.headline, summary: s.summary }, key, { universe, fetcher, signal: AbortSignal.timeout(20_000) })
-        const cost = costOf(pricing, t.metric.model, t.metric.inputTokens, t.metric.outputTokens)
-        runCost += cost ?? 0
-        s.signal = t.signal
-        s.tagVersion = TAG_VERSION
-        retagged++
-      } catch (e) { err(`retag ${s.id}`, e) }
+        if ((s.tagVersion ?? 1) < TAG_VERSION) {
+          await llmTurn()
+          const t = await tagStoryMetered({ headline: s.headline, summary: s.summary }, key, { universe, fetcher, signal: AbortSignal.timeout(20_000) })
+          runCost += costOf(pricing, t.metric.model, t.metric.inputTokens, t.metric.outputTokens) ?? 0
+          s.signal = t.signal
+          s.tagVersion = TAG_VERSION
+          retagged++
+        }
+        if (s.topic === undefined) {
+          await llmTurn()
+          const t = await topicFor({ headline: s.headline, summary: s.summary }, key, { fetcher, signal: AbortSignal.timeout(20_000) })
+          runCost += costOf(pricing, t.metric.model, t.metric.inputTokens, t.metric.outputTokens) ?? 0
+          s.topic = t.topic ?? ''
+          topicsTried++
+          if (t.topic) topicsAdded++
+        }
+      } catch (e) { err(`refresh ${s.id}`, e) }
     }
   }
 
@@ -301,14 +317,14 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
   const run: RunRecord = {
     at: state.lastRunAt, durationMs: now().getTime() - t0, universe: live ? 'live' : 'fallback', companies: companies.length,
     fetched: fetched.length, alreadySeen: fetched.length - fresh.length, candidates: unique.length, exactDuplicates,
-    deferred: unique.length - processed, outcomes, retagged,
+    deferred: unique.length - processed, outcomes, retagged, topicsAdded,
     costUsd: runCost,
     errors: errors.slice(0, 30),
   }
   metrics.runs = [...metrics.runs, run].slice(-METRIC_RUNS_MAX)
   metrics.stories = metrics.stories.slice(-METRIC_STORIES_MAX)
 
-  if (added.length || retagged || !storiesDoc) await deps.store.write(KEYS.stories, { items, updatedAt: run.at } satisfies StoriesDoc)
+  if (added.length || retagged || topicsTried || !storiesDoc) await deps.store.write(KEYS.stories, { items, updatedAt: run.at } satisfies StoriesDoc)
   await deps.store.write(KEYS.state, state)
   await deps.store.write(KEYS.metrics, metrics)
   return run

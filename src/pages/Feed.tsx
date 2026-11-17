@@ -71,7 +71,7 @@ export function Feed() {
   const update = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
 
   const cards = useMemo(
-    () => (baskets && stories.data ? stories.data.items.map((item) => ({ item, proposal: propose(item.signal, m, baskets) })) : []),
+    () => (baskets && stories.data ? stories.data.items.map((item) => ({ item, proposal: propose(item.signal, m, baskets, { topic: item.topic }) })) : []),
     [baskets, stories.data, m],
   )
   const visible = cards.filter((c) => c.proposal.kind !== 'off-interest' && !skipped.includes(c.item.id))
@@ -194,7 +194,7 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
         <h3 className="headline">{item.headline}</h3>
         <div className="chips tight">
           {stocks.length
-            ? stocks.map(([s]) => <span key={s} className={`tag ${m.exclude.includes(s) ? 'no' : ''}`} title={m.exclude.includes(s) ? 'Excluded by your rules' : undefined}>{ticker(s)}</span>)
+            ? stocks.map(([s]) => <span key={s} className={`tag ${m.exclude.includes(s) ? 'no' : ''}`} title={m.exclude.includes(s) ? `${nameOf(s)}: excluded by your rules` : nameOf(s)}>{ticker(s)}</span>)
             : <span className="tag ghost">No listed stock</span>}
         </div>
         <p className={`summary ${more ? '' : 'clamp'}`}>{item.summary}</p>
@@ -270,7 +270,7 @@ function BuyAction({ p, m, signal, blocked }: { p: Extract<Proposal, { kind: 'bu
       <div><span className="big">{p.index.symbol}</span> <span className="small">{p.index.name}</span></div>
       <div className="match"><span style={{ width: `${p.overlapBps / 100}%` }} /></div>
       <WeightBar w={p.index.weights} />
-      <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" overlapBps={p.overlapBps} />
+      <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
           <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
@@ -304,37 +304,55 @@ function CreateAction({ p, m, signal, seedUsd, blocked }: {
   )
 }
 
+/** Everyday company names for sentences ("Micron", not "MUc" or "Micron Technology"). */
+const NAMES: Record<string, string> = Object.fromEntries(UNIVERSE.map((u) => [u.symbol, u.name.replace(/ (Technology|Platforms)$/, '')]))
+const nameOf = (symbol: string) => NAMES[symbol] ?? ticker(symbol)
+
+/** "A", "A and B", "A, B and C", with each name in bold. */
+function Names({ list }: { list: string[] }) {
+  return <>{list.map((s, i) => <span key={s}>{i > 0 && (i === list.length - 1 ? ' and ' : ', ')}<b>{nameOf(s)}</b></span>)}</>
+}
+
+/** A story counts as being "about" a company from this tagger probability; below it, the company "plays a part". */
+const CENTRAL = 0.85
+
 /**
- * Why these stocks, from plain code (explainBasket): each stock's weight and how strongly the story concerns it,
- * which weights the cap clipped, and the story's stocks left out by the user's rules or named only in passing.
+ * Why these stocks, in plain sentences, from plain code (explainBasket): which companies the story is about and which
+ * only play a part, where the user's cap or never-hold list shaped the basket, and what was left out. The weights
+ * themselves are in the bar above.
  */
-function WhyStocks({ weights, signal, m, mode, overlapBps }: { weights: Weights; signal: Signal; m: Mandate; mode: 'create' | 'buy'; overlapBps?: number }) {
+function WhyStocks({ weights, signal, m, mode, indexSymbol }: { weights: Weights; signal: Signal; m: Mandate; mode: 'create' | 'buy'; indexSymbol?: string }) {
   const { rows, excluded, weak, missing } = explainBasket(weights, signal, m)
-  const inStory = rows.filter((r) => r.relevance >= STOCK_THRESHOLD)
-  const shown = mode === 'buy' ? inStory : rows
-  const about = (v: number) => (v >= 0.85 ? 'the story is about it' : v >= STOCK_THRESHOLD ? 'the story involves it' : 'not in the story')
+  const central = rows.filter((r) => r.relevance >= CENTRAL).map((r) => r.symbol)
+  const partial = rows.filter((r) => r.relevance >= STOCK_THRESHOLD && r.relevance < CENTRAL).map((r) => r.symbol)
+  const capped = rows.filter((r) => r.capped).map((r) => r.symbol)
+  const even = rows.length > 1 && rows.every((r) => r.weightBps === rows[0].weightBps)
+  const s = (list: string[], one: string, many: string) => (list.length === 1 ? one : many)
   return (
     <div className="whystocks" data-testid="feed-why-stocks">
       <div className="why-h">{mode === 'create' ? 'Why these stocks' : 'Why this index'}</div>
-      <ul>
-        {shown.map((r) => (
-          <li key={r.symbol}>
-            <b>{ticker(r.symbol)}</b> <span className="w">{pct(r.weightBps)}</span>{' '}
-            <span className="r">
-              {about(r.relevance)} ({Math.round(r.relevance * 100)}%)
-              {mode === 'create' && r.capped && <> · held to your {pct(m.maxWeightBps)} cap</>}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="note">
-        {mode === 'create'
-          ? <>Weights follow how strongly the story concerns each company, at most {pct(m.maxWeightBps)} each.</>
-          : <>{Math.round((overlapBps ?? 0) / 100)}% match: the share of the story’s companies this index already holds. The rest of the index is outside the story. It breaks none of your rules.</>}
-        {excluded.length > 0 && <> Left out: {excluded.map(ticker).join(', ')} (your never-hold list).</>}
-        {mode === 'buy' && missing.length > 0 && <> Story companies it doesn’t hold: {missing.map(ticker).join(', ')}.</>}
-        {weak.length > 0 && <> Not included: {weak.map(ticker).join(', ')} (only mentioned in passing).</>}
-      </p>
+      {mode === 'create' ? (
+        <>
+          {central.length > 0 && (
+            <p>This story is about <Names list={central} />
+              {even && !partial.length ? <>, so {s(central, 'it gets', 'they split')} the index evenly.</> : <>, so {s(central, 'it gets', 'they get')} the biggest share.</>}
+            </p>
+          )}
+          {partial.length > 0 && <p><Names list={partial} /> {s(partial, 'plays', 'play')} a smaller part, so {s(partial, 'it gets', 'they get')} less.</p>}
+          {capped.length > 0 && !even && <p>You asked for no more than {pct(m.maxWeightBps)} in any one company, so <Names list={capped} /> {s(capped, 'stops', 'stop')} there.</p>}
+        </>
+      ) : (
+        <>
+          <p>
+            <b>{indexSymbol}</b> already holds <Names list={[...central, ...partial]} />
+            {central.length > 0 && partial.length > 0 ? <>, the companies in this story.</> : <>, which this story is about.</>}
+            {missing.length > 0 ? <> It doesn’t hold <Names list={missing} />, but it’s the closest fit that follows your rules.</> : <> It also follows your rules.</>}
+          </p>
+          <p>The rest of the index is in companies outside this story.</p>
+        </>
+      )}
+      {excluded.length > 0 && <p>We left out <Names list={excluded} />: {s(excluded, 'it’s', 'they’re')} on your never-hold list.</p>}
+      {weak.length > 0 && <p><Names list={weak} /> only {s(weak, 'comes', 'come')} up in passing, so {s(weak, 'it isn’t', 'they aren’t')} included.</p>}
     </div>
   )
 }
@@ -357,7 +375,7 @@ function WeightBar({ w }: { w: Weights }) {
   return (
     <div className="wstack">
       {sorted(w).map(([s, v], i) => (
-        <span key={s} className={i % 2 ? 'alt' : ''} style={{ flexGrow: v }} title={`${ticker(s)} ${pct(v)}`}>
+        <span key={s} className={i % 2 ? 'alt' : ''} style={{ flexGrow: v }} title={`${nameOf(s)} (${ticker(s)}) ${pct(v)}`}>
           {v >= 1200 && <>{ticker(s)} <i>{pct(v)}</i></>}
         </span>
       ))}

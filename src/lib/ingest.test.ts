@@ -11,7 +11,7 @@ import { MAX_ATTEMPTS, runIngest, storyId, type MetricsDoc, type StateDoc, type 
 import { aggregate, percentile } from './metrics.ts'
 import { memoryStore, storeFromEnv, KEYS } from './store.ts'
 import { authorized } from './cron-auth.ts'
-import { DEFAULT_MANDATE, explainBasket, firstBuyFor } from './mandate.ts'
+import { DEFAULT_MANDATE, explainBasket, firstBuyFor, indexName } from './mandate.ts'
 import { TAG_VERSION, decisionRequest, type NewsItem } from './news.ts'
 
 // ── Sources ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -141,8 +141,13 @@ function mockFetch(m: Mock): typeof fetch {
       return Response.json({ answers, usage: { input_tokens: 1000, output_tokens: 0 } })
     }
     if (url === 'https://llm.bankr.bot/v1/messages') {
-      const body = JSON.parse(init?.body as string) as { messages: { content: string }[] }
+      const body = JSON.parse(init?.body as string) as { system: string; messages: { content: string }[] }
       const content = body.messages[0].content
+      // topicFor: a few words for a stored story.
+      if (body.system.startsWith('Reply with only')) {
+        const text = /unusable/.test(content) ? 'Here is a long sentence instead of a short topic for you' : 'Memory Research Lab'
+        return Response.json({ content: [{ type: 'text', text }], usage: { input_tokens: 150, output_tokens: 6 } })
+      }
       const title = content.match(/^Title: (.*)$/m)![1]
       const src = content.split('<source>\n')[1].split('\n</source>')[0]
       const quote = src.split(/\s+/).slice(0, 8).join(' ')
@@ -260,9 +265,28 @@ describe('runIngest', () => {
     expect(again.tagVersion).toBe(TAG_VERSION)
     expect(again.signal.stocks.MSTRc).toBeUndefined() // the mock universe has no MSTRc; v1's tag is gone
     expect(items.filter((i) => i.id !== 'rss-old').every((i) => i.tagVersion === TAG_VERSION)).toBe(true)
-    // A later run has nothing left to re-tag.
+    // It also got a topic (it was stored before topics existed), which names its proposed index.
+    expect(run.topicsAdded).toBe(1)
+    expect(again.topic).toBe('Memory Research Lab')
+    // A later run has nothing left to re-tag and calls no model.
+    m.calls.length = 0
     const run2 = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: () => new Date(NOW.getTime() + 900_000), secPerSecond: 1000, llmPerSecond: 1000 })
     expect(run2.retagged).toBe(0)
+    expect(run2.topicsAdded).toBe(0)
+    expect(m.calls.some((u) => u.startsWith('https://llm.bankr.bot/v1/'))).toBe(false)
+  })
+
+  test('an unusable topic reply is not retried every run', async () => {
+    const old: NewsItem = { id: 'rss-old2', sample: false, headline: 'unusable', summary: 'unusable', source: { name: 'X', url: 'https://x/2', kind: 'newsroom' },
+      publishedAt: '2026-11-16T10:00:00Z', facts: [], opinions: [], signal: { themes: {}, stocks: {} }, taggedBy: 'model', tagVersion: TAG_VERSION }
+    const store = memoryStore({ [KEYS.stories]: { items: [old], updatedAt: '2026-11-16T10:00:00Z' } })
+    const m: Mock = { calls: [], rss: RSS([]), submissions: { filings: { recent: { accessionNumber: [], acceptanceDateTime: [], form: [], items: [], primaryDocument: [], reportDate: [] } } } }
+    const run = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: () => NOW, secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(run.topicsAdded).toBe(0)
+    expect((store.data[KEYS.stories] as StoriesDoc).items[0].topic).toBe('')
+    m.calls.length = 0
+    await runIngest({ store, env: ENV, fetch: mockFetch(m), now: () => NOW, secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(m.calls.some((u) => u === 'https://llm.bankr.bot/v1/messages')).toBe(false)
   })
 
   test('stock questions name the ticker and spell out Strategy', () => {
@@ -302,6 +326,17 @@ describe('metrics and helpers', () => {
     expect(rows.map((r) => [r.symbol, r.relevance, r.capped])).toEqual([['MUc', 0.95, true], ['SNDKc', 0.9, false], ['GOOGLc', 0.7, false], ['METAc', 0.6, false]])
     expect(excluded).toEqual(['TSLAc'])
     expect(weak).toEqual(['AAPLc'])
+  })
+
+  test('proposed indexes get distinct names: the story topic, else the lead companies and theme', () => {
+    const w = { PLTRc: 3000, MSFTc: 2600, GOOGLc: 2300, METAc: 2100 }
+    expect(indexName(w, 'ai-software', 'Gemini Voice Features')).toEqual({ name: 'Gemini Voice Features', symbol: 'PLTRMSFT' })
+    expect(indexName(w, 'ai-software')).toEqual({ name: 'Palantir & Microsoft AI Software', symbol: 'PLTRMSFT' })
+    expect(indexName({ MUc: 5000, SNDKc: 5000 }, 'memory').name).toBe('Micron & Sandisk Memory')
+    expect(indexName(w, 'ai-software', '<b>!</b>').name).toBe('Palantir & Microsoft AI Software') // junk topic: fallback
+    const card = validateCard({ headline: 'h', topic: 'Quarterly Revenue Report', summary: 's', facts: [{ text: 't', quote: 'Data center revenue rose' }] }, SRC)
+    expect(card?.topic).toBe('Quarterly Revenue Report')
+    expect(validateCard({ headline: 'h', topic: 'a very long topic that is a whole sentence', summary: 's', facts: [{ text: 't', quote: 'Data center revenue rose' }] }, SRC)?.topic).toBeUndefined()
   })
 
   test('first buy on a Create card meets Bankr’s minimum', () => {
