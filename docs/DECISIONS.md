@@ -598,3 +598,64 @@ remain free to run their own groups elsewhere; Inphinity just doesn't make or li
   by the creator, not Inphinity; the welcome post labels the creator's text. Nothing in a room implies endorsement by
   Coinbase, Base, Bankr, an issuer or a listed company, and holding an index token gives no rights in the companies.
 - Inphinity-written text (the welcome post) states only the basket and the room rules; no performance claims.
+
+## 13. Community coin: the index's creator launches one coin per room, priced in the index (23 Nov 2026; decided by Ramit, built, off until Ramit registers the launchpad)
+
+**Decision (Ramit):** each index room can have one community coin. The index's creator owns it and launches it with
+their own wallet, so they are its creator and its fee recipient. The coin is **priced in the index token**
+(index-paired): every buy of the coin is paid in the index, so demand for the coin is demand for the index. The coin
+attaches to that index's room (`Room.coin`, reserved in §12).
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Bankr's own app: index-paired launches | Built by Bankr, with its safety checks (Strength, paused tokens, fresh NAV, a test buy) and one-transaction USDC → index → coin buys | **User launches only: partner-key deploys are refused**, so Inphinity can't launch for the creator or from inside Inphinity; the creator would leave the app; Inphinity earns nothing and can't enforce its location block or wording there |
+| **B. Bankr Launch SDK with Inphinity's own launchpad (chosen)** | The creator launches from their own wallet inside Inphinity; any ERC-20 quote (an index is an "unlisted" quote) on a launchpad with `unlistedQuotes` on; a launchpad signer means only launches Inphinity's server approves can use it, so Inphinity's rules (creator only, one per room, pairing safety, location) are enforced onchain; Inphinity's payee earns a share of every trade; fixed terms, locked liquidity, holder rewards; `launchInfo` lets the server verify a coin without trusting the client | We run the approval route and hold a signer key; a one-time 0.01 ETH bond; no built-in swap, so Inphinity builds the trade box; Bankr's index-pairing checks are copied, not inherited (no test buy, no 3% steadiness check); the SDK is new (1.0.0 published 21 Nov 2026) |
+| C. BaseStonk | Stock-focused | Its route finder returns "no pools found" for Bankr index tokens, so a coin can't be paired with or routed through an index; its dividend baskets do accept all 7 MAG7 stocks (relevant to a future dividends idea, not to this one) |
+| D. Feel.cash | Simple partner and x402 APIs | Pairs with WETH only, so the coin would not be priced in the index |
+
+**The fee split (worked example, Inphinity's launchpad as the setup script configures it).** Each trade of the coin
+pays 1%, in the index. `client.plan(…).volumeSplit` on a local fork of Base, for a MAG7-quoted coin:
+
+| Party | Share of each trade |
+|---|---|
+| The coin's creator (fee recipient) | 0.64% |
+| The coin's holders (half of Bankr's cut + 11.67% of the creator side) | 0.13% |
+| Inphinity (the launchpad's payee: 20% of what is left after Bankr's cut) | 0.18% |
+| Bankr | 0.05% |
+
+Holder rewards are paid in the index (Bankr converts to BNKR only for quotes it lists). The first 20 seconds open at
+a 50% fee falling to 1% (snipe protection). Supply 1,000,000,000; 15% vests to the creator (30-day cliff, 1 year),
+the rest is sold in the pool from the opening value (default $10,000 of the index at NAV); 2% wallet cap for 24 h;
+liquidity locked; auto-LP off (an unlisted quote needs a floor and cap per token).
+
+**The creator-only rule.** Only the address Bankr's API reports as the index's `creator` can launch, from that
+wallet (the approval binds the launcher, the one account that can send it). The creator is the only fee recipient
+and the vesting recipient; the metadata link is Inphinity's route for that index and is fixed (no metadata admin). The
+server attaches a coin only after reading it onchain: Inphinity's launchpad, launcher = the room's owner, quote = the
+index. One coin per room, enforced twice: the approval route refuses a second launch, and `coin.json` is written once.
+
+**How it works** (`src/lib/community.ts`, `src/lib/community-server.ts`, `api/community/authorize.ts`,
+`api/coin-metadata.ts`, the rooms API's `coin` action, `src/components/CommunityCoin.tsx`,
+`scripts/community-launchpad.ts`):
+- Setup (Ramit, once): `scripts/community-launchpad.ts` registers the launchpad (payee, signer, branding link; 0.01 ETH
+  bond) and configures it (fee 1%, snipe 50% → 1% over 20 s, auto-LP default 0, supply 1B, unlisted quotes on, takeover
+  off). It simulates by default; `--send --account <keystore>` signs through `cast`.
+- Launch: the owner's panel computes `startFdv` from the opening value and `IndexLens.navUsdE18`, runs `client.plan()`
+  (which asks `/api/community/authorize` for an approval, so refusals show before anything is signed), shows the
+  split and terms in words, asks for the confirmation, then `client.launch()` and POSTs `{action: 'coin'}`.
+- Trade: the coin card quotes with the V4Quoter and swaps with the Universal Router (`V4_SWAP` single hop) through the
+  coin's pool (`fee` = dynamic flag, tick spacing 200, Bankr's launch hook; the browser checks the key's pool id
+  against the stored one), with the SDK's `encodeHookData` and `swapGasHeadroom`. Buying the index first is the
+  index's own Buy box. A one-step USDC → index → coin route is a follow-up.
+- Off by default: with `VITE_COMMUNITY_LAUNCHPAD_ID` unset the owner sees "Community coins are being set up"; with
+  `COMMUNITY_LAUNCHPAD_ID` / `COMMUNITY_SIGNER_KEY` unset the approval route answers 503 and `coin` answers 503.
+
+**Open compliance question (for Ramit to ask Base before launch).** A community coin is a freely tradable token that
+anyone can buy in its Uniswap pool from any wallet, outside Inphinity's location block. Inphinity blocks the US, the
+UK and sanctioned regions in its own UI and approval route and the coin's text says it is not available to US
+persons, but the pool itself can't be geofenced. The Stocks Maxxing rules exclude projects that "enable trading for US
+users". Does a creator-launched coin, priced in an index of tokenized stocks and tradable onchain by anyone, count?
+Ask Base before turning community coins on. Wording: the coin is the creator's, not Inphinity's; Inphinity does not
+launch, endorse or promote it; it gives no rights in the index, its basket or any company; not advice.

@@ -27,6 +27,7 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | **Indexes** (`/`) | Live stock-only indexes on Base (every basket token is a tokenized stock) with NAV, 24h change, volume and Strength (liquidity) | Bankr public API (`kind=stocks`) |
 | **Index** (`/index/<address>`) | Basket with target vs current weights, prices and values; fees; rebalancing; your position | Bankr API + `IndexLens` / vault reads |
 | **Community** (on each index page) | Every stock-only index gets a room automatically: run by the index's creator, holders post (at least $1 at NAV, 1–500 characters, one post per 30 s), anyone reads; the owner or an Inphinity admin can hide posts; posting is off in restricted locations. In-app only: no Telegram, XMTP or Farcaster groups (DECISIONS §12) | `api/rooms.ts` (Vercel Function) → `src/lib/rooms-server.ts`: room built from Bankr's API (owner = `creator`), EIP-191 signatures checked with viem `verifyMessage` on Base, holding = `balanceOf` × `IndexLens.navUsdE18`, posts in Vercel Blob |
+| **Community coin** (in the Community box) | The index's creator can launch one coin for the room from their own wallet, priced in the index (every buy of it is paid in the index): name, symbol, description, opening value (default $10,000 at NAV), the fee split in words and a confirmation before launch. Everyone sees the coin card with a Basescan link and an index ↔ coin trade box. Off ("being set up") until Inphinity's launchpad is registered (DECISIONS §13) | Bankr Launch SDK (`@bankr/launch-sdk`) on Inphinity's launchpad: the browser runs `client.plan` / `client.launch` with `remoteAuthorizer`; `api/community/authorize.ts` approves only the creator's launch, one per room, for an index that passes Bankr's pairing checks; the rooms API's `coin` action checks `launchInfo` before attaching. Trades: V4Quoter + Universal Router through the coin's pool |
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
 | **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
 | **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100). Presets: **Mag 7 at live market-cap weights**, Mag 7 equal, equal weights | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet. Live weights = Chainlink price on Base × shares outstanding from SEC filings (`src/lib/mag7.ts`) |
@@ -98,7 +99,11 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 4. Index rooms (`/api/rooms`) reuse the Feed's Blob store (`BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN`). Optional:
    `ROOM_ADMINS` (comma-separated addresses that can hide posts in any room), `ROOM_MIN_USD` (smallest holding that
    may post, default 1) and `RPC_URL` (a Base RPC for the server's signature and balance checks). Server-side only.
-5. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
+5. Community coins (DECISIONS §13) stay off until the launchpad exists: register it with
+   `bun scripts/community-launchpad.ts` (simulates; `--send --account <keystore>` sends, 0.01 ETH bond), then set
+   `COMMUNITY_LAUNCHPAD_ID` and `COMMUNITY_SIGNER_KEY` (server-only; the signer's private key) and
+   `VITE_COMMUNITY_LAUNCHPAD_ID` (the same id, for the browser).
+6. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.
 
 ## Repo map
@@ -111,6 +116,7 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 | `src/pages/Disclosures.tsx` | Who can use it, what the tokens are and are not, risks, no affiliation (`/disclosures`) |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
 | `src/lib/rooms.ts`, `src/lib/rooms-server.ts`, `api/rooms.ts`, `src/components/Room.tsx` | Index rooms: types, signed messages and Blob key layout; the server rules; the Vercel Function; the Community box |
+| `src/lib/community.ts`, `src/lib/community-server.ts`, `api/community/authorize.ts`, `api/coin-metadata.ts`, `src/components/CommunityCoin.tsx`, `scripts/community-launchpad.ts` | Community coins: shared rules (opening value, metadata, pairing checks, pool key); the approval rules and routes; the launch panel and coin card; the launchpad setup script |
 | `src/pages/`, `src/components/` | The app |
 | `scripts/` | The no-send smoke and simulation checks |
 | `contracts/` | The ETHGlobal fund contracts (`IndexFund`, `IndexFactory`, `StockExchange`) with 134 Foundry tests, kept as a testnet demo; not used by the app |
