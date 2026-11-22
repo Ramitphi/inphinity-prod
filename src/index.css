@@ -342,3 +342,20 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   .rules-sum { font-size: 18px; }
   .rules-sum .btn { margin-left: 0; }
 }
+
+/* ===== INDEX ROOMS: the Community box on the index page (DECISIONS §12) ===== */
+.room > h3 { flex-wrap: wrap; }
+.room > h3 a { text-decoration: underline; }
+.room-readonly { border: 1px dashed var(--ink); padding: 8px 10px; margin: 10px 0 4px; font-size: 19px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.room-composer { margin: 10px 0 4px; }
+.room-composer textarea.txt { margin-top: 4px; font-family: var(--read); font-size: 16px; line-height: 1.45; min-height: 72px; }
+.room-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+.room-posts { list-style: none; margin: 10px 0 0; padding: 0; }
+.room-post { border-top: 1px solid var(--hair); padding: 10px 0; min-width: 0; }
+.room-post.system { background: var(--wash); padding: 10px; border-top: 1px solid var(--ink); }
+.room-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 18px; }
+.room-meta a { color: var(--ink); }
+.room-badge { border: 1px solid var(--ink); padding: 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; }
+.room-badge.sys { background: var(--ink); color: #fff; }
+.room-hide { margin-left: auto; }
+.room-text { margin: 4px 0 0; font-family: var(--read); font-size: 15px; line-height: 1.5; color: #222; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; }

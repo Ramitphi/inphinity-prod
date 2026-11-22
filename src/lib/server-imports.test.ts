@@ -16,7 +16,12 @@ const ENTRIES = ['middleware.ts', ...readdirSync(join(ROOT, 'api'), { recursive:
 // Value imports and re-exports; `import type` is erased and never loaded at runtime.
 const IMPORT = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"](\.{1,2}\/[^'"]+)['"]/gm
 
-function walk(): { file: string; spec: string }[] {
+// Package imports (value imports only), to catch browser-only libraries reaching server code.
+const PACKAGE = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"]([^'".][^'"]*)['"]/gm
+const BROWSER_ONLY = ['react', 'react-dom', 'wagmi', 'connectkit', 'sonner', '@tanstack/react-query']
+
+/** Bad relative imports, and every repo file reached from the entry points. */
+function walk(): { bad: { file: string; spec: string }[]; files: string[] } {
   const bad: { file: string; spec: string }[] = []
   const seen = new Set<string>()
   const queue = ENTRIES.map((e) => join(ROOT, e))
@@ -30,7 +35,7 @@ function walk(): { file: string; spec: string }[] {
       if (existsSync(target)) queue.push(target)
     }
   }
-  return bad
+  return { bad, files: [...seen] }
 }
 
 describe('server code loads on Vercel', () => {
@@ -38,6 +43,22 @@ describe('server code loads on Vercel', () => {
     expect(ENTRIES).toContain('api/cron/ingest.ts')
   })
   test('every relative import reachable from middleware.ts and api/ ends in .js', () => {
-    expect(walk()).toEqual([])
+    expect(walk().bad).toEqual([])
+  })
+  test('covers the rooms function and the server code it reaches', () => {
+    expect(ENTRIES).toContain('api/rooms.ts')
+    const reached = walk().files.map((f) => relative(ROOT, f))
+    for (const f of ['src/lib/rooms-server.ts', 'src/lib/rooms.ts', 'src/lib/store.ts', 'src/lib/bankr.ts', 'src/lib/geo.ts']) expect(reached).toContain(f)
+  })
+  test('server code imports no browser-only packages and reads no Vite env', () => {
+    const bad: string[] = []
+    for (const file of walk().files) {
+      const src = readFileSync(file, 'utf8')
+      for (const [, pkg] of src.matchAll(PACKAGE)) if (BROWSER_ONLY.includes(pkg)) bad.push(`${relative(ROOT, file)}: ${pkg}`)
+      // Comments may mention it (bankr.ts says it has none); strip them before looking.
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+      if (code.includes('import.meta.env')) bad.push(`${relative(ROOT, file)}: import.meta.env`)
+    }
+    expect(bad).toEqual([])
   })
 })
