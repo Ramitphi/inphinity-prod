@@ -4,6 +4,8 @@ import { EXPLORER, ago, bps, short, ticker, units, usdK, usdN } from '../lib/for
 import { useIndex, useIndexes, useShareBalance } from '../hooks/bankr'
 import { Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
+import { CommunityBox } from '../components/Room'
+import { qualifies } from '../lib/rooms'
 import type { IndexDetail } from '../lib/bankr'
 
 const SHADES = ['#0a0a0a', '#4a4a4a', '#7a7a7a', '#a5a5a5', '#cfcfcf', '#2a2a2a', '#5f5f5f', '#909090', '#bababa', '#e2e2e2']
@@ -147,6 +149,8 @@ export function IndexPage({ address }: { address: string }) {
           </div>
         </div>
       </div>
+      {/* Rooms are for the indexes Inphinity lists (stock-only), the same rule as the server's. */}
+      {qualifies(d) && <CommunityBox detail={d} />}
     </>
   )
 }
