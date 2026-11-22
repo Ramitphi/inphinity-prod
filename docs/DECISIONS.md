@@ -541,3 +541,60 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. Index rooms: every index gets an in-app community room, run by its creator (22 Nov 2026; decided by Ramit, built)
+
+**Decision (Ramit):** every Inphinity index gets a community room automatically. The index's creator owns it, holders
+post, and anyone can read. It lives in Inphinity only: Inphinity never creates Telegram, XMTP or Farcaster groups. A
+follow-up PR will let the creator launch an index-paired community coin that attaches to the room (the `Room` type keeps
+an optional `coin` field reserved for it).
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. In-app board (chosen)** | Lives next to the basket, NAV and Buy box; ownership and holder checks are exact (Bankr `creator`, `balanceOf` × NAV on Base); one moderation surface; no new accounts; we control the compliance wording, the location block and what is shown | We store and moderate posts ourselves; no push notifications; a smaller audience than an existing social graph |
+| B. Telegram group + Guild / Collab.Land token gate | Familiar, real-time, notifications; token gating is off the shelf | Inphinity would be creating and running groups in a third-party app under its name; the location block and the "not advice / not for US persons" notes can't be enforced there; gating bots need their own wallet-verification flows and admin keys; rooms drift away from the index page |
+| C. XMTP group chats | Wallet-native messaging, end-to-end encrypted | XMTP's v8 SDKs need a **self-hosted backend** (an Inphinity-run node/service), and groups created there are **isolated from other XMTP apps**, so it would not even reach people's existing XMTP inboxes; encrypted content can't be moderated by the room owner in the way a public board can; heaviest to build and run |
+| D. Farcaster channels | Public, social, discoverable | Channels are owned by Farcaster accounts, not by the index's creator address; gating by holding isn't native; posting would need a Farcaster account, and Inphinity creating channels per index would put its name on them |
+
+**Why per index, not per coin.** The index is what people buy on Inphinity and what has a verifiable creator (Bankr's
+`creator`) and a verifiable holding (shares at NAV). A community coin is optional and comes later; when it exists it
+attaches to the index's room (`Room.coin`) rather than getting a room of its own, so there is one place per index.
+
+**Why the creator owns it.** The creator already runs the index (basket, rebalancing, fees), and Bankr's API states who
+that is, so the server can set the owner without trusting the client. The header says "run by <creator>, not
+Inphinity", the same separation as the creator's description ("From the index's creator, not Inphinity").
+
+**Why Inphinity never creates external groups.** Anything Inphinity creates under its name in another app becomes
+Inphinity's to moderate and comply with, without the tools to do it (location block, wording, holder checks). Creators
+remain free to run their own groups elsewhere; Inphinity just doesn't make or link them.
+
+**How it works** (`src/lib/rooms.ts`, `src/lib/rooms-server.ts`, `api/rooms.ts`, `src/components/Room.tsx`):
+- **Auto-creation, trusted server-side.** The first `GET /api/rooms?index=` for an index builds the room from Bankr's
+  public API (`bankrApi.getIndex`): owner = the index's `creator`. Only stock-only indexes (`kind === 'stocks'`, the
+  ones Inphinity lists) get rooms. A new room gets a system welcome post with the basket (tickers and target weights)
+  and, if there is one, the creator's description labelled "From the index's creator, not Inphinity".
+- **Storage:** Vercel Blob (the Feed's store, `src/lib/store.ts`, now with `list`, `delete` and no-overwrite writes).
+  `rooms/<index>/room.json`, and one blob per post at `rooms/<index>/posts/<13-digit inverted ms>-<id>.json`, so a
+  prefix list comes back newest first and concurrent posts never collide. Without a store, GET serves the welcome post
+  and a note, and POST answers 503.
+- **Auth:** EIP-191 messages the server rebuilds from the request (index, SHA-256 of the text, time), verified with
+  viem's `publicClient.verifyMessage` on Base (EOAs, ERC-1271 smart wallets, ERC-6492 undeployed ones). The signed
+  time must be within 5 minutes; the post id is a hash of the author and the signed message, so a replayed signature
+  lands on the same key and is refused. Signing is free and sends no transaction.
+- **Who posts:** the owner, or any address holding at least `ROOM_MIN_USD` (default $1) of the index at NAV
+  (`balanceOf` × `IndexLens.navUsdE18`). Reading is open to everyone. One post per 30 seconds per address; 1–500
+  characters, plain text only (never rendered as HTML, links not clickable).
+- **Moderation:** the owner or a `ROOM_ADMINS` address can hide a post (kept in storage with who hid it, left out of
+  reads). Reports are a follow-up.
+
+**Compliance notes.**
+- Posting is refused (HTTP 451) from the US, the UK and sanctioned countries and regions, using the same `restriction()`
+  as trading (`src/lib/geo.ts`) on Vercel's `x-vercel-ip-country` / `x-vercel-ip-country-region` headers; the browser
+  shows the same read-only state from the middleware's cookie. Reading stays open, like the rest of the app.
+- Posters also pass the existing self-attestation (`useEligibility()`).
+- Fixed note in the box: "Holders' discussion. Not advice. Not available to US persons." The header says the room is run
+  by the creator, not Inphinity; the welcome post labels the creator's text. Nothing in a room implies endorsement by
+  Coinbase, Base, Bankr, an issuer or a listed company, and holding an index token gives no rights in the companies.
+- Inphinity-written text (the welcome post) states only the basket and the room rules; no performance claims.

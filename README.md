@@ -26,6 +26,7 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | **Feed** (`/feed`) | Mock-up: news on the interests you follow, each story ending in one action that respects your rules (interests, never-hold list, cap per company): buy a live index that fits, create one, or a refusal naming the rule with one-click fixes. Sample stories for now | `src/lib/mandate.ts` (plain-code weights, overlap, refusals) against live Bankr baskets; tagging via Bankr LLM Gateway decision models (`src/lib/news.ts`, `scripts/news-tag.ts`) |
 | **Indexes** (`/`) | Live stock-only indexes on Base (every basket token is a tokenized stock) with NAV, 24h change, volume and Strength (liquidity) | Bankr public API (`kind=stocks`) |
 | **Index** (`/index/<address>`) | Basket with target vs current weights, prices and values; fees; rebalancing; your position | Bankr API + `IndexLens` / vault reads |
+| **Community** (on each index page) | Every stock-only index gets a room automatically: run by the index's creator, holders post (at least $1 at NAV, 1–500 characters, one post per 30 s), anyone reads; the owner or an Inphinity admin can hide posts; posting is off in restricted locations. In-app only: no Telegram, XMTP or Farcaster groups (DECISIONS §12) | `api/rooms.ts` (Vercel Function) → `src/lib/rooms-server.ts`: room built from Bankr's API (owner = `creator`), EIP-191 signatures checked with viem `verifyMessage` on Base, holding = `balanceOf` × `IndexLens.navUsdE18`, posts in Vercel Blob |
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
 | **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
 | **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100). Presets: **Mag 7 at live market-cap weights**, Mag 7 equal, equal weights | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet. Live weights = Chainlink price on Base × shares outstanding from SEC filings (`src/lib/mag7.ts`) |
@@ -94,7 +95,10 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
    mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
 3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
-4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
+4. Index rooms (`/api/rooms`) reuse the Feed's Blob store (`BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN`). Optional:
+   `ROOM_ADMINS` (comma-separated addresses that can hide posts in any room), `ROOM_MIN_USD` (smallest holding that
+   may post, default 1) and `RPC_URL` (a Base RPC for the server's signature and balance checks). Server-side only.
+5. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.
 
 ## Repo map
@@ -106,6 +110,7 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 | `src/lib/compliance.tsx`, `src/lib/geo.ts`, `middleware.ts` | The eligibility gate: restricted countries and regions, the Vercel middleware that tags the visitor's country, the self-attestation |
 | `src/pages/Disclosures.tsx` | Who can use it, what the tokens are and are not, risks, no affiliation (`/disclosures`) |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
+| `src/lib/rooms.ts`, `src/lib/rooms-server.ts`, `api/rooms.ts`, `src/components/Room.tsx` | Index rooms: types, signed messages and Blob key layout; the server rules; the Vercel Function; the Community box |
 | `src/pages/`, `src/components/` | The app |
 | `scripts/` | The no-send smoke and simulation checks |
 | `contracts/` | The ETHGlobal fund contracts (`IndexFund`, `IndexFactory`, `StockExchange`) with 134 Foundry tests, kept as a testnet demo; not used by the app |
