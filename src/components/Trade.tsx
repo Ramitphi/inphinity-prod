@@ -108,7 +108,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const label = side === 'buy' ? `Buy ${d.symbol}` : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
 
   return (
-    <div className="box">
+    <div className="box" id="trade">
       <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         {(['buy', 'sell', 'redeem'] as Side[]).map((s) => (
           <button key={s} className={side === s ? 'on' : ''} onClick={() => { setSide(s); setAmount('') }}>{s}</button>

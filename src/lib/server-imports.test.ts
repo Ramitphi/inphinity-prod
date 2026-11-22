@@ -50,6 +50,19 @@ describe('server code loads on Vercel', () => {
     const reached = walk().files.map((f) => relative(ROOT, f))
     for (const f of ['src/lib/rooms-server.ts', 'src/lib/rooms.ts', 'src/lib/store.ts', 'src/lib/bankr.ts', 'src/lib/geo.ts']) expect(reached).toContain(f)
   })
+  test('covers the community-coin functions (nested authorize route, metadata) and the server code they reach', () => {
+    expect(ENTRIES).toContain('api/community/authorize.ts')
+    expect(ENTRIES).toContain('api/coin-metadata.ts')
+    const reached = walk().files.map((f) => relative(ROOT, f))
+    for (const f of ['src/lib/community-server.ts', 'src/lib/community.ts', 'src/lib/rooms.ts', 'src/lib/geo.ts', 'src/lib/store.ts']) expect(reached).toContain(f)
+  })
+  test('server code loads the Launch SDK only from its own entry points, lazily', () => {
+    // `@bankr/launch-sdk/server` holds the signing helpers; only community-server.ts may load it, and only on demand, so
+    // the rooms GET never pays for the SDK. Type-only imports are erased.
+    const SDK = /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"]@bankr\/launch-sdk[^'"]*['"]/m
+    const bad = walk().files.filter((f) => SDK.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f))
+    expect(bad).toEqual([])
+  })
   test('server code imports no browser-only packages and reads no Vite env', () => {
     const bad: string[] = []
     for (const file of walk().files) {
