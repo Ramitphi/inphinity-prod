@@ -580,7 +580,8 @@ this browser loaded (localStorage, guarded), with "Couldn't load indexes from Ba
 claims an empty wallet when the list didn't load.
 
 **Wallets and funding:** `coinbaseWallet({ preference: 'all' })` (Smart Wallet works in any phone browser) next to
-`injected()`; `walletConnect` only when `VITE_WALLETCONNECT_PROJECT_ID` is set (public id). The Coinbase SDK is loaded
+`injected()`, with the SDK's telemetry off (it injects an inline script that the enforced CSP in #19 blocks, and calls
+`cca-lite.coinbase.com` on every load); `walletConnect` only when `VITE_WALLETCONNECT_PROJECT_ID` is set (public id). The Coinbase SDK is loaded
 in its own chunks. Low USDC and low ETH are messages with neutral links to Base's docs (getting funds, bridges), not
 endorsements. The ETH check **warns, never blocks**: a smart account may have fees sponsored and we can't tell from the
 app; the threshold is gas price × a generous gas limit for the step × 1.5 plus an L1-fee allowance (0.00005 ETH when the

@@ -20,7 +20,9 @@ const origin = typeof window === 'undefined' ? 'https://base.inphinity.trade' : 
 
 const connectors: CreateConnectorFn[] = [
   injected(),
-  coinbaseWallet({ appName: APP_NAME, preference: 'all' }),
+  // telemetry: false stops the SDK's analytics, which injects an inline script the enforced CSP (script-src 'self')
+  // blocks, and its calls to cca-lite.coinbase.com.
+  coinbaseWallet({ appName: APP_NAME, preference: { options: 'all', telemetry: false } }),
 ]
 if (wcProjectId) {
   connectors.push(walletConnect({
