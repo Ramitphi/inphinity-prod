@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useAccount, useReadContract, useReadContracts } from 'wagmi'
+import { useAccount, useBalance, useGasPrice, useReadContract, useReadContracts } from 'wagmi'
 import { erc20Abi, type Address } from 'viem'
 import { appChain } from '../config'
 import { BANKR, bankrApi, hookAbi, lensAbi, vaultAbi, type IndexSummary } from '../lib/bankr'
@@ -90,6 +90,15 @@ export function useUsdcBalance() {
     query: { enabled: !!address, refetchInterval: POLL },
   })
 }
+
+/** The connected wallet's ETH on Base (network fees are paid in ETH). */
+export function useEthBalance() {
+  const { address } = useAccount()
+  return useBalance({ chainId, address, query: { enabled: !!address, refetchInterval: POLL, select: (b) => b.value } })
+}
+
+/** Current Base gas price, for the "enough ETH for fees" check before the wallet opens. */
+export const useBaseGasPrice = () => useGasPrice({ chainId, query: { refetchInterval: 60_000 } })
 
 export function useShareBalance(index: Address | undefined) {
   const { address } = useAccount()

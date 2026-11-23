@@ -5,4 +5,6 @@ interface ImportMetaEnv {
   readonly VITE_RPC_URL?: string
   /** Base Builder Code (bc_…) from dashboard.base.org; appended to every transaction as an ERC-8021 suffix. */
   readonly VITE_BUILDER_CODE?: string
+  /** Coinbase Developer Platform Onramp app id. Optional: without it the funding panel links to Coinbase's guide. */
+  readonly VITE_ONRAMP_APP_ID?: string
 }

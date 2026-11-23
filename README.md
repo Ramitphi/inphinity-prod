@@ -52,8 +52,9 @@ bun install
 bun run dev
 ```
 
-Optional settings go in `.env.local` (see `.env.example`): `VITE_RPC_URL` (a Base RPC; the public one rate-limits)
-and `VITE_BUILDER_CODE` (from dashboard.base.org).
+Optional settings go in `.env.local` (see `.env.example`): `VITE_RPC_URL` (a Base RPC; the public one rate-limits),
+`VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_ONRAMP_APP_ID` (a Coinbase Developer Platform Onramp app id for
+the "Before your first trade" panel; without it the panel links to Coinbase's general how-to-buy page).
 
 ### Checks that send nothing
 
@@ -91,8 +92,9 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 
 1. Import `Ramitphi/inphinity-prod` as a project (or point the existing inphinity project at it). Framework: Vite.
    Install command `bun install`, build command `bun run build`, output directory `dist`.
-2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
-   mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
+2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org), `VITE_RPC_URL` (a Base
+   mainnet RPC; the public one rate-limits) and, optionally, `VITE_ONRAMP_APP_ID` (CDP Onramp app id). None is
+   secret: Vite puts them in the browser bundle.
 3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
 4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.

@@ -541,3 +541,49 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. First visit to first trade: funding guidance, wallet steps, success screen (23 Nov 2026; built, awaiting Ramit's review)
+
+**Why:** a user-flow review of production on 23 Nov found that a new user was never told they need a wallet on Base,
+USDC to buy and a little ETH for gas; that 0 USDC only turned the amount field red; that nothing checked ETH before the
+wallet opened; that a first buy ran up to three wallet prompts (approve USDC → Permit2 allowance for the Uniswap router
+→ buy) with nothing on screen saying which was which; and that success was a toast only. Traction is half of the Stocks
+Maxxing judging (submission 5 Dec), and first visit → first trade is the bottleneck.
+
+**What was built** (`src/lib/funding.ts`, `src/lib/tx.tsx`, `src/components/Flow.tsx`, `Trade.tsx`, `Create.tsx`):
+1. **"Before your first trade" panel** on the trade box and Create, shown only when the connected wallet lacks USDC
+   (for a buy or a first buy) or ETH for fees. It names what's missing in plain words, then three ways to fix it:
+   Coinbase Onramp (or Coinbase's general how-to-buy page without `VITE_ONRAMP_APP_ID`), Base's own list of bridges,
+   and "send from an exchange on the Base network" with a copy-address button. A one-line note says these are third-party
+   services Inphinity isn't affiliated with.
+2. **Amount field in words:** "Not enough USDC: you have 12.40" replaces the bare red border; the minimum buy shows before
+   anything is typed (the probed floor, or "about $X" from `estimateMinBuy` while the probe runs).
+3. **Stepper:** the trade's steps are worked out up front (allowances read first, so satisfied steps are skipped), shown
+   with status (Next → Confirm in your wallet → Confirming onchain → Done, with a Basescan link) and one plain sentence on
+   why each is needed. A rejection or failure stops at that step, shows its error, and "Retry" re-runs only that step.
+   Create shows Bankr's build-create transactions the same way (approve USDC, create).
+4. **Double submission:** `useFlow().guard` takes a lock on the first click, before any await (allowance reads,
+   build-create), so a double click starts one flow. Previously the button stayed enabled during those awaits.
+5. **Success screen** after buy, sell, redeem and create: amount received (from the receipt's Transfer logs), the
+   position at NAV, Basescan, "View in Portfolio", and Share on X / Farcaster. Redeem says "You now hold N tokenized
+   stocks" and where to see them.
+6. **EIP-5792 batching:** when `wallet_getCapabilities` reports `atomic: supported` on Base (Coinbase Smart Wallet),
+   approve + Permit2 + buy (or approve + create) go as one `wallet_sendCalls` batch, one prompt; otherwise the stepper.
+
+**Options weighed:**
+
+| Question | Options | Chosen |
+|---|---|---|
+| What counts as "can batch" | `atomic.status` "supported" only · also "ready" | **"supported" only.** "ready" means an EOA that would first upgrade to a smart account (EIP-7702) in a wallet prompt of its own: a bigger ask than a first trade |
+| Builder Code in a batch | Append to each call's calldata · the `dataSuffix` capability | **Capability** (`optional: true`), per Base's Builder Codes docs: in a smart account the suffix must end the UserOperation's calldata, which only the wallet can do |
+| ETH check | Block on 0 ETH only · estimate | **Estimate:** gas price × rough gas for the trade (grows with basket size and approvals) × 2, at least 0.000001 ETH. Deliberately generous, so it only stops wallets that would surely fail |
+| `?ref=` in share links | Wallet address · nothing · random per-browser tag | **`?ref=<x|farcaster>-<random 6 chars>`**, stored in localStorage. Counts shares by channel and by sharer without tying a public post to a wallet |
+| Share text | Include amount/price · plain action | **Plain action** ("I just bought SPACE, an index of 4 tokenized stocks on Base, on Inphinity.") plus "Not available in the US or the UK." No prices, returns or endorsements |
+| "Base's official bridge" | bridge.base.org · Base docs' bridge page | **Base docs' "Bridge to Base" page** (docs.base.org/base-chain/network-information/ecosystem-bridges): Base doesn't run its own bridge UI; the page lists Coinbase withdrawals, Superbridge/Brid.gg for the standard bridge, and CCTP |
+
+**Open questions for Ramit:**
+- Coinbase Onramp: Coinbase has moved Onramp to session tokens (a server call with a CDP secret API key) for new apps.
+  If the app-id-only URL is refused, the follow-up is a small `api/onramp-session.ts` with a server-only CDP key. The
+  panel works without it (general how-to-buy page).
+- The smart-wallet PR (`claude/smart-wallet-walletconnect`) hadn't landed on 23 Nov (no such branch on origin), so
+  batching sits behind the capability check and works with any EIP-5792 wallet the injected connector finds.

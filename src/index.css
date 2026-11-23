@@ -342,3 +342,34 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   .rules-sum { font-size: 18px; }
   .rules-sum .btn { margin-left: 0; }
 }
+
+/* First trade: funding panel, wallet steps, success screen (DECISIONS §12) */
+.fund { border: 1px solid var(--ink); background: var(--wash); padding: 10px 12px; margin: 10px 0; font-size: 15px; }
+.fund > b { display: block; font: 600 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+.fund .need { color: var(--down); margin: 4px 0; font-family: var(--read); font-size: 14px; line-height: 1.4; }
+.fund ol { margin: 8px 0 0; padding-left: 20px; font-family: var(--read); font-size: 14px; line-height: 1.45; }
+.fund li + li { margin-top: 6px; }
+.fund a { text-decoration: underline; }
+.fund .addr { display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+.fund .addr code { font: 500 15px var(--mono); background: #fff; border: 1px solid var(--hair); padding: 2px 6px; word-break: break-all; }
+.hint { font-family: var(--read); font-size: 13px; color: var(--muted); margin: -6px 0 10px; }
+.hint.bad { color: var(--down); }
+.stepper { list-style: none; margin: 10px 0; padding: 0; border: 1px solid var(--ink); }
+.stepper li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 8px 10px; }
+.stepper li + li { border-top: 1px dotted var(--hair); }
+.stepper .n { width: 22px; height: 22px; border: 1px solid var(--ink); display: grid; place-items: center; font: 600 14px var(--mono); }
+.stepper .done .n { background: var(--up); border-color: var(--up); color: #fff; }
+.stepper .failed .n { background: var(--down); border-color: var(--down); color: #fff; }
+.stepper .wallet .n, .stepper .confirming .n { background: var(--ink); color: #fff; }
+.stepper .t { font-weight: 600; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.stepper .s { font: 500 14px var(--mono); color: var(--muted); }
+.stepper .wallet .s, .stepper .confirming .s { color: var(--ink); }
+.stepper .done .s { color: var(--up); } .stepper .failed .s { color: var(--down); }
+.stepper .why { font-family: var(--read); font-size: 13px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.stepper .err { font-family: var(--read); font-size: 13px; color: var(--down); margin-top: 4px; }
+.stepper a { text-decoration: underline; }
+.success { border: 1px solid var(--up); background: var(--upbg); padding: 12px; margin: 10px 0; }
+.success h4 { margin: 0 0 8px; font: 600 15px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--up); }
+.success .kv { border-bottom-color: #bfe3cb; }
+.success .row-actions .btn { flex: 1 1 auto; }
+.success .note a { text-decoration: underline; }
