@@ -541,3 +541,74 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. Security headers and an enforced Content-Security-Policy (23 Nov 2026; built, awaiting Ramit's review)
+
+**Finding (review M-1, checked live 23 Nov):** base.inphinity.trade sent only `strict-transport-security`. With no
+`frame-ancestors`/`X-Frame-Options`, any site could frame the app and trick a click on Buy or Confirm (clickjacking).
+With no CSP, any injected script could load more code or send data anywhere, including rewritten transaction data.
+
+**Built (`vercel.json` `headers`, source `/(.*)`, so pages and `/api/*` alike):**
+
+| Header | Value |
+|---|---|
+| `X-Frame-Options` | `DENY` (older browsers; `frame-ancestors` below is the modern control) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+| `Content-Security-Policy` | see below |
+
+CSP directives and why each host is there:
+
+- `default-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'none'`; `frame-ancestors 'none'`;
+  `frame-src 'none'` (the app embeds nothing); `worker-src 'self'`; `manifest-src 'self'`; `upgrade-insecure-requests`.
+- `script-src 'self'`: no `unsafe-inline`, no `unsafe-eval`. The built bundle has no `eval`/`new Function`, and
+  `index.html` has only an external module script. Playwright showed zero `script-src` violations.
+- `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`: ConnectKit (styled-components) injects `<style>`
+  tags and React sets `style=` attributes; the Google Fonts stylesheet comes from `index.html`. Inline styles cannot
+  run code, so this is a small concession.
+- `font-src https://fonts.gstatic.com` (Doto, VT323).
+- `img-src 'self' data: blob:`: the app shows no remote images (wallet and stock icons are inline SVG or data URIs).
+  Not `https:`, so an injected `<img>` cannot carry data to an arbitrary host.
+- `connect-src`, from the code and the built bundle (`grep` of `dist/assets/*.js`, then the requests Playwright saw):
+  - `'self'`: `/api/feed`, `/api/recommend`.
+  - `https://api.bankr.bot`: indexes, quotes, quote-create (`src/lib/bankr.ts`).
+  - `https://mainnet.base.org`: viem's default Base RPC, used because `VITE_RPC_URL` is unset in production (the
+    production bundle hash matched a local build with no env on 23 Nov). **If `VITE_RPC_URL` is set, add its origin
+    here** (README and `.env.example` say so).
+  - `https://ethereum.reth.rs`: ConnectKit 1.9.2 looks up the connected address's ENS name on Ethereum mainnet
+    through its own fallback config, which uses viem's default mainnet RPC (this host in viem 2.57.5). Without it
+    the header button still works but every page logs blocked requests. It already happens in production today;
+    see follow-ups for dropping it.
+  - Not listed, because nothing calls them with the current connectors (injected only): WalletConnect
+    (`rpc.walletconnect.org`, `pulse.walletconnect.org`, `api.web3modal.org` and the `wss://relay…` hosts appear in
+    the bundle as dead code from ConnectKit), Family, Coinbase, Infura, Alchemy.
+
+**Wallet connectors added later must extend the CSP in the same change.** Starting list (check against what the
+connector really requests before adding):
+
+- Coinbase Wallet SDK / Smart Wallet: `frame-src https://keys.coinbase.com` (the passkey popup/iframe) and its
+  `connect-src` hosts (`https://keys.coinbase.com`, possibly other `*.coinbase.com` hosts; prefer exact hosts).
+- WalletConnect / Reown: `connect-src wss://relay.walletconnect.com wss://relay.walletconnect.org
+  https://rpc.walletconnect.org https://pulse.walletconnect.org https://api.web3modal.org`, `frame-src
+  https://verify.walletconnect.com https://verify.walletconnect.org`, and `img-src` for wallet logos if the modal
+  loads them remotely.
+
+**Enforce or Report-Only? Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Enforce now** | Closes clickjacking and script injection today | A missed host breaks a feature in production |
+| B. `Report-Only` first | Zero breakage risk | Protects nothing; there is no report endpoint to read results from |
+| C. Enforce frame/headers, Report-Only CSP | Clickjacking fixed now | Script injection stays open |
+
+**Chosen: A, enforce.** The rule we set was "enforce only if Playwright shows zero CSP violations on every page and
+flow". With the policy above, serving `dist/` locally with these exact headers, it did: `/`, `/feed`, MAG7's index
+page (quote, then Buy up to the wallet rejecting the USDC approval), `/create` through the Mag 7 preset to review
+(live quote-create call), `/portfolio`, `/stocks`, `/disclosures`, at 1280 and 390 px, with a mock injected wallet.
+`src/lib/csp.test.ts` fails if a dependency upgrade moves the Bankr API, the Base RPC or the ENS RPC host, so a
+missed host shows up in `bun test src/lib` rather than in production.
+
+**Follow-ups:** (1) drop the ENS lookup (it sends every connected address to a third-party Ethereum RPC for a name
+Base users rarely have), then remove `ethereum.reth.rs`; (2) once the RPC is a paid provider, swap `mainnet.base.org`
+for its origin; (3) consider a `report-to` endpoint if we want violation reports from real browsers.
