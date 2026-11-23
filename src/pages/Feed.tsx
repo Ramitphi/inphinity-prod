@@ -11,6 +11,7 @@ import {
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
 import { similarity } from '../lib/dedupe'
 import { applyPick, mandateKey } from '../lib/recommend'
+import { capDominant, ctaPlan, diversify, freshness, storyExposureBps, type Cta } from '../lib/feed-order'
 import type { FeedResponse } from '../../api/feed'
 import type { PicksResponse } from '../../api/recommend'
 
@@ -36,7 +37,7 @@ function useStories() {
         const res = await fetch('/api/feed')
         if (res.ok && res.headers.get('content-type')?.includes('application/json')) return (await res.json()) as FeedResponse
       } catch { /* no server here: use the samples */ }
-      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note: 'no server', generatedAt: new Date().toISOString() }
+      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note: 'no server', updatedAt: null, generatedAt: new Date().toISOString() }
     },
     staleTime: 5 * 60_000,
   })
@@ -84,6 +85,7 @@ export function Feed() {
   const [editing, setEditing] = useState(false)
   const [skipped, setSkipped] = useState<string[]>([])
   const [showOff, setShowOff] = useState(false)
+  const [showMore, setShowMore] = useState(false)
   const { baskets, error } = useIndexBaskets()
   const stories = useStories()
   const { blocked } = useEligibility()
@@ -104,7 +106,21 @@ export function Feed() {
       : []),
     [baskets, stories.data, picks.data, m],
   )
-  const visible = cards.filter((c) => c.proposal.kind !== 'off-interest' && !skipped.includes(c.item.id))
+  // Newest first, interleaved so one source can't fill the screen (src/lib/feed-order.ts); then how loud each move is.
+  const ordered = diversify(cards.filter((c) => c.proposal.kind !== 'off-interest' && !skipped.includes(c.item.id)), {
+    source: (c) => c.item.source.name, company: (c) => c.item.symbol, time: (c) => Date.parse(c.item.publishedAt) || 0,
+  })
+  // Too few other sources to interleave: the extra cards from the dominant one wait behind "N more from …".
+  const { shown, more } = capDominant(ordered, (c) => c.item.source.name)
+  const visible = [...shown, ...(showMore ? more : [])]
+  const moreSources = [...new Set(more.map((c) => c.item.source.name))]
+  const ctas = ctaPlan(visible.map(({ item, proposal: p }) => ({
+    kind: p.kind,
+    index: p.kind === 'buy' ? p.index.address : undefined,
+    confidence: 'ai' in p ? p.ai?.confidence : undefined,
+    exposureBps: p.kind === 'buy' ? storyExposureBps(p.index.weights, item.signal) : undefined,
+  })))
+  const fresh = real ? freshness(stories.data?.updatedAt) : undefined
   const off = cards.filter((c) => c.proposal.kind === 'off-interest')
 
   return (
@@ -119,6 +135,12 @@ export function Feed() {
         {' '}Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
       </div>
 
+      {fresh && (
+        <div className={fresh.stale ? 'alert' : 'small'} data-testid="feed-freshness">
+          {fresh.text}.{fresh.stale && <> The news may be out of date: new stories haven’t arrived for over a day.</>}
+        </div>
+      )}
+
       <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} />
 
       {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
@@ -127,11 +149,18 @@ export function Feed() {
       {picks.data?.note && <div className="small" data-testid="feed-ai-note">{picks.data.note}</div>}
 
       <div className="feed">
-        {visible.map(({ item, proposal }) => (
-          <Card key={item.id} item={item} p={proposal} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100} blocked={blocked}
+        {visible.map(({ item, proposal }, i) => (
+          <Card key={item.id} item={item} p={proposal} cta={ctas[i]} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100} blocked={blocked}
             onFix={update} onSkip={() => setSkipped((s) => [...s, item.id])} />
         ))}
       </div>
+      {more.length > 0 && !showMore && (
+        <div className="feed-foot" data-testid="feed-more">
+          <button className="link" onClick={() => setShowMore(true)}>
+            {more.length} more {more.length === 1 ? 'story' : 'stories'} from {moreSources.join(', ')}
+          </button>{' '}· held back so one source doesn’t fill the page
+        </div>
+      )}
 
       {baskets && (
         <div className="feed-foot">
@@ -206,21 +235,21 @@ const HEAD: Record<Exclude<Proposal['kind'], 'off-interest'>, string> = {
   pass: 'No move suggested',
 }
 
-function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
-  item: NewsItem; p: Proposal; m: Mandate; seedUsd: number; blocked: string | null
+function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
+  item: NewsItem; p: Proposal; cta: Cta; m: Mandate; seedUsd: number; blocked: string | null
   onFix: (patch: Partial<Mandate>) => void; onSkip: () => void
 }) {
   const [more, setMore] = useState(false)
   if (p.kind === 'off-interest') return null
   const stocks = Object.entries(item.signal.stocks).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1])
   return (
-    <article className={`card k-${p.kind}`}>
+    <article className={`card k-${cta.level === 'weak' && (p.kind === 'buy' || p.kind === 'create') ? 'pass' : p.kind}`} data-cta={cta.level}>
       <div className="story">
         <div className="meta">
           <span>
             {item.sample ? <span className="stamp">Sample</span> : <span className="src" data-testid="feed-source">{item.source.name}</span>}
             {' '}<time dateTime={item.publishedAt} title={new Date(item.publishedAt).toLocaleString()}>{ago(item.publishedAt)}</time>
-            {' '}· <b>{THEMES[p.theme].label}</b> {p.p.toFixed(2)}
+            {' '}· <b data-testid="feed-theme">{THEMES[p.theme].label}</b>
           </span>
           <button className="x" onClick={onSkip} aria-label="Skip this story" title="Skip">✕</button>
         </div>
@@ -264,10 +293,10 @@ function Card({ item, p, m, seedUsd, blocked, onFix, onSkip }: {
       </div>
 
       <aside className="action">
-        <div className="action-head">{HEAD[p.kind]}{'ai' in p && p.ai && <span className="ai-tag" title="Picked by an AI model from options that keep your rules">AI pick</span>}</div>
+        <div className="action-head">{cta.level === 'weak' && (p.kind === 'buy' || p.kind === 'create') ? 'Worth knowing' : HEAD[p.kind]}{'ai' in p && p.ai && <span className="ai-tag" title="Picked by an AI model from options that keep your rules">AI pick</span>}</div>
         <div className="action-body">
-          {p.kind === 'buy' && <BuyAction p={p} m={m} signal={item.signal} blocked={blocked} />}
-          {p.kind === 'create' && <CreateAction p={p} m={m} signal={item.signal} seedUsd={seedUsd} blocked={blocked} />}
+          {p.kind === 'buy' && <BuyAction p={p} cta={cta} m={m} signal={item.signal} blocked={blocked} />}
+          {p.kind === 'create' && <CreateAction p={p} cta={cta} m={m} signal={item.signal} seedUsd={seedUsd} blocked={blocked} />}
           {p.kind === 'blocked' && (
             <>
               <div className="big">{p.title}</div>
@@ -315,7 +344,37 @@ function Unavailable({ where }: { where: string }) {
   return <div className="small" data-testid="feed-geo-blocked">Not available where you are ({where}). <Link to="/disclosures">Why</Link></div>
 }
 
-function BuyAction({ p, m, signal, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; m: Mandate; signal: Signal; blocked: string | null }) {
+/**
+ * Why a move is shown quietly (src/lib/feed-order.ts ctaPlan): a close call, or an index that holds little of the
+ * story's companies. Plain facts, not advice.
+ */
+function WeakNote({ cta, p, signal }: { cta: Cta; p: Extract<Proposal, { kind: 'buy' | 'create' }>; signal: Signal }) {
+  if (cta.level !== 'weak') return null
+  if (cta.why === 'low-exposure' && p.kind === 'buy') {
+    return <p className="small" data-testid="feed-weak-note">{p.index.symbol} has only {pct(storyExposureBps(p.index.weights, signal))} in the companies this story is about, so it’s a loose fit for this news.</p>
+  }
+  return <p className="small" data-testid="feed-weak-note">The AI found this a close call, so we’re not putting a move up front.</p>
+}
+
+function BuyAction({ p, cta, m, signal, blocked }: { p: Extract<Proposal, { kind: 'buy' }>; cta: Cta; m: Mandate; signal: Signal; blocked: string | null }) {
+  if (cta.level !== 'strong') {
+    return (
+      <>
+        {cta.level === 'weak'
+          ? <WeakNote cta={cta} p={p} signal={signal} />
+          : <p className="small" data-testid="feed-repeat-note"><b>{p.index.symbol}</b> again: it’s the closest fit within your rules for several stories here, so it appears more than once.</p>}
+        <WeightBar w={p.index.weights} />
+        <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} ai={p.ai} />
+        <div className="cta">
+          {blocked ? <Unavailable where={blocked} /> : (
+            <Link className="link small" data-testid="feed-secondary" to={`/index/${p.index.address}`}>
+              {cta.level === 'weak' ? <>If you still want exposure: {p.index.symbol} →</> : <>See {p.index.symbol} →</>}
+            </Link>
+          )}
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <div><span className="big">{p.index.symbol}</span> <span className="small">{p.index.name}</span></div>
@@ -332,11 +391,25 @@ function BuyAction({ p, m, signal, blocked }: { p: Extract<Proposal, { kind: 'bu
   )
 }
 
-function CreateAction({ p, m, signal, seedUsd, blocked }: {
-  p: Extract<Proposal, { kind: 'create' }>; m: Mandate; signal: Signal; seedUsd: number; blocked: string | null
+function CreateAction({ p, cta, m, signal, seedUsd, blocked }: {
+  p: Extract<Proposal, { kind: 'create' }>; cta: Cta; m: Mandate; signal: Signal; seedUsd: number; blocked: string | null
 }) {
   const first = firstBuyFor(m.amountUsd, seedUsd)
   const q = new URLSearchParams({ basket: Object.entries(p.weights).map(([s, w]) => `${s}:${w}`).join(','), name: p.name, symbol: p.symbol, firstBuy: String(first) })
+  if (cta.level === 'weak') {
+    return (
+      <>
+        <WeakNote cta={cta} p={p} signal={signal} />
+        <WeightBar w={p.weights} />
+        <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" ai={p.ai} />
+        <div className="cta">
+          {blocked ? <Unavailable where={blocked} /> : (
+            <Link className="link small" data-testid="feed-secondary" to={`/create?${q}`}>If you still want exposure: build “{p.name}” →</Link>
+          )}
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <div className="big">{p.name}</div>

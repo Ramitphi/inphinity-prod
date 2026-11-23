@@ -15,8 +15,8 @@ describe('blockedText', () => {
     expect(blockedText('')).toBeNull()
     expect(blockedText('market closed')).toBe('market closed')
     expect(blockedText({ kind: 'global_pause' })).toBe('global pause')
-    expect(blockedText({})).toBe('blocked')
-    expect(blockedText({ components: [{ state: 'halted' }, { symbol: 'AAPLc' }] })).toBe('a component halted, AAPL')
+    expect(blockedText({})).toBe('blocked by Bankr')
+    expect(blockedText({ components: [{ state: 'halted' }, { symbol: 'AAPLc' }] })).toBe('a basket token halted, AAPL not tradable')
   })
 })
 
@@ -33,7 +33,7 @@ describe('normaliseDetail', () => {
     }))
     expect(d.status.buysBlocked).toBe('SNDK multiplier changed')
     expect(d.status.sellsBlocked).toBeNull()
-    expect(d.status.marketOpen).toBe(false)
+    expect(d.status.marketOpen).toBe(true) // a missing flag never claims the market is closed
     expect(d.components[0].state).toBe('paused')
   })
 })

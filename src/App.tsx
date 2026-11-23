@@ -1,5 +1,6 @@
-import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react'
+import { useEffect } from 'react'
 import { Header, Footer } from './components/Header'
+import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
 import { Indices, IndexPage } from './pages/Indices'
 import { Create } from './pages/Create'
@@ -11,21 +12,6 @@ import { Feed } from './pages/Feed'
 function Redirect({ to }: { to: string }) {
   useEffect(() => redirect(to), [to])
   return null
-}
-
-/** Catches a render error in the routed page so one bad field shows a message instead of a white screen. */
-class PageBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null }
-  static getDerivedStateFromError(error: Error) { return { error } }
-  componentDidCatch(error: Error, info: ErrorInfo) { console.error('Page crashed', error, info.componentStack) }
-  render() {
-    if (!this.state.error) return this.props.children
-    return (
-      <div className="alert" data-testid="page-error">
-        This page hit an error and could not be shown. Try reloading. <Link to="/">Back to indexes</Link>
-      </div>
-    )
-  }
 }
 
 function Route({ path }: { path: string }) {

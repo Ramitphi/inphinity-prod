@@ -2,15 +2,15 @@ import { ConnectKitButton } from 'connectkit'
 import { useAccount, useSwitchChain } from 'wagmi'
 import { appChain } from '../config'
 import { Link, usePath } from '../lib/router'
-import { masthead, nyseStatus } from '../lib/market'
+import { marketLine, masthead, nyseStatus } from '../lib/market'
 import { pct, short, units } from '../lib/format'
 import { useIndexes, useUsdcBalance } from '../hooks/bankr'
 import { useNow } from './ui'
 
 function Tape() {
-  const { data } = useIndexes()
+  const { data, error } = useIndexes()
   const items = data ?? []
-  if (!items.length) return <div className="tape"><div className="tape-inner" style={{ animation: 'none', paddingLeft: 24 }}>{data ? 'NO STOCK INDEXES YET · BUILD THE FIRST ONE' : 'LOADING INDEXES FROM BASE…'}</div></div>
+  if (!items.length) return <div className="tape"><div className="tape-inner" style={{ animation: 'none', paddingLeft: 24 }}>{data ? 'NO STOCK INDEXES YET · BUILD THE FIRST ONE' : error ? 'COULDN’T LOAD INDEXES FROM BANKR · RETRYING' : 'LOADING INDEXES FROM BASE…'}</div></div>
   const row = items.map((i) => (
     <span className="tape-item" key={i.address}>
       <b>{i.symbol}</b>
@@ -55,6 +55,8 @@ export function Header() {
   const path = usePath()
   const now = useNow(30_000)
   const nyse = nyseStatus(new Date(now))
+  const { data: list } = useIndexes()
+  const paused = list ? { paused: list.filter((i) => i.tradingPaused).length, total: list.length } : undefined
   const active = (to: string) => (to === '/' ? path === '/' || path === '/indices' || path.startsWith('/index/') : path.startsWith(to))
   return (
     <header>
@@ -66,7 +68,7 @@ export function Header() {
       </div>
       <div className="dateline">
         <span className="hide-sm">{masthead(new Date(now))}</span>
-        <span><span className={`dot ${nyse.open ? 'open' : ''}`} />{nyse.label} · indexes trade 24/7</span>
+        <span data-testid="market-status"><span className={`dot ${nyse.open ? 'open' : ''}`} />{marketLine(nyse.open, paused)}</span>
         <span>Base</span>
       </div>
       <nav className="nav">

@@ -164,9 +164,11 @@ export type IndexDetail = Omit<IndexSummary, 'componentsPreview' | 'componentCou
   rebalance: { mode: 'off' | 'manual' | 'auto'; rule: string; driftBps: number; pending: unknown }
   plan: unknown
   /** `buysBlocked` / `sellsBlocked` arrive as strings or objects; `getIndex` normalises them to readable text. */
-  status: { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
+  status: IndexStatus
   components: IndexComponent[]
 }
+
+export type IndexStatus = { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
 
 export type EligibleComponent = {
   address: Address; symbol: string; name: string; imageUrl: string | null; isStock: boolean; priceSource: string
@@ -244,44 +246,53 @@ export const bankrApi = {
 }
 
 // ── Normalising API fields ──────────────────────────────────────────────────────────────────────────────────────
+// One normaliser for Bankr's index detail (from PRs #20 and #22, unified in the 23 Nov release).
 const words = (v: string) => v.replace(/[_-]+/g, ' ').trim()
 const tick = (symbol: string) => symbol.replace(/c$/, '')
+/** Shown when Bankr says something is blocked without saying what. */
+const BLOCKED = 'blocked by Bankr'
 
 /**
- * Readable text for a `status.buysBlocked` / `sellsBlocked` value, which the API sends as a string, null, or an object
- * such as `{"kind":"component","components":[{"symbol":"SNDKc","state":"multiplier_changed"}]}` ("SNDK multiplier
- * changed"). Never returns an object, so the value is always safe to render.
+ * Readable text for a `status.buysBlocked` / `sellsBlocked` value, which the API sends as a string, null, or (since
+ * Nov 2026) an object such as `{"kind":"component","components":[{"symbol":"SNDKc","state":"multiplier_changed"}]}`
+ * ("SNDK multiplier changed"). Null when nothing is blocked. Never returns an object, so it is always safe to render.
  */
 export function blockedText(v: unknown): string | null {
   if (v === null || v === undefined || v === false) return null
-  if (typeof v === 'string') return v.trim() ? v : null
-  if (typeof v === 'number' || v === true) return 'blocked'
-  if (typeof v !== 'object') return 'blocked'
+  if (typeof v === 'string') return v.trim() ? words(v) : null
+  if (typeof v !== 'object') return BLOCKED
   const o = v as { kind?: unknown; reason?: unknown; message?: unknown; components?: unknown }
   if (Array.isArray(o.components) && o.components.length > 0) {
-    const parts = o.components.map((c: unknown) => {
+    return o.components.map((c: unknown) => {
       const x = (c ?? {}) as { symbol?: unknown; address?: unknown; state?: unknown }
-      const who = typeof x.symbol === 'string' ? tick(x.symbol) : typeof x.address === 'string' ? `${x.address.slice(0, 8)}…` : 'a component'
-      return typeof x.state === 'string' ? `${who} ${words(x.state)}` : who
-    })
-    return parts.join(', ')
+      const who = typeof x.symbol === 'string' && x.symbol ? tick(x.symbol)
+        : typeof x.address === 'string' && x.address ? `${x.address.slice(0, 8)}…` : 'a basket token'
+      return `${who} ${typeof x.state === 'string' && x.state.trim() ? words(x.state) : 'not tradable'}`
+    }).join(', ')
   }
   for (const k of [o.message, o.reason, o.kind]) if (typeof k === 'string' && k.trim()) return words(k)
-  return 'blocked'
+  return BLOCKED
+}
+
+/** The index status with both block reasons turned into text, whatever shape the API used. */
+export function normaliseStatus(raw: unknown): IndexStatus {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    buysBlocked: blockedText(s.buysBlocked),
+    sellsBlocked: blockedText(s.sellsBlocked),
+    // A missing flag must not make the app claim the market is closed.
+    marketOpen: s.marketOpen !== false,
+    navStale: s.navStale === true,
+  }
 }
 
 /** Makes an API index detail safe to render: status fields become text, component states strings. */
 export function normaliseDetail(d: IndexDetail): IndexDetail {
-  const status = (d.status ?? {}) as Partial<IndexDetail['status']>
   return {
     ...d,
-    status: {
-      buysBlocked: blockedText(status.buysBlocked),
-      sellsBlocked: blockedText(status.sellsBlocked),
-      marketOpen: !!status.marketOpen,
-      navStale: !!status.navStale,
-    },
-    components: (d.components ?? []).map((c) => ({ ...c, state: typeof c.state === 'string' ? c.state : blockedText(c.state) ?? 'ok' })),
+    status: normaliseStatus((d as { status?: unknown }).status),
+    components: (Array.isArray(d.components) ? d.components : [])
+      .map((c) => ({ ...c, state: typeof c.state === 'string' ? c.state : blockedText(c.state) ?? 'ok' })),
   }
 }
 
@@ -304,17 +315,6 @@ export function isBankrPool(address: string, key: PoolKey): boolean {
   const usdc = BANKR.usdc.toLowerCase()
   return key.hooks.toLowerCase() === BANKR.hook.toLowerCase() && ((c0 === a && c1 === usdc) || (c1 === a && c0 === usdc))
 }
-
-/**
- * Stock-only Bankr indexes on Base known when this was written (API, 23 Nov 2026), so Portfolio can still find holdings
- * when the API is down. The app adds the last successful API list from localStorage (`hooks/bankr.ts`).
- */
-export const KNOWN_STOCK_INDEXES: { address: Address; symbol: string; name: string }[] = [
-  { address: '0xfb6c6bad1ab0c4a14ac7b86593c3f099b615df41', symbol: 'SPACE', name: 'Space & AI' },
-  { address: '0x4a2f6e708868d503fd6401c24dd13bb44136591f', symbol: 'MAG7', name: 'MAG7' },
-  { address: '0xfbc906144e4919ec075fe2edec2a18583177eb3f', symbol: 'CSUITE', name: 'C-Suite' },
-  { address: '0x0bf9b1d2de9215d8777aa87fc4071079f0f87129', symbol: 'COMPUTE', name: 'Compute Buildout' },
-]
 
 /** Human text for a quote-create blocker code. */
 export function describeBlocker(b: Blocker): string {
@@ -356,6 +356,9 @@ export const revertAbi = parseAbi([
   'error PartialFill(address token)',
   'error InsufficientPoolManagerFloat(address currency)',
   'error UnknownIndex(address vault)',
+  // Not in Bankr's published ABIs (Nov 2026). Selector 0x3b36a5b9 seen in quoter reverts on 23 Nov 2026 when every
+  // index reported navStale before the US open; keccak256("PriceStale(address)") matches. The address is a component.
+  'error PriceStale(address token)',
   // IndexVault
   'error ZeroShares()',
 ])

@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useAccount } from 'wagmi'
 import { formatUnits, type Address } from 'viem'
-import { BANKR, encodeSwap, findMinBuy, lensAbi, quoterAbi, vaultAbi, withSlippage, zeroForOne, USDC_DECIMALS, SHARE_DECIMALS, type IndexDetail, type PoolKey } from '../lib/bankr'
+import { BANKR, encodeSwap, estimateMinBuy, findMinBuy, lensAbi, quoterAbi, vaultAbi, withSlippage, zeroForOne, USDC_DECIMALS, SHARE_DECIMALS, type IndexDetail, type PoolKey } from '../lib/bankr'
 import { useTx } from '../lib/tx'
-import { friendlyError } from '../lib/errors'
+import { friendlyError, isPriceStale } from '../lib/errors'
+import { nyseStatus } from '../lib/market'
+import { FirstTradeChecklist, GasWarning, LowUsdc } from './Funding'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { parse, pct, ticker, toNum, units } from '../lib/format'
-import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
+import { useIndexList, usePassRequired, usePositions, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
 import { AmountInput, KV, TxButton, useDebounced } from './ui'
 
 type Side = 'buy' | 'sell' | 'redeem'
@@ -54,6 +56,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const byAddr = new Map(d.components.map((c) => [c.address.toLowerCase(), c]))
   const errCtx = {
     minBuyUsdc,
+    marketOpen: nyseStatus().open,
     symbolOf: (t: Address) => { const c = byAddr.get(t.toLowerCase()); return c && (c.isStock ? ticker(c.symbol) : c.symbol) },
   }
 
@@ -72,7 +75,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const navPerShare = d.navPerShareUsd
   const noNav = side !== 'redeem' && navPerShare === null
   let cost: number | undefined
-  if (quote.data && navPerShare !== null && side !== 'redeem' && debounced > 0n) {
+  if (quote.data && side !== 'redeem' && debounced > 0n && navPerShare !== null && navPerShare > 0) {
     const out = quote.data as bigint
     cost = side === 'buy'
       ? 100 * (1 - (toNum(out, 18) * navPerShare) / toNum(debounced, 6))
@@ -114,6 +117,15 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     })
   }
 
+  // Stale basket prices (Bankr's navStale, or the quote reverting with PriceStale): say why and point to Redeem.
+  const staleRevert = isPriceStale(quote.error)
+  const stale = side !== 'redeem' && (d.status.navStale || staleRevert)
+  // When the exact minimum can't be found (e.g. quotes failing on stale prices), show the estimate instead.
+  const minBuyEstimate = side === 'buy' && !minBuyUsdc ? formatUnits(estimateMinBuy(d.components.length, d.feeBps), USDC_DECIMALS) : undefined
+  const { list: indexList } = useIndexList()
+  const { positions, isLoading: positionsLoading } = usePositions(indexList)
+  const firstTrade = !!address && !positionsLoading && indexList.length > 0 && positions.length === 0 && side === 'buy'
+
   const label = side === 'buy' ? `Buy ${d.symbol}` : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
 
   return (
@@ -135,6 +147,8 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         <AmountInput id="trade-amount" value={amount} onChange={setAmount} unit={side === 'buy' ? 'USDC' : d.symbol} decimals={decimals} bad={tooMuch} />
 
         {side === 'buy' && minBuyUsdc && <KV k="Minimum buy">{minBuyUsdc} USDC</KV>}
+        {minBuyEstimate && <KV k="Minimum buy (estimate)">about {minBuyEstimate} USDC</KV>}
+        {tooMuch && (side === 'buy' ? <LowUsdc have={usdc.data} /> : <div className="alert" data-testid="low-shares">You have {units(shares.data, 18)} {d.symbol}. Enter {side === 'sell' ? 'a smaller amount to sell' : 'a smaller amount to redeem'}.</div>)}
         {side !== 'redeem' && quote.data !== undefined && debounced > 0n && !belowMin && (
           <>
             <KV k="You get (about)">{side === 'buy' ? `${units(quote.data as bigint, 18)} ${d.symbol}` : `${units(quote.data as bigint, 6)} USDC`}</KV>
@@ -157,11 +171,21 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         )}
         {belowMin ? (
           <div className="alert" data-testid="trade-error">This amount is too small for every stock in the basket to fill. Try at least ${minBuyUsdc}.</div>
-        ) : quote.error && debounced > 0n && <div className="alert" data-testid="trade-error">{friendlyError(quote.error, errCtx)}</div>}
+        ) : quote.error && debounced > 0n && !(stale && staleRevert) && <div className="alert" data-testid="trade-error">{friendlyError(quote.error, errCtx)}</div>}
+        {stale && (
+          <div className="alert" data-testid="trade-stale">
+            {staleRevert
+              ? friendlyError(quote.error, errCtx)
+              : `Some basket prices haven't updated yet${errCtx.marketOpen ? '' : ' (the US market is closed)'}, so ${side === 'buy' ? 'buying' : 'selling'} may not go through. It resumes when prices refresh; you can redeem for the basket now.`}
+            {' '}<button className="link" data-testid="trade-stale-redeem" onClick={() => { setSide('redeem'); setAmount('') }}>Redeem instead →</button>
+          </div>
+        )}
         {tooCostly && <div className="alert">This trade costs more than the index fee plus {MAX_EXTRA_COST}%. Try a smaller amount.</div>}
         {noNav && !blocked && <div className="alert" data-testid="trade-no-nav">Bankr has no current NAV for this index, so the cost of a trade can't be checked. Buying and selling wait until it's back.</div>}
         {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
 
+        {firstTrade && <FirstTradeChecklist usdc={usdc.data} minUsdc={minBuy.data ?? undefined} />}
+        {!!address && amt > 0n && <GasWarning step={side} />}
         {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
           <TxButton
             phase={tx.phase}

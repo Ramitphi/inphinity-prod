@@ -18,13 +18,16 @@ export type FeedResponse = {
   source: 'ingest' | 'sample'
   /** Why the samples are shown, when they are. */
   note?: string
-  /** When the ingest job last stored stories. */
-  updatedAt?: string
+  /**
+   * When the ingest job last stored stories. In every response; null when nothing has been stored (or the store can't
+   * be read), so the Feed can always say how fresh the news is.
+   */
+  updatedAt: string | null
   generatedAt: string
 }
 
-const samples = (note: string): FeedResponse => ({
-  items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note, generatedAt: new Date().toISOString(),
+const samples = (note: string, updatedAt: string | null = null): FeedResponse => ({
+  items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note, updatedAt, generatedAt: new Date().toISOString(),
 })
 
 export async function GET(request?: Request): Promise<Response> {
@@ -37,8 +40,8 @@ export async function GET(request?: Request): Promise<Response> {
       const cutoff = Date.now() - WINDOW_DAYS * 86_400_000
       const items = (doc?.items ?? []).filter((s) => new Date(s.publishedAt).getTime() >= cutoff)
       body = items.length
-        ? { items, tagger: 'model', source: 'ingest', updatedAt: doc?.updatedAt, generatedAt: new Date().toISOString() }
-        : samples('No stories ingested yet')
+        ? { items, tagger: 'model', source: 'ingest', updatedAt: doc?.updatedAt ?? null, generatedAt: new Date().toISOString() }
+        : samples(doc ? `No stories in the last ${WINDOW_DAYS} days` : 'No stories ingested yet', doc?.updatedAt ?? null)
     } catch (e) {
       body = samples(`Could not read stored stories: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`)
     }

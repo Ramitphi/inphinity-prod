@@ -29,7 +29,7 @@ export function Indices() {
         </thead>
         <tbody>
           {isLoading && <tr><td colSpan={6}><span className="skel" style={{ width: '100%' }} /></td></tr>}
-          {!isLoading && shown.length === 0 && (
+          {!isLoading && !error && shown.length === 0 && (
             <tr><td colSpan={6} className="muted">No stock indexes yet. <Link to="/create">Create the first one →</Link></td></tr>
           )}
           {shown.map((i) => (
