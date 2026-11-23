@@ -15,7 +15,7 @@
  *   --signer / COMMUNITY_SIGNER      the address of the launch signer key whose private key goes in Vercel as
  *                                    COMMUNITY_SIGNER_KEY (generate it offline; only the address is needed here).
  *   --payee-share <percent>          default 20. --fee <percent> default 1.
- *   --metadata-uri <url>             the pad's branding link; default https://base.inphinity.trade/launchpad.json
+ *   --metadata-uri <url>             the pad's branding link; default https://inphinity.trade/launchpad.json
  *   --rpc-url / RPC_URL              default Base's public RPC.
  *   --id <n>                         skip registration and configure pad n (e.g. after a partial run).
  *   --standin <n>                    simulate mode only: the existing pad whose operator stands in to validate the

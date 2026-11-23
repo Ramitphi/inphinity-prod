@@ -15,7 +15,7 @@ import { BankrApiError, type IndexDetail } from './bankr.ts'
 import { memoryStore, type Store } from './store.ts'
 import { coinKey, roomKey } from './rooms.ts'
 import {
-  DEFAULT_OPENING_USD, MIN_INDEX_AGE_MS, SITE, coinFormProblem, coinMetadata, coinPoolKey, defaultCoinName, defaultCoinSymbol,
+  DEFAULT_OPENING_USD, MIN_INDEX_AGE_MS, METADATA_ORIGIN, OUR_ORIGINS, SITE, coinFormProblem, coinMetadata, coinPoolKey, defaultCoinName, defaultCoinSymbol,
   metadataUri, pairingProblems, parseLaunchpadId, parseMetadataUri, poolIdOf, splitLines, startFdvFor,
 } from './community.ts'
 import { NOT_SET_UP, authorizeRoute, authorizeRules, metadataHandler, type AuthorizeDeps } from './community-server.ts'
@@ -235,7 +235,7 @@ describe("Bankr's real handler with Inphinity's rules (a request captured from a
 
   test('signs the exact terms for the index creator: one-use nonce, 600 s deadline, the same terms hash the browser computed', async () => {
     const before = Math.floor(Date.now() / 1000)
-    const res = await authorizeRoute(env, post(), { ...fakes().deps, now: () => Date.now() })
+    const res = await authorizeRoute(env, post(), fakes().deps)
     expect(res.status).toBe(200)
     const out = (await res.json()) as { nonce: string; deadline: string; signature: string; paramsHash: string }
     expect(out.nonce).toMatch(/^0x[0-9a-f]{64}$/)
@@ -247,10 +247,10 @@ describe("Bankr's real handler with Inphinity's rules (a request captured from a
 
   test("returns Inphinity's readable refusals as they are", async () => {
     const notCreator = fakes({ detail: index({ creator: STRANGER }) })
-    const r = await authorizeRoute(env, post(), { ...notCreator.deps, now: () => Date.now() })
+    const r = await authorizeRoute(env, post(), notCreator.deps)
     expect(r.status).toBe(403)
     expect(((await r.json()) as { error: string }).error).toContain("Only MAG7's creator")
-    const us = await authorizeRoute(env, post({ 'x-vercel-ip-country': 'US' }), { ...fakes().deps, now: () => Date.now() })
+    const us = await authorizeRoute(env, post({ 'x-vercel-ip-country': 'US' }), fakes().deps)
     expect(us.status).toBe(451)
   })
 
@@ -270,9 +270,12 @@ describe('coin metadata', () => {
 
   test('the link the app builds parses back, and only our route counts', () => {
     const uri = metadataUri(MAG7, form)
-    expect(uri.startsWith(`${SITE}/api/coin-metadata?index=0x4A2F6e708868d503fd6401c24Dd13Bb44136591f&`)).toBe(true)
+    expect(uri.startsWith(`${METADATA_ORIGIN}/api/coin-metadata?index=0x4A2F6e708868d503fd6401c24Dd13Bb44136591f&`)).toBe(true)
     expect(parseMetadataUri(uri)).toEqual({ index: getAddress(MAG7), ...form })
-    expect(parseMetadataUri(uri.replace(SITE, 'https://evil.example'))).toBeNull()
+    // Any of our hosts (production apex and www, staging) counts; anything else doesn't.
+    for (const o of OUR_ORIGINS) expect(parseMetadataUri(uri.replace(METADATA_ORIGIN, o))).toEqual({ index: getAddress(MAG7), ...form })
+    expect(parseMetadataUri(uri.replace(METADATA_ORIGIN, 'https://evil.example'))).toBeNull()
+    expect(parseMetadataUri(uri.replace(METADATA_ORIGIN, 'https://inphinity.trade.evil.example'))).toBeNull()
     expect(parseMetadataUri('ipfs://bafy')).toBeNull()
   })
 

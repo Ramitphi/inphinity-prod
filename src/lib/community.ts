@@ -9,8 +9,15 @@ import { encodeAbiParameters, getAddress, isAddress, keccak256, type Address, ty
 import type { VolumeSplit } from '@bankr/launch-sdk'
 import type { IndexDetail, PoolKey } from './bankr.js'
 
-/** Production host (AGENTS.md). Metadata links point here even from previews, so a coin's link never dies with one. */
-export const SITE = 'https://base.inphinity.trade'
+/** Production host for links people open (AGENTS.md: inphinity.trade redirects to www). */
+export const SITE = 'https://inphinity.trade'
+/**
+ * Where new metadata links point. This is the host that serves the app directly, because a coin's link is fixed for
+ * good and some indexers don't follow redirects. Production even from previews, so a link never dies with one.
+ */
+export const METADATA_ORIGIN = 'https://www.inphinity.trade'
+/** Our hosts: production (apex and www) and staging. A metadata link on any of them is ours. */
+export const OUR_ORIGINS = ['https://inphinity.trade', 'https://www.inphinity.trade', 'https://base.inphinity.trade'] as const
 
 // ── Launchpad config ─────────────────────────────────────────────────────────────────────────────────────────────
 /**
@@ -85,14 +92,14 @@ export const MAX_METADATA_URI_BYTES = 2048
 export function metadataUri(index: Address, f: CoinForm): string {
   const q = new URLSearchParams({ index: getAddress(index), name: f.name, symbol: f.symbol })
   if (f.description) q.set('description', f.description)
-  return `${SITE}/api/coin-metadata?${q}`
+  return `${METADATA_ORIGIN}/api/coin-metadata?${q}`
 }
 
 /** The query of a metadata link, or null when it isn't one of ours. */
 export function parseMetadataUri(uri: string): { index: Address; name: string; symbol: string; description: string } | null {
   let u: URL
   try { u = new URL(uri) } catch { return null }
-  if (`${u.origin}${u.pathname}` !== `${SITE}/api/coin-metadata`) return null
+  if (!(OUR_ORIGINS as readonly string[]).includes(u.origin) || u.pathname !== '/api/coin-metadata') return null
   return parseMetadataQuery(u.searchParams)
 }
 
