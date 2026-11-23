@@ -28,7 +28,7 @@ export function Indices() {
         </thead>
         <tbody>
           {isLoading && <tr><td colSpan={6}><span className="skel" style={{ width: '100%' }} /></td></tr>}
-          {!isLoading && shown.length === 0 && (
+          {!isLoading && !error && shown.length === 0 && (
             <tr><td colSpan={6} className="muted">No stock indexes yet. <Link to="/create">Create the first one →</Link></td></tr>
           )}
           {shown.map((i) => (
@@ -70,7 +70,7 @@ export function IndexPage({ address }: { address: string }) {
   if (error || !d) return <div className="alert">Could not load this index: {error?.message ?? 'not found'}. <Link to="/">Back to indexes</Link></div>
   const mode = d.rebalance.mode === 'auto' ? `Auto (${d.rebalance.rule === 'drift' ? `on ${bps(d.rebalance.driftBps)} drift` : 'monthly'})` : MODE[d.rebalance.mode]
   const active = d.components.filter((c) => c.lifecycle === 'active')
-  const position = shares.data !== undefined ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
+  const position = shares.data !== undefined && d.navPerShareUsd !== null ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
   return (
     <>
       <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>

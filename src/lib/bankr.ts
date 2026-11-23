@@ -145,7 +145,8 @@ export type IndexSummary = {
   address: Address; name: string; symbol: string; imageUrl: string | null
   kind: 'stocks' | 'tokens' | 'mixed'; componentCount: number
   componentsPreview: { symbol: string; imageUrl: string | null }[]
-  strengthUsd: number; navUsd: number; change24hPct: number | null; vol24hUsd: number
+  /** `navUsd` is null when Bankr can't price part of the basket (AI12, 23 Nov 2026). */
+  strengthUsd: number; navUsd: number | null; change24hPct: number | null; vol24hUsd: number
   creator: Address; createdAt: string; tradingPaused: boolean
 }
 
@@ -157,12 +158,60 @@ export type IndexComponent = {
 
 export type IndexDetail = Omit<IndexSummary, 'componentsPreview' | 'componentCount' | 'tradingPaused'> & {
   description: string | null; feeRecipient: Address; rebalancer: Address; stockBearing: boolean
-  navPerShareUsd: number; navAsOf: string; circulatingSupplyRaw: string
+  /** Null when Bankr has no price for part of the basket (e.g. AI12 on 23 Nov 2026). */
+  navPerShareUsd: number | null; navAsOf: string; circulatingSupplyRaw: string
   feeBps: number; holderShareBps: number; fees: { totalBps: number; bankrBps: number; creatorBps: number; holdersBps: number }
   rebalance: { mode: 'off' | 'manual' | 'auto'; rule: string; driftBps: number; pending: unknown }
   plan: unknown
-  status: { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
+  /** Normalised by `normalizeStatus`: the block reasons are always readable text or null. */
+  status: IndexStatus
   components: IndexComponent[]
+}
+
+export type IndexStatus = { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
+
+/**
+ * A block reason as Bankr's API sends it. It was `string | null`; since Nov 2026 it can also be an object such as
+ * `{ kind: 'component', components: [{ address, symbol: 'SNDKc', state: 'multiplier_changed' }] }`.
+ */
+export type RawBlockReason = string | null | undefined | {
+  kind?: string; reason?: string; message?: string
+  components?: { address?: string; symbol?: string; state?: string }[]
+}
+
+const words = (s: string) => s.replace(/[_-]+/g, ' ').trim()
+
+/**
+ * Readable text for a block reason in either shape, e.g. "SNDK multiplier changed". Null when nothing is blocked.
+ * Never returns an object, so React can always render it.
+ */
+export function describeBlockReason(v: unknown): string | null {
+  if (v === null || v === undefined || v === false) return null
+  if (typeof v === 'string') return v.trim() ? words(v) : null
+  if (typeof v !== 'object') return typeof v === 'number' || typeof v === 'boolean' ? String(v) : null
+  const o = v as Exclude<RawBlockReason, string | null | undefined>
+  const comps = Array.isArray(o.components) ? o.components : []
+  const parts = comps
+    .map((c) => [c?.symbol ? c.symbol.replace(/c$/, '') : 'a basket token', c?.state ? words(String(c.state)) : 'not tradable'].join(' '))
+  if (parts.length) return parts.join(', ')
+  for (const k of ['reason', 'message', 'kind'] as const) if (typeof o[k] === 'string' && o[k]) return words(o[k])
+  return 'a basket token can\'t trade right now'
+}
+
+/** The index status with both block reasons turned into text, whatever shape the API used. */
+export function normalizeStatus(raw: unknown): IndexStatus {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    buysBlocked: describeBlockReason(s.buysBlocked),
+    sellsBlocked: describeBlockReason(s.sellsBlocked),
+    marketOpen: s.marketOpen !== false,
+    navStale: s.navStale === true,
+  }
+}
+
+/** An index detail from the API with its status normalised (and the NAV fields guarded against nulls). */
+export function normalizeIndex(raw: IndexDetail): IndexDetail {
+  return { ...raw, status: normalizeStatus((raw as { status?: unknown }).status), components: Array.isArray(raw.components) ? raw.components : [] }
 }
 
 export type EligibleComponent = {
@@ -228,7 +277,7 @@ export const bankrApi = {
     }
     return items
   },
-  getIndex: (address: string) => call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`),
+  getIndex: async (address: string) => normalizeIndex(await call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`)),
   components: async (kind: 'stocks' | 'tokens') =>
     (await call<{ components: EligibleComponent[] }>(`/indexes/components?chain=${CHAIN}&kind=${kind}`)).components,
   createConfig: () => call<CreateConfig>(`/indexes/create-config?chain=${CHAIN}`),
@@ -280,6 +329,9 @@ export const revertAbi = parseAbi([
   'error PartialFill(address token)',
   'error InsufficientPoolManagerFloat(address currency)',
   'error UnknownIndex(address vault)',
+  // Not in Bankr's published ABIs (Nov 2026). Selector 0x3b36a5b9 seen in quoter reverts on 23 Nov 2026 when every
+  // index reported navStale before the US open; keccak256("PriceStale(address)") matches. The address is a component.
+  'error PriceStale(address token)',
   // IndexVault
   'error ZeroShares()',
 ])

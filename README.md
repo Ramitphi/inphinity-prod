@@ -53,7 +53,9 @@ bun run dev
 ```
 
 Optional settings go in `.env.local` (see `.env.example`): `VITE_RPC_URL` (a Base RPC; the public one rate-limits)
-and `VITE_BUILDER_CODE` (from dashboard.base.org).
+and `VITE_BUILDER_CODE` (from dashboard.base.org), and `VITE_WALLETCONNECT_PROJECT_ID` (a public project id from
+cloud.reown.com; when set, the connect modal also offers WalletConnect for phone wallets). Browser wallets and
+Coinbase Wallet / Smart Wallet work without any setting.
 
 ### Checks that send nothing
 
@@ -92,7 +94,8 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 1. Import `Ramitphi/inphinity-prod` as a project (or point the existing inphinity project at it). Framework: Vite.
    Install command `bun install`, build command `bun run build`, output directory `dist`.
 2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
-   mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
+   mainnet RPC; the public one rate-limits), and optionally `VITE_WALLETCONNECT_PROJECT_ID` (cloud.reown.com; add the
+   site's domains to the project's allowlist there). None is secret: Vite puts them in the browser bundle.
 3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
 4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.

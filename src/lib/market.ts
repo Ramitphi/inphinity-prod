@@ -10,6 +10,17 @@ export function nyseStatus(now = new Date()) {
   return { open, label: open ? 'NYSE OPEN' : 'NYSE CLOSED' }
 }
 
+/**
+ * The dateline's market text. Indexes are not "24/7": a buy or sell needs fresh prices for every basket stock, and
+ * Bankr pauses trading (the list's `tradingPaused`) while they refresh, e.g. before the US open. Redeeming always works.
+ */
+export function marketLine(nyseOpen: boolean, p?: { paused: number; total: number }) {
+  const market = nyseOpen ? 'US market open' : 'US market closed'
+  if (p && p.total > 0 && p.paused === p.total) return `${market} · trading resumes when prices refresh · redeem anytime`
+  if (p && p.paused > 0) return `${market} · ${p.paused} of ${p.total} indexes paused while prices refresh · redeem anytime`
+  return nyseOpen ? `${market} · redeem anytime` : `${market} · trades fill while prices are fresh · redeem anytime`
+}
+
 export const masthead = (now = new Date()) =>
   now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()
 

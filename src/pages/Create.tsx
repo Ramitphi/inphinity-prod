@@ -11,6 +11,7 @@ import { bps, parse, ticker, units, usdK } from '../lib/format'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
 import { MAG7 } from '../lib/mag7'
 import { AmountInput, KV, useDebounced } from '../components/ui'
+import { GasWarning, LowUsdc } from '../components/Funding'
 
 type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
 type Pick = { address: string; bps: number }
@@ -270,7 +271,8 @@ export function Create() {
 
               {quote.data?.blockers.map((b) => <div key={b.code} className="alert">{describeBlocker(b)}</div>)}
               {quote.error && <div className="alert">{friendlyError(quote.error)}</div>}
-              {lowUsdc && <div className="alert">Not enough USDC on Base for the first buy.</div>}
+              {lowUsdc && <LowUsdc have={usdc.data} action="make the first buy" />}
+              {address && <GasWarning step="create" />}
               {!address && <div className="info">Connect a wallet to create the index.</div>}
               {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
               <div className="row-actions">
