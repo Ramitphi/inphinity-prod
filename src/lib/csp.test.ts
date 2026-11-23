@@ -47,10 +47,9 @@ describe('vercel.json security headers', () => {
     const connect = csp['connect-src'] ?? []
     expect(connect).toContain("'self'")
     expect(connect).toContain(origin(API)) // Bankr API (src/lib/bankr.ts)
-    expect(connect).toContain(origin(base.rpcUrls.default.http[0])) // Base RPC when VITE_RPC_URL is unset (src/config.ts)
+    // Reads go to /api/rpc ('self', DECISIONS §18) and fall back to viem's default Base RPC (src/config.ts)
+    expect(connect).toContain(origin(base.rpcUrls.default.http[0]))
     // ConnectKit looks up ENS names on Ethereum mainnet through viem's default mainnet RPC (its ensFallbackConfig)
     expect(connect).toContain(origin(mainnet.rpcUrls.default.http[0]))
-    const rpc = process.env.VITE_RPC_URL
-    if (rpc) expect(connect).toContain(origin(rpc))
   })
 })

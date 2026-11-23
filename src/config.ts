@@ -1,6 +1,8 @@
 /**
  * wagmi configuration. Inphinity runs on Base mainnet: Bankr index tokens live there (and on Robinhood Chain), not on
- * Base Sepolia. VITE_RPC_URL overrides the public Base RPC (recommended for production: the public one rate-limits).
+ * Base Sepolia. Reads go to /api/rpc, which forwards them to the private RPC in the server-side `RPC_URL` Secret
+ * (DECISIONS §18); if that fails (or under `bun run dev`, which has no API) they go to the public Base RPC. There is
+ * deliberately no VITE_ RPC setting: Vite would put the URL, and any key in it, in the browser bundle.
  *
  * Wallets (ConnectKit lists every connector here):
  * - injected(): browser extensions and in-app wallet browsers.
@@ -8,15 +10,16 @@
  * - walletConnect(): QR code / deep link for other phone wallets, only when VITE_WALLETCONNECT_PROJECT_ID is set
  *   (a public id from cloud.reown.com, not a secret). ConnectKit draws its own QR code, so wagmi's modal is off.
  */
-import { http, createConfig, type CreateConnectorFn } from 'wagmi'
+import { fallback, http, createConfig, type CreateConnectorFn } from 'wagmi'
 import { base } from 'viem/chains'
 import { coinbaseWallet, injected, walletConnect } from 'wagmi/connectors'
+import { RPC_MAX_BATCH, RPC_READ_METHODS } from './lib/rpc-methods'
 
 export const appChain = base
 
 const APP_NAME = 'Inphinity'
 const wcProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID?.trim()
-const origin = typeof window === 'undefined' ? 'https://base.inphinity.trade' : window.location.origin
+const origin = typeof window === 'undefined' ? 'https://inphinity.trade' : window.location.origin
 
 const connectors: CreateConnectorFn[] = [
   injected(),
@@ -35,5 +38,10 @@ if (wcProjectId) {
 export const config = createConfig({
   chains: [base],
   connectors,
-  transports: { [base.id]: http(import.meta.env.VITE_RPC_URL || undefined, { batch: true }) },
+  transports: {
+    [base.id]: fallback([
+      http('/api/rpc', { batch: { batchSize: RPC_MAX_BATCH }, methods: { include: [...RPC_READ_METHODS] } }),
+      http(undefined, { batch: true }),
+    ]),
+  },
 })

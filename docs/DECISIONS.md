@@ -571,11 +571,11 @@ CSP directives and why each host is there:
 - `img-src 'self' data: blob:`: the app shows no remote images (wallet and stock icons are inline SVG or data URIs).
   Not `https:`, so an injected `<img>` cannot carry data to an arbitrary host.
 - `connect-src`, from the code and the built bundle (`grep` of `dist/assets/*.js`, then the requests Playwright saw):
-  - `'self'`: `/api/feed`, `/api/recommend`.
+  - `'self'`: `/api/feed`, `/api/recommend`, and (since §18) `/api/rpc`, the read-only RPC proxy the browser uses.
   - `https://api.bankr.bot`: indexes, quotes, quote-create (`src/lib/bankr.ts`).
   - `https://mainnet.base.org`: viem's default Base RPC, used because `VITE_RPC_URL` is unset in production (the
-    production bundle hash matched a local build with no env on 23 Nov). **If `VITE_RPC_URL` is set, add its origin
-    here** (README and `.env.example` say so).
+    production bundle hash matched a local build with no env on 23 Nov). **Update (23 Nov release):** §18 removed
+    `VITE_RPC_URL`; the browser reads through `/api/rpc` (`'self'`) and falls back to this host, so it stays.
   - `https://ethereum.reth.rs`: ConnectKit 1.9.2 looks up the connected address's ENS name on Ethereum mainnet
     through its own fallback config, which uses viem's default mainnet RPC (this host in viem 2.57.5). Without it
     the header button still works but every page logs blocked requests. It already happens in production today;
@@ -864,3 +864,58 @@ many distinct rule sets at once some cards follow the rules until their retry (o
    set it as `BANKR_RECOMMEND_KEY` in Vercel (Production + Preview). Keep `BANKR_LLM_KEY` for the ingest job.
 2. Vercel → Firewall → add a rate-limit rule: path `/api/recommend`, 30 requests per 60 s per IP, action 429 (or deny).
 3. Optional: set `RECOMMEND_DAILY_USD` (default 1) below the new key's Bankr budget.
+## 18. Keep the Base RPC key server-side: a read-only `/api/rpc` proxy (23 Nov 2026; built, awaiting Ramit's Vercel step)
+
+**Prompt (Ramit):** use a private Base RPC provider (the public `mainnet.base.org` rate-limits), without its key ever
+reaching the browser. Until now `src/config.ts` read `VITE_RPC_URL`, and Vite inlines every `VITE_` value into the
+bundle, so a URL like `https://base-mainnet.g.alchemy.com/v2/<key>` would have been public. (Production has been on the
+public RPC, so no key has leaked.)
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Public `VITE_` key, locked to our domain on the provider's dashboard | No server code; lowest latency | The key is in the bundle; an Origin allowlist only stops browsers (any script can send our Origin header), so anyone can burn the quota; rotating means a redeploy |
+| **B. Proxy in a Vercel Function (`/api/rpc`), key in a server-only Secret** | The key never leaves the server; we choose which methods are allowed; per-IP limit; rotate in Vercel without a rebuild; falls back to the public RPC | One more hop (~tens of ms); function invocations count against Vercel usage; the proxy itself must not become an open relay |
+| C. Provider JWTs (short-lived signed tokens minted by a function) | Browser talks to the provider directly | Provider-specific (Alchemy/QuickNode differ); still needs a function to mint; more moving parts for a read-only app |
+
+**Chosen: B.** How it works (`api/rpc.ts` → `src/lib/rpc-proxy.ts`, allowlist in `src/lib/rpc-methods.ts`):
+- Forwards JSON-RPC to `RPC_URL` (Secret, no `VITE_` prefix), or the public Base RPC when unset.
+- **Read methods only:** `eth_chainId`, `net_version`, `eth_blockNumber`, `eth_call`, `eth_getBalance`, `eth_getCode`,
+  `eth_getTransactionCount`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getBlockByNumber`,
+  `eth_estimateGas`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`. What the app calls today: `eth_call`
+  (reads, multicalls, simulations, balances), `eth_chainId`, and `waitForTransactionReceipt`'s
+  `eth_blockNumber`/`eth_getTransactionReceipt`/`eth_getTransactionByHash`/`eth_getBlockByNumber`; the fee/nonce/gas
+  reads are viem's own and harmless. No `eth_sendRawTransaction` (wallets send transactions themselves), no
+  `debug_`/`trace_`/`admin_`, no `eth_getLogs` (unused; it is the expensive one). Other methods get a per-item
+  JSON-RPC error without reaching the provider.
+- **Batches** up to 50 calls (the browser transport batches at 50), bodies up to 64 KB, fresh ids upstream so answers
+  can't mix.
+- **Abuse:** Origin (or Referer) must be one of the site's hosts (`https://inphinity.trade`, `https://www.inphinity.trade`,
+  `https://base.inphinity.trade`; updated in the 23 Nov release for the domain move in PR #23), the deployment's own
+  origin (previews), or one in `RPC_ALLOWED_ORIGINS`; requests with neither header pass, since browsers always send Origin on a cross-site POST,
+  so only non-browser clients lack it, and those are rate-limited like everyone else. A best-effort per-instance limit
+  of 600 calls per IP per minute (the approach of `api/recommend.ts` on PR #18, copied, not imported). The outer limits
+  are the provider's quota and, if needed, a Vercel WAF rule.
+- **No leaks:** 10 s timeout; `cache-control: no-store`; an upstream HTTP error or timeout becomes a generic 502; upstream
+  error text has the URL, host and any key-length path or query segment replaced by `[redacted]`; revert data (hex)
+  passes through so the app still decodes errors.
+- **Browser:** `fallback([http('/api/rpc', batch 50, allowlisted methods), http()])`. If `/api/rpc` fails (or under
+  `bun run dev`, which has no API routes) reads go to the public RPC, so `https://mainnet.base.org` must stay in the
+  CSP's `connect-src` (PR #19 already has it, plus `'self'` for `/api/rpc`).
+- **Upstream auth (provider: Infura):** each upstream request carries `Origin: RPC_ORIGIN` (default
+  `https://inphinity.trade`, production since PR #23; it was `https://base.inphinity.trade` on the PR branch), because
+  the key has an Origins allowlist and a server-side fetch sends no Origin
+  of its own (checked: Node 22's fetch sends a manually set Origin). With `RPC_SECRET` set (Infura's "Require API key
+  secret"), it also sends `Authorization: Basic base64(':' + RPC_SECRET)`. Credentials embedded in `RPC_URL`
+  (`https://:secret@…`) are moved into that header, since Node's fetch refuses URLs with credentials. The secret and
+  its Basic value are scrubbed like the key. With the key now server-only, the Origins allowlist is a weak extra (any
+  server can send that header); the API key secret is the real lock.
+- `VITE_RPC_URL` is **removed**, not kept as a "public override": the easiest way to leak a key is a variable that
+  accepts one. Scripts in `scripts/` keep reading `process.env.RPC_URL` directly.
+
+**Ramit's steps:** delete `VITE_RPC_URL` in Vercel if it was ever set (and rotate that key, since it was in a bundle).
+In Infura: enable Base Mainnet for the key, turn on "Require API key secret", optionally allowlist only the proxy's
+JSON-RPC methods, and set a daily cap. In Vercel: `RPC_URL` (`https://base-mainnet.infura.io/v3/<API_KEY>`) and
+`RPC_SECRET` as Secrets for Production and Preview. If Infura rejects proxied calls because of the Origins allowlist,
+remove that restriction for this key: it is server-only now.
