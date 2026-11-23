@@ -1008,3 +1008,28 @@ blocked by location.
 **Wording:** "The AI chose this index, out of 5 choices that keep your rules. How sure: only just, it was a close call.
 Second choice: do nothing." Confidence words: "fairly sure" / "leaning this way, not certain" / "only just, it was a
 close call". Runner-up "skip it" became "do nothing".
+
+## 22. Feed tabs: Moves, Maybe, News (24 Nov 2026; asked by Ramit, built)
+
+**Prompt (Ramit, manual check on staging):** cards with no move ("Only Strategy fits", "Worth knowing, not buying") sat
+between real Buy and Create cards. "Place those cards up which have any actionable", then "can we have three tabs to
+sort them out".
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| One list, sorted by group (moves first), a divider before "no move" | Everything on one page | A long scroll before the news; the source mix and "newest first" only hold inside each group |
+| **Three tabs (chosen by Ramit)** | The first screen is only moves; each tab says what it holds; counts show what's waiting | One more tap to see the rest; a tab can be empty |
+
+**Built:** `tabOf()` and `openTab()` in `src/lib/feed-order.ts` (pure, tested).
+- **Moves:** a Buy or Create with a solid button. That means the AI was sure enough (≥ 0.55), and for a Buy the index
+  holds ≥ 25% in the story's companies.
+- **Maybe:** a close call or loose fit (the §15 "Worth knowing" cards), or "Blocked by your rules" with a one-click fix.
+- **News:** the AI chose to skip, a block that no rule change fixes, or no stock on Base.
+
+The tab never changes what a card proposes, only where it is listed. Within a tab: newest first, the source mix and
+the "N more from …" hold-back as before. The repeat rule (§15) runs on the tab's own order, so a repeated index stays in
+Moves with its "again" note. The Feed opens on the first tab with cards. Counts are shown on each tab, with a one-line
+note on what it holds and an empty-state line.
+

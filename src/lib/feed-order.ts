@@ -100,6 +100,25 @@ export function ctaPlan(cards: CtaInput[], window = REPEAT_WINDOW): Cta[] {
   })
 }
 
+/**
+ * The Feed's three tabs (DECISIONS §22). move: a Buy or Create with a solid button. maybe: a move shown quietly (close
+ * call, loose fit) or a rule block with a one-click fix. news: nothing to do (the AI chose to skip, a block no rule change
+ * fixes, no stock on Base). The tab never changes what a card proposes, only where it is listed.
+ */
+export type FeedTab = 'move' | 'maybe' | 'news'
+export const FEED_TABS: readonly FeedTab[] = ['move', 'maybe', 'news']
+
+export function tabOf(c: CtaInput & { fixes?: number }): FeedTab {
+  if (c.kind === 'buy' || c.kind === 'create') return ctaPlan([c])[0].level === 'strong' ? 'move' : 'maybe'
+  if (c.kind === 'blocked' && (c.fixes ?? 0) > 0) return 'maybe'
+  return 'news'
+}
+
+/** The tab to show: the one the person picked, else the first with any cards (Moves when all are empty). */
+export function openTab(counts: Record<FeedTab, number>, picked: FeedTab | null): FeedTab {
+  return picked ?? FEED_TABS.find((t) => counts[t] > 0) ?? 'move'
+}
+
 /** "Updated 3 days ago" and whether the news may be out of date (older than `staleHours`). */
 export function freshness(updatedAt: string | null | undefined, now = Date.now(), staleHours = 24) {
   if (!updatedAt || !Number.isFinite(Date.parse(updatedAt))) return { text: 'Update time unknown', stale: true }

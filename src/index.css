@@ -116,6 +116,8 @@ table.board { width: 100%; border-collapse: collapse; }
 .seg button { padding: 9px; text-align: center; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: #fff; border: 0; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--ink); }
 .seg button.on { background: var(--ink); color: #fff; }
+.feed-tabs { grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--ink); margin: 14px 0 6px; }
+.feed-tab-n { opacity: .7; }
 .field { border: 1px solid var(--ink); display: flex; align-items: center; margin: 6px 0 12px; background: #fff; }
 .field.bad { border-color: var(--down); }
 .field .num-wrap { flex: 1; min-width: 0; }
