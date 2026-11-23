@@ -13,6 +13,7 @@ import { memoryStore, storeFromEnv, KEYS } from './store.ts'
 import { authorized } from './cron-auth.ts'
 import { DEFAULT_MANDATE, explainBasket, firstBuyFor, indexName } from './mandate.ts'
 import { TAG_VERSION, decisionRequest, type NewsItem } from './news.ts'
+import { isTransient } from './gateway.ts'
 
 // ── Sources ──────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('sources', () => {
@@ -113,13 +114,13 @@ const NOW = new Date('2026-11-17T00:00:00Z')
 const RSS = (items: { title: string; url: string; at: string; text: string }[]) =>
   `<rss><channel>${items.map((i) => `<item><title>${i.title}</title><link>${i.url}</link><pubDate>${new Date(i.at).toUTCString()}</pubDate><description>${i.text}</description></item>`).join('')}</channel></rss>`
 
-type Mock = { calls: string[]; fail?: RegExp; rss: string; submissions: unknown; tagTheme?: number }
+type Mock = { calls: string[]; fail?: RegExp; failStatus?: number; rss: string; submissions: unknown; tagTheme?: number }
 function mockFetch(m: Mock): typeof fetch {
   // oxlint-disable-next-line require-await -- a fetch stand-in must return a promise
   return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const url = input instanceof Request ? input.url : input.toString()
     m.calls.push(url)
-    if (m.fail?.test(url)) return new Response('boom', { status: 500 })
+    if (m.fail?.test(url)) return new Response('boom', { status: m.failStatus ?? 500 })
     if (url.startsWith('https://api.bankr.bot/indexes/components')) {
       return Response.json({ components: [
         { symbol: 'NVDAc', name: 'NVIDIA Corporation', isStock: true, eligible: true },
@@ -221,9 +222,9 @@ describe('runIngest', () => {
     expect(agg.runs.count).toBe(2)
   })
 
-  test('a failing source is reported and the rest still run; failing items are retried, then given up', async () => {
+  test('a failing source is reported and the rest still run; permanently failing items are retried, then given up', async () => {
     const store = memoryStore()
-    const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions, fail: /\/v1\/messages$|CIK0000723125/ }
+    const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions, fail: /\/v1\/messages$|CIK0000723125/, failStatus: 400 }
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
       const run = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: () => new Date(NOW.getTime() + i * 900_000), secPerSecond: 1000, llmPerSecond: 1000 })
       expect(run.errors.some((e) => e.startsWith('sec MU'))).toBe(true)
@@ -233,6 +234,34 @@ describe('runIngest', () => {
     const state = store.data[KEYS.state] as StateDoc
     expect(Object.keys(state.attempts)).toEqual([])
     expect(Object.keys(state.seen)).toHaveLength(2)
+  })
+
+  test('rate limits (429) and server errors never use up an item\'s attempts: it is stored once the gateway recovers', async () => {
+    const store = memoryStore()
+    const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions: { filings: { recent: { accessionNumber: [], acceptanceDateTime: [], form: [], items: [], primaryDocument: [], reportDate: [] } } }, fail: /\/v1\/systemone$/, failStatus: 429 }
+    const at = (i: number) => () => new Date(NOW.getTime() + i * 900_000)
+    for (let i = 0; i < MAX_ATTEMPTS + 2; i++) {
+      m.failStatus = i % 2 ? 503 : 429
+      const run = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(i), secPerSecond: 1000, llmPerSecond: 1000 })
+      expect(run.outcomes.failed).toBe(1)
+      const state = store.data[KEYS.state] as StateDoc
+      expect(state.seen).toEqual({}) // not given up
+      expect(state.attempts).toEqual({}) // and not counted
+    }
+    expect((store.data[KEYS.metrics] as MetricsDoc).stories.every((s) => s.transient)).toBe(true)
+    m.fail = undefined
+    const ok = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(MAX_ATTEMPTS + 2), secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(ok.outcomes.stored).toBe(1)
+  })
+
+  test('isTransient: 429, 5xx, timeouts and network errors; not 4xx or bad replies', () => {
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 429: slow down'))).toBe(true)
+    expect(isTransient(new Error('Bankr LLM Gateway /v1/messages HTTP 502: bad gateway'))).toBe(true)
+    expect(isTransient(new Error('SEC 503 https://www.sec.gov/x'))).toBe(true)
+    expect(isTransient(Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }))).toBe(true)
+    expect(isTransient(new TypeError('fetch failed'))).toBe(true)
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 400: bad request'))).toBe(false)
+    expect(isTransient(new Error('summary failed the checks'))).toBe(false)
   })
 
   test('without the gateway key nothing is tagged or stored, and the run says why', async () => {

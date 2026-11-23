@@ -536,8 +536,73 @@ information available." This revises §9's "a model tags; code decides".
 **Cost guard:** the CDN caches `/api/recommend?m=<rule set>&v=<stories version>` for 15 min; a daily cap
 (`RECOMMEND_DAILY_USD`, default $1, tracked in Blob per UTC day) stops calls after it's spent and the cards fall back to
 the rules; Bankr's own per-key daily budget is the outer limit. Bankr allows 60 requests/minute per key: a burst of
-distinct rule sets can hit it; failed picks fall back to the rules for that story.
+distinct rule sets can hit it; failed picks fall back to the rules for that story. **Hardened on 23 Nov: see §12.**
 
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. Make `/api/recommend` hard to abuse (23 Nov 2026; built, awaiting Ramit's Vercel/Bankr steps)
+
+**Finding (23 Nov review, verified live):** anyone could make the AI picks spend Ramit's money and starve the Feed.
+1. `v` was free text that only busted the CDN cache: `?m=<valid>&v=<random>` was `x-vercel-cache: MISS` every time,
+   and each miss ran up to 40 decision-model calls.
+2. `m` accepted any cap 100–10000, any amount 0–1e6 and any number of tickers, so endless distinct cache keys.
+3. The daily cap read the spend once and wrote `spend + cost` once at the end: N parallel requests all saw the same
+   spend and overwrote each other (undercounting up to N×).
+4. A call whose price was unknown (pricing fetch failed, model not listed) counted $0.
+5. Picks and ingest shared `BANKR_LLM_KEY` and its 60 requests/minute; a burst of picks made ingest calls fail with 429,
+   and an item failing 3 runs was marked seen and dropped forever: an attacker could make the Feed lose stories.
+
+**Options weighed for the spend counter:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Blob only: reserve before calling, settle after, plus a lock-based global throttle and a per-request cap** | No new integration; with the throttle at most one uncached run per 15 s goes, so concurrent overshoot is bounded by one batch | Blob has no compare-and-set: two runs that claim the lock within the same ~300 ms window can both go (rare; each is capped at 12 calls) |
+| B. Upstash Redis / Vercel KV `INCRBYFLOAT` | A real atomic counter and an atomic `SET NX PX` lock | A new paid integration and secret Ramit hasn't approved |
+| C. Rely on Bankr's per-key daily budget only | Nothing to build | The budget is shared with whatever else uses the key; no protection for ingest |
+
+**Built: A**, with C as the outer limit (a dedicated key with its own Bankr budget). **B is the upgrade path** if logs
+ever show two runs in one throttle window: swap the lock and spend documents for `SET recommend:lock <id> NX PX 15000`
+and `INCRBYFLOAT recommend:spend:<day>`; the code's shape (reserve → call → settle) stays the same. Ramit decides.
+
+**What changed:**
+- **`v` is bound to the stored stories.** The route reads the stories doc anyway (cached 30 s per instance, re-read at
+  most every 5 s on a mismatch) and answers only when `v` equals its `updatedAt`. Otherwise: no model call, an empty
+  set with a note and `version`, cached 60 s. The Feed asks once more with that version (its own `/api/feed` copy can
+  be a few minutes behind).
+- **`m` is canonical and small** (`canonicalMandate`, `mandateKey`, `parseMandateKey` in `src/lib/recommend.ts`):
+  interests de-duplicated and sorted; never-hold limited to the 12 known Bankr stock symbols (`UNIVERSE`), sorted and
+  de-duplicated; the cap snapped to 5% steps in 10–50% (the rule editor offers 20–50%); the bet rounded down to
+  $10/25/50/100/250/500/1000/5000 (so a bet under Bankr's $100 seed stays under it). The server accepts a key only when
+  re-encoding its canonical form gives the same string (400 otherwise, cached an hour). Snapping changes only what the
+  model is told: the browser applies the person's exact rules to every card (applyPick re-checks every option). A
+  never-hold stock outside UNIVERSE (a newly listed one) is not sent; if the model picks an option holding it, the
+  browser falls back to the rules for that card.
+- **Spend is reserved before calling** (`src/lib/recommend-server.ts`): the batch's worst case (4k input + 500 output
+  tokens per call at the higher of the list price and a fallback of $1/$5 per million) is written first, then settled
+  to the counted cost on a fresh read. A call with unknown price counts at the fallback price; a reply without usage, or
+  a timeout, counts the worst case. Never 0.
+- **Global throttle and per-request cap:** at most 12 model calls per request (`MAX_ASK`; the rest follow the rules)
+  and one uncached run per 15 s across instances (`MIN_INTERVAL_MS`; 12 per 15 s = 48/min, under Bankr's 60), claimed
+  through `feed/recommend-lock.json` (write, wait 300 ms, read back; last writer wins). A busy answer carries
+  `retryAfterMs` and is cached 5 s; the Feed waits and asks again, twice at most. Test: 10 concurrent runs on one store
+  → exactly one runs; spend stays within the cap plus one batch's estimate.
+- **Separate key:** the route reads `BANKR_RECOMMEND_KEY` first, then `BANKR_LLM_KEY`. With its own Bankr daily budget
+  and rate limit, a burst of picks can no longer starve ingest.
+- **Ingest survives 429s** (`src/lib/ingest.ts`, `isTransient` in `gateway.ts`): HTTP 429, 5xx, timeouts, aborts and
+  network errors don't count toward `MAX_ATTEMPTS`; the item is retried next run (metric `transient: true`) until it
+  leaves the 72 h lookback. Only permanent failures (4xx, bad replies) give up after 3.
+- **Per-IP:** a best-effort in-memory limit (30 requests/min per IP per instance, 429). The real limit is a Vercel
+  WAF rule (Ramit, below).
+- **Error bodies:** upstream error text is logged server-side and no longer returned by `/api/recommend` or
+  `/api/feed`.
+
+**Trade-off accepted:** right after new stories land, people with different rule sets are answered one per 15 s; with
+many distinct rule sets at once some cards follow the rules until their retry (or the next visit) gets a pick.
+
+**Ramit (Vercel / Bankr):**
+1. Bankr: create a key with only the LLM Gateway permission and its own daily budget (e.g. $2) at bankr.bot/api-keys;
+   set it as `BANKR_RECOMMEND_KEY` in Vercel (Production + Preview). Keep `BANKR_LLM_KEY` for the ingest job.
+2. Vercel → Firewall → add a rate-limit rule: path `/api/recommend`, 30 requests per 60 s per IP, action 429 (or deny).
+3. Optional: set `RECOMMEND_DAILY_USD` (default 1) below the new key's Bankr budget.

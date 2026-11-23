@@ -46,3 +46,28 @@ export function costOf(p: Pricing, model: string, inputTokens = 0, outputTokens 
 export function scrub(msg: string, key: string): string {
   return (key ? msg.split(key).join('[key]') : msg).slice(0, 200)
 }
+
+/**
+ * A deliberately high price for spend caps when the model's list price is unknown (pricing fetch failed or the model
+ * isn't listed): about 10× the decision model's input price and a mid-tier chat model's output price. Never 0, so a
+ * cap still trips when pricing is missing.
+ */
+export const FALLBACK_PRICE = { input: 1, output: 5 } as const
+
+/** Cost for a spend cap: list price when known, FALLBACK_PRICE otherwise. Never undefined. */
+export function costForCap(p: Pricing, model: string, inputTokens = 0, outputTokens = 0): number {
+  const r = p[model] ?? FALLBACK_PRICE
+  return (inputTokens * r.input + outputTokens * r.output) / 1e6
+}
+
+/**
+ * Whether a failed call is worth retrying later rather than counting against an item: rate limits (HTTP 429),
+ * server errors (5xx), timeouts, aborts and network failures. Errors carry their status as "HTTP 503" or "SEC 429"
+ * (see news.ts, summarize.ts, sources.ts).
+ */
+export function isTransient(e: unknown): boolean {
+  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return true
+  const msg = e instanceof Error ? e.message : String(e)
+  if (/\b(?:HTTP|SEC) (?:429|5\d\d)\b/.test(msg)) return true
+  return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|network/i.test(msg)
+}

@@ -40,7 +40,9 @@ export async function GET(request?: Request): Promise<Response> {
         ? { items, tagger: 'model', source: 'ingest', updatedAt: doc?.updatedAt, generatedAt: new Date().toISOString() }
         : samples('No stories ingested yet')
     } catch (e) {
-      body = samples(`Could not read stored stories: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`)
+      // The reason goes to the server log only; the public note stays generic.
+      console.error(`feed read failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`)
+      body = samples('Could not read stored stories')
     }
   }
   return new Response(JSON.stringify(body), {
