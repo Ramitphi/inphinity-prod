@@ -120,14 +120,23 @@ export function IndexPage({ address }: { address: string }) {
       </div>
       {tradable && d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
       {tradable && d.status.sellsBlocked && <div className="alert">Sells are paused: {d.status.sellsBlocked}. Redeeming still works.</div>}
-      {tradable && d.status.navStale && <div className="alert">Some prices are not fresh; trades wait until they are. Redeeming still works.</div>}
+      {/* One message when prices are stale: Bankr's contracts refuse buys and sells (PriceStale), so the "trades still fill"
+          line below would contradict it. The flag is set per index by Bankr; when it's up, it's usually up on every index. */}
+      {tradable && d.status.navStale && (
+        <div className="alert" data-testid="prices-stale">
+          {d.status.marketOpen
+            ? <>Some stock prices haven’t updated yet, so Bankr has paused buying and selling for now.</>
+            : <>Stock prices haven’t updated since the US market closed, so Bankr has paused buying and selling. This usually affects every stock index at once.</>}
+          {' '}Trading resumes when prices refresh. You can redeem for the basket now.
+        </div>
+      )}
       {!tradable && (
         <div className="info" data-testid="not-stock-only">
           Inphinity lists only indexes made entirely of tokenized stocks; this one also holds other tokens, so buying and
           selling it are not offered here. If you hold it, you can still redeem it for its basket.
         </div>
       )}
-      {!d.status.marketOpen && d.stockBearing && (
+      {!d.status.marketOpen && d.stockBearing && !d.status.navStale && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
       )}
       <div className="split">
