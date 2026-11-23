@@ -67,10 +67,18 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~07:16 (01:46, 17 Nov) | **Cards in plain words, and distinct index names** (Ramit: "more humanized", "8 of 10 have the same name"). "Why these stocks" now reads as sentences with company names ("This story is about Alphabet, so it gets the biggest share. Meta plays a smaller part…"); tickers show the company name on hover. Every Create card was "{Theme} Watch"; now the index is named after the story's topic (2–4 words the summariser writes, e.g. "Gemini Regional Voices"), else its lead companies and theme ("Palantir & Microsoft AI Software"), with a ticker from the top two holdings (PLTRMSFT). Stored stories get a topic in the same refresh pass as re-tagging (one ~150-token call each). Refusals name the company ("Only NVIDIA fits"). Playwright with production's stories as the next run should leave them: 1 Create ("Gemini Regional Voices"), 2 Buy, 9 single-company refusals. No transactions sent | [PR #14](https://github.com/Ramitphi/inphinity-prod/pull/14) |
 | ~07:26 (01:56, 17 Nov) | **Decision (Ramit): the AI picks the move, within the rules** (DECISIONS §11; revises §9). Code lists the options that keep the rules (compliant indexes holding any of the story's companies, a new basket, skip); `gemini-decision-1` chooses for the person's interests, never-hold list, cap and bet; code re-checks (cap, 1% floor, 2–20 names; unknown choice → the rules' proposal). New `api/recommend.ts`, CDN-cached per rule set, daily cap `RECOMMEND_DAILY_USD` (default $1). One-company stories can now be offered an index that holds the company. Cards say "AI pick", how sure, and the runner-up. Tests: 48 pass. Playwright with production's stories and options computed against live Bankr indexes (the model's choice simulated; gateway not reachable from the session): Buy/Create/"Worth knowing, not buying" cards, 1280 and 390 px. No transactions sent | [PR #14](https://github.com/Ramitphi/inphinity-prod/pull/14) |
 
+
+### Monday 23 November
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~21:20 (15:50) | **Domains (Ramit): `inphinity.trade` is production, `base.inphinity.trade` is staging.** Checked from the session: `inphinity.trade` answers 308 to `www.inphinity.trade`, which serves this project (same build as base.inphinity.trade; `/api/feed` returns stories). AGENTS.md's production check now covers both hosts; README deploy notes, and the Feed's User-Agent, point at `inphinity.trade`. No transactions sent | this PR |
+
 ## Open items
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
 - [ ] Confirm whether MAG7 (`0x4a2f…591f`, creator `0xf762…0abb`) is Ramit's
+- [x] Domains: `inphinity.trade` (production, redirects to www) and `base.inphinity.trade` (staging) on this project (23 Nov)
 - [ ] Deploy to Vercel (www.inphinity.trade) with VITE_BUILDER_CODE and VITE_RPC_URL; check the `inphinity_geo` cookie is set (middleware live)
 - [ ] Re-render the launch video with the new copy
 - [ ] Ramit: review the restricted-countries list (`src/lib/geo.ts`) and the `/disclosures` text, ideally with counsel
