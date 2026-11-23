@@ -13,7 +13,7 @@
  */
 import { get, put } from '@vercel/blob'
 
-export const KEYS = { stories: 'feed/stories.json', state: 'feed/state.json', metrics: 'feed/metrics.json', recommendSpend: 'feed/recommend-spend.json' } as const
+export const KEYS = { stories: 'feed/stories.json', state: 'feed/state.json', metrics: 'feed/metrics.json', recommendSpend: 'feed/recommend-spend.json', recommendLock: 'feed/recommend-lock.json' } as const
 
 export interface Store {
   read<T>(key: string): Promise<T | null>

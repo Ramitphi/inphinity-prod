@@ -4,7 +4,8 @@ import { EXPLORER, ago, bps, short, ticker, units, usdK, usdN } from '../lib/for
 import { useIndex, useIndexes, useShareBalance } from '../hooks/bankr'
 import { Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
-import type { IndexDetail } from '../lib/bankr'
+import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
+import { BankrApiError, isStockOnly, type IndexDetail } from '../lib/bankr'
 
 const SHADES = ['#0a0a0a', '#4a4a4a', '#7a7a7a', '#a5a5a5', '#cfcfcf', '#2a2a2a', '#5f5f5f', '#909090', '#bababa', '#e2e2e2']
 
@@ -28,7 +29,7 @@ export function Indices() {
         </thead>
         <tbody>
           {isLoading && <tr><td colSpan={6}><span className="skel" style={{ width: '100%' }} /></td></tr>}
-          {!isLoading && shown.length === 0 && (
+          {!isLoading && !error && shown.length === 0 && (
             <tr><td colSpan={6} className="muted">No stock indexes yet. <Link to="/create">Create the first one →</Link></td></tr>
           )}
           {shown.map((i) => (
@@ -63,14 +64,43 @@ export function Indices() {
 
 const MODE: Record<IndexDetail['rebalance']['mode'], string> = { off: 'Off (weights drift)', manual: 'Manual (creator proposes)', auto: 'Auto' }
 
+/**
+ * `/index/<address>`. Full page and TradeBox only for stock-only indexes whose API address matches the route; other
+ * Bankr indexes are read-only with Redeem; when the API fails, an onchain Redeem view (which checks the address is a
+ * Bankr vault and otherwise shows not-found).
+ */
 export function IndexPage({ address }: { address: string }) {
   const { data: d, isLoading, error } = useIndex(address)
   const shares = useShareBalance(address as Address)
   if (isLoading) return <div className="empty"><span className="skel" style={{ width: '60%' }} /></div>
-  if (error || !d) return <div className="alert">Could not load this index: {error?.message ?? 'not found'}. <Link to="/">Back to indexes</Link></div>
+  if (error || !d) {
+    const notListed = error instanceof BankrApiError && error.status === 404
+    return (
+      <RedeemOnchain
+        address={address as Address}
+        notice={notListed ? (
+          <div className="info" data-testid="api-not-listed">Bankr's API does not list this index, so Inphinity shows only Redeem, read directly from the contract on Base.</div>
+        ) : (
+          <div className="alert" data-testid="api-down">
+            Bankr's API is unavailable right now{error ? ` (${error.message})` : ''}, so prices, the basket table and trading are off.
+            Redeem still works directly against the index contract on Base.
+          </div>
+        )}
+      />
+    )
+  }
+  if (d.address.toLowerCase() !== address.toLowerCase()) {
+    return (
+      <RedeemOnchain
+        address={address as Address}
+        notice={<div className="alert" data-testid="api-mismatch">Bankr's API returned data for a different address, so trading is off. Redeem works directly against the contract at this address.</div>}
+      />
+    )
+  }
+  const tradable = isStockOnly(d, address)
   const mode = d.rebalance.mode === 'auto' ? `Auto (${d.rebalance.rule === 'drift' ? `on ${bps(d.rebalance.driftBps)} drift` : 'monthly'})` : MODE[d.rebalance.mode]
   const active = d.components.filter((c) => c.lifecycle === 'active')
-  const position = shares.data !== undefined ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
+  const position = shares.data !== undefined && d.navPerShareUsd !== null ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
   return (
     <>
       <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>
@@ -88,11 +118,14 @@ export function IndexPage({ address }: { address: string }) {
         <div className="stat">Volume 24h<b>{usdK(d.vol24hUsd)}</b></div>
         <div className="stat">Index fee<b>{bps(d.feeBps)}</b></div>
       </div>
-      {d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
-      {d.status.sellsBlocked && <div className="alert">Sells are paused: {d.status.sellsBlocked}. Redeeming still works.</div>}
-      {d.status.navStale && <div className="alert">Some prices are not fresh; trades wait until they are. Redeeming still works.</div>}
-      {d.kind !== 'stocks' && (
-        <div className="info">This index also holds crypto tokens. Inphinity lists only indexes made entirely of tokenized stocks, but you can still trade or redeem it here.</div>
+      {tradable && d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
+      {tradable && d.status.sellsBlocked && <div className="alert">Sells are paused: {d.status.sellsBlocked}. Redeeming still works.</div>}
+      {tradable && d.status.navStale && <div className="alert">Some prices are not fresh; trades wait until they are. Redeeming still works.</div>}
+      {!tradable && (
+        <div className="info" data-testid="not-stock-only">
+          Inphinity lists only indexes made entirely of tokenized stocks; this one also holds other tokens, so buying and
+          selling it are not offered here. If you hold it, you can still redeem it for its basket.
+        </div>
       )}
       {!d.status.marketOpen && d.stockBearing && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
@@ -107,7 +140,7 @@ export function IndexPage({ address }: { address: string }) {
                   <td>
                     <a className="sym" href={`${EXPLORER}/token/${c.address}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>{c.isStock ? ticker(c.symbol) : c.symbol}</a>{' '}
                     <span className="name hide-sm">{c.name}</span>
-                    {c.state !== 'ok' && <span className="chg down" style={{ marginLeft: 6, minWidth: 0 }}>{c.state}</span>}
+                    {c.state !== 'ok' && <span className="chg down" style={{ marginLeft: 6, minWidth: 0 }}>{c.state.replace(/_/g, ' ')}</span>}
                   </td>
                   <td className="r mono">{bps(c.targetBps)}</td>
                   <td className="r mono">{bps(c.currentBps)}</td>
@@ -137,7 +170,7 @@ export function IndexPage({ address }: { address: string }) {
           </div>
         </div>
         <div>
-          <TradeBox detail={d} />
+          {tradable ? <TradeBox detail={d} /> : <RedeemBox index={d.address} symbol={d.symbol} decimals={18} />}
           <div className="box">
             <h3>Your position</h3>
             <div className="in">

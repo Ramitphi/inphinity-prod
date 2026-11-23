@@ -52,8 +52,12 @@ bun install
 bun run dev
 ```
 
-Optional settings go in `.env.local` (see `.env.example`): `VITE_RPC_URL` (a Base RPC; the public one rate-limits)
-and `VITE_BUILDER_CODE` (from dashboard.base.org).
+Optional settings go in `.env.local` (see `.env.example`): `VITE_BUILDER_CODE` (from dashboard.base.org),
+`VITE_WALLETCONNECT_PROJECT_ID` (a public project id from cloud.reown.com; when set, the connect modal also offers
+WalletConnect for phone wallets) and `VITE_ONRAMP_APP_ID` (a Coinbase Developer Platform Onramp app id for the "Before
+your first trade" panel; without it the panel links to Coinbase's general how-to-buy page). Browser wallets and Coinbase
+Wallet / Smart Wallet work without any setting. `bun run dev` has no API routes, so the app's reads fall back from
+`/api/rpc` to the public Base RPC.
 
 ### Checks that send nothing
 
@@ -85,15 +89,33 @@ Checks the Feed's rules (weights sum to 100% within the cap, refusals instead of
 stories against the live indexes. `bun scripts/news-tag.ts` prints the Bankr decision-model request (it sends only
 when `BANKR_LLM_KEY` is set).
 
-## Deploy (www.inphinity.trade)
+## Deploy (production: inphinity.trade · staging: base.inphinity.trade)
+
+Both domains belong to the inphinity-prod Vercel project:
+- **Production: `inphinity.trade`.** It redirects to `www.inphinity.trade`, which serves the app.
+- **Staging: `base.inphinity.trade`.** Check changes there first.
 
 The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 
 1. Import `Ramitphi/inphinity-prod` as a project (or point the existing inphinity project at it). Framework: Vite.
    Install command `bun install`, build command `bun run build`, output directory `dist`.
-2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
-   mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
-3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
+2. Environment variables, per environment (Production for inphinity.trade, and the staging environment for
+   base.inphinity.trade):
+   - `VITE_BUILDER_CODE` (from dashboard.base.org). Not secret: Vite puts `VITE_*` values in the browser bundle. Give
+     staging its own (or none), so test trades don't count as production traction.
+   - `VITE_WALLETCONNECT_PROJECT_ID` (optional, cloud.reown.com; allowlist inphinity.trade, www.inphinity.trade and
+     base.inphinity.trade there) and `VITE_ONRAMP_APP_ID` (optional, CDP Onramp app id). Not secret.
+   - `RPC_URL` as a **Secret** (Production + Preview): a private Base mainnet RPC URL with its key
+     (`https://base-mainnet.infura.io/v3/<API_KEY>`). Only the `/api/rpc` function reads it; the browser never sees
+     it (DECISIONS §18). Never set an RPC URL as a `VITE_` variable. Unset, `/api/rpc` uses the public Base RPC, which
+     rate-limits.
+   - `RPC_SECRET` as a **Secret** (optional): the provider's API key secret, sent upstream as Basic auth.
+   - `RPC_ORIGIN` (optional, not secret): the `Origin` header sent upstream for a key with an Origins allowlist;
+     default `https://inphinity.trade`.
+   - Any new host the browser calls must be added to the Content-Security-Policy in `vercel.json` (DECISIONS §12).
+3. Domains (done 23 Nov): `inphinity.trade` and `www.inphinity.trade` point at this project for production, and
+   `base.inphinity.trade` for staging. To keep staging separate, attach `base.inphinity.trade` to a staging branch or
+   environment in Vercel (Settings → Domains).
 4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.
 
@@ -102,8 +124,12 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 | Path | What's there |
 |---|---|
 | `src/lib/bankr.ts` | Bankr and Uniswap addresses on Base, ABI fragments, the Bankr API client, swap encoding |
-| `src/lib/tx.tsx` | Sends transactions: chain switch, simulation, Builder Code suffix, Permit2 approvals |
-| `src/lib/compliance.tsx`, `src/lib/geo.ts`, `middleware.ts` | The eligibility gate: restricted countries and regions, the Vercel middleware that tags the visitor's country, the self-attestation |
+| `api/rpc.ts`, `src/lib/rpc-proxy.ts`, `src/lib/rpc-methods.ts` | The browser's Base RPC: a read-only proxy to the private `RPC_URL` |
+| `src/lib/tx.tsx`, `src/lib/txlock.ts` | Sends transactions: chain switch, simulation, Builder Code suffix, Permit2 approvals, batching; `useFlow` runs an action's wallet steps under a one-click lock |
+| `src/lib/create-check.ts` | Checks Bankr's `build-create` transactions against the request before the wallet sees them |
+| `src/lib/funding.ts`, `src/components/Funding.tsx`, `src/components/Flow.tsx` | What a wallet is missing on Base and how to get it; the step list and the success screen |
+| `src/lib/portfolio.ts` | Known indexes and NAV fallbacks for the Portfolio when prices are stale or Bankr's API is down |
+| `src/lib/compliance.tsx`, `src/lib/geo.ts`, `middleware.ts` | The eligibility gate for buying and creating (selling and redeeming stay open everywhere): restricted countries and regions, the Vercel middleware that tags the visitor's country, the self-attestation |
 | `src/pages/Disclosures.tsx` | Who can use it, what the tokens are and are not, risks, no affiliation (`/disclosures`) |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
 | `src/pages/`, `src/components/` | The app |
