@@ -361,7 +361,7 @@ function BuyAction({ p, cta, m, signal, blocked }: { p: Extract<Proposal, { kind
     return (
       <>
         {cta.level === 'weak'
-          ? <><div className="big">Worth knowing</div><WeakNote cta={cta} p={p} signal={signal} /></>
+          ? <WeakNote cta={cta} p={p} signal={signal} />
           : <p className="small" data-testid="feed-repeat-note"><b>{p.index.symbol}</b> again: it’s the closest fit within your rules for several stories here, so it appears more than once.</p>}
         <WeightBar w={p.index.weights} />
         <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} ai={p.ai} />
@@ -399,7 +399,6 @@ function CreateAction({ p, cta, m, signal, seedUsd, blocked }: {
   if (cta.level === 'weak') {
     return (
       <>
-        <div className="big">Worth knowing</div>
         <WeakNote cta={cta} p={p} signal={signal} />
         <WeightBar w={p.weights} />
         <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" ai={p.ai} />

@@ -541,3 +541,60 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 13. Honest states when prices are stale, the API is down or a pick is weak (23 Nov 2026; built, awaiting Ramit's review)
+
+**What happened (23 Nov, before the US open):** Bankr reported `navStale: true` everywhere; every quote reverted with an
+error missing from Bankr's published ABIs (`0x3b36a5b9` = `PriceStale(address)`); `IndexLens.navUsdE18` returned
+`complete=false` with zeros; Bankr's API changed `status.buysBlocked` from text to an object and two index pages went
+white. The Feed's newest story was 3 days old, 25 of 35 came from one source, and close calls had a solid Buy button.
+
+**Block reasons from the API**
+
+| Option | For | Against |
+|---|---|---|
+| **Normalise in `bankrApi.getIndex`, accept both shapes, plus an error boundary** | One place; pages only ever see text; the boundary stops the next surprise from blanking the app | Object details beyond component/state are summarised |
+| Render the object in the page | Shows everything | Every page that touches status must know the shape |
+| Boundary only | Smallest change | Users still see an error instead of the reason |
+
+**Chosen: normalise + boundary.** "SNDK multiplier changed"; unknown shapes become a generic sentence, never an object.
+
+**Stale prices in the trade box:** explain, don't block on the flag alone. `navStale` or a `PriceStale` revert shows
+"{stock}'s price hasn't updated yet (the US market is closed). Buying and selling resume when prices refresh; you can
+redeem for the basket now" with a "Redeem instead" link. The button is still enabled if a quote succeeds, because the flag
+can lag. The minimum buy falls back to the estimate (labelled) when quotes fail. The header's "indexes trade 24/7" was not
+true: it now reads from the market clock and Bankr's `tradingPaused` per index ("US market closed · trading resumes when
+prices refresh · redeem anytime" when every index is paused).
+
+**Portfolio value when the onchain NAV is incomplete**
+
+| Option | For | Against |
+|---|---|---|
+| **Lens if complete → API NAV ("last known") → this browser's last good NAV → "updating"** | Never $0 for a holding; says when a figure is an estimate | API NAV may be minutes old |
+| Hide the value | Simple | A user can't see what they hold is worth anything |
+| Price the basket ourselves from component balances | Independent of Bankr | Duplicates Bankr's pricing, including the stale price we're avoiding |
+
+**Chosen: the fallback chain.** The total says how many values are last known and how many are not counted. When
+Bankr's index list fails, balances are read onchain for a known list in code (`KNOWN_STOCK_INDEXES`) plus the last list
+this browser loaded (localStorage, guarded), with "Couldn't load indexes from Bankr; showing known ones"; the page never
+claims an empty wallet when the list didn't load.
+
+**Wallets and funding:** `coinbaseWallet({ preference: 'all' })` (Smart Wallet works in any phone browser) next to
+`injected()`; `walletConnect` only when `VITE_WALLETCONNECT_PROJECT_ID` is set (public id). The Coinbase SDK is loaded
+in its own chunks. Low USDC and low ETH are messages with neutral links to Base's docs (getting funds, bridges), not
+endorsements. The ETH check **warns, never blocks**: a smart account may have fees sponsored and we can't tell from the
+app; the threshold is gas price × a generous gas limit for the step × 1.5 plus an L1-fee allowance (0.00005 ETH when the
+gas price is unknown).
+
+**Feed**
+
+| Question | Chosen | Why |
+|---|---|---|
+| Staleness | "Updated N days ago" from `updatedAt`, an alert over 24 h; `updatedAt` in every `/api/feed` response (null when unknown) | The user can't tell old news from new otherwise |
+| Source mix | Newest first, but ≤ 40 % of the first 10 cards from one source or company, no source twice in a row while others remain (`diversify`, ordering only). When too few other sources exist (23 Nov: 16 of 18 cards in the default interests were Google), the extra cards wait behind "N more stories from …" (`capDominant`); nothing is dropped | Ingest is unchanged; one prolific newsroom no longer fills the screen. Cost: on a one-source day the first screen is short (5 cards on 23 Nov). The real fix is more sources in ingest |
+| Scores | Theme only, no decimals | "0.74" reads as precision the tagger doesn't have |
+| Weak picks | Lead with "Worth knowing" and a small secondary link ("If you still want exposure: COMPUTE") when the AI's confidence is < 0.55 or the index holds < 25 % in the story's companies | A solid green "BUY $50" on a close call reads as advice |
+| Repeats | An index gets a solid Buy at most once per 4 consecutive cards; repeats say why they repeat | COMPUTE was the suggestion on most cards |
+
+The stale ingest itself (cron, `SEC_CONTACT`, LLM credits) is an operations check for Ramit, listed in BUILD_LOG open
+items; ingest code is untouched here.
