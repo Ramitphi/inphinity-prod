@@ -21,9 +21,10 @@ export function Stepper({ steps, onRetry, onCancel, busy }: { steps: Step[]; onR
   const failed = steps.find((s) => s.status === 'failed')
   return (
     <>
+      {/* Status classes carry a step- prefix: a bare `wallet` class picked up the header button's styles (uppercase, nowrap). */}
       <ol className="stepper" data-testid="stepper" aria-live="polite">
         {steps.map((s, i) => (
-          <li key={s.id} className={s.status} data-testid={`step-${s.id}`} data-status={s.status}>
+          <li key={s.id} className={`step-${s.status}`} data-testid={`step-${s.id}`} data-status={s.status}>
             <span className="n">{s.status === 'done' ? '✓' : s.status === 'failed' ? '!' : i + 1}</span>
             <div>
               <div className="t">
