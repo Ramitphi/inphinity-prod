@@ -93,9 +93,13 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
    Install command `bun install`, build command `bun run build`, output directory `dist`.
 2. Environment variables (Production, and Preview where noted):
    - `VITE_BUILDER_CODE` (from dashboard.base.org). Not secret: Vite puts `VITE_*` values in the browser bundle.
-   - `RPC_URL` as a **Secret** (Production + Preview): a private Base mainnet RPC URL with its key. Only the
-     `/api/rpc` function reads it; the browser never sees it (DECISIONS §14). Never set an RPC URL as a `VITE_`
-     variable. Unset, `/api/rpc` uses the public Base RPC, which rate-limits.
+   - `RPC_URL` as a **Secret** (Production + Preview): a private Base mainnet RPC URL with its key
+     (`https://base-mainnet.infura.io/v3/<API_KEY>`). Only the `/api/rpc` function reads it; the browser never sees
+     it (DECISIONS §14). Never set an RPC URL as a `VITE_` variable. Unset, `/api/rpc` uses the public Base RPC, which
+     rate-limits.
+   - `RPC_SECRET` as a **Secret** (optional): the provider's API key secret, sent upstream as Basic auth.
+   - `RPC_ORIGIN` (optional, not secret): the `Origin` header sent upstream for a key with an Origins allowlist;
+     default `https://base.inphinity.trade`.
 3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
 4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.

@@ -10,8 +10,11 @@
  *   limited: a scraper with curl gets no more than a scraper of mainnet.base.org would.
  * - A best-effort per-instance, per-IP limit counted in calls (a batch of 20 counts 20), as in api/recommend.ts. The
  *   real limits are the provider's own quota and, if needed, a Vercel WAF rule.
- * - 10 s upstream timeout, `cache-control: no-store`, and the upstream URL, key and host are never returned: upstream
- *   failures become a generic error and upstream error text is scrubbed.
+ * - 10 s upstream timeout, `cache-control: no-store`, and the upstream URL, key, secret and host are never returned:
+ *   upstream failures become a generic error and upstream error text is scrubbed.
+ * - Upstream requests carry `Origin: RPC_ORIGIN` (default the production site), for a provider key with an Origins
+ *   allowlist, and `Authorization: Basic base64(':' + RPC_SECRET)` when set (Infura's "API key secret"). Credentials
+ *   embedded in `RPC_URL` (`https://:secret@host/…`) are moved into that header, since Node's fetch refuses them.
  *
  * Plain Web APIs only (no Node or browser imports): Vercel runs it on Node, tests run it on bun.
  */
@@ -75,10 +78,47 @@ export function originAllowed(request: Request, env: RpcDeps['env']): boolean {
   return allowed.has(origin)
 }
 
+// ── Upstream ─────────────────────────────────────────────────────────────────────────────────────────────────────
+export type Upstream = { url: string; headers: Record<string, string>; secrets: string[] }
+
+const base64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)))
+
+/** Where and how to call the provider: URL without embedded credentials, Origin and auth headers, what to scrub. */
+export function upstreamFrom(env: RpcDeps['env']): Upstream {
+  const raw = env.RPC_URL?.trim() || PUBLIC_RPC
+  const secrets = [raw]
+  let url = raw
+  let basic: string | null = null
+  try {
+    const u = new URL(raw)
+    if (u.username || u.password) {
+      const user = decodeURIComponent(u.username)
+      const pass = decodeURIComponent(u.password)
+      secrets.push(u.username, u.password, user, pass)
+      basic = `${user}:${pass}`
+      u.username = ''
+      u.password = ''
+      url = u.toString()
+      secrets.push(url)
+    }
+  } catch { /* a bad RPC_URL fails at fetch and is reported scrubbed */ }
+  const secret = env.RPC_SECRET?.trim()
+  if (secret) { basic = `:${secret}`; secrets.push(secret) }
+  const headers: Record<string, string> = { 'content-type': 'application/json', origin: env.RPC_ORIGIN?.trim() || PRODUCTION_ORIGIN }
+  if (basic) {
+    headers.authorization = `Basic ${base64(basic)}`
+    secrets.push(base64(basic), basic)
+  }
+  return { url, headers, secrets: secrets.filter((x) => x.length >= 4) }
+}
+
 // ── Scrubbing ────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Removes the upstream URL, its host, and every path segment or query value long enough to be a key. */
-export function scrub(text: string, upstream: string): string {
-  const secrets = new Set<string>([upstream, upstream.replace(/\/+$/, '')])
+/**
+ * Removes the upstream URL, its host, every path segment or query value long enough to be a key, and any `extra`
+ * strings (the secret, its Basic header value).
+ */
+export function scrub(text: string, upstream: string, extra: string[] = []): string {
+  const secrets = new Set<string>([upstream, upstream.replace(/\/+$/, ''), ...extra])
   try {
     const u = new URL(upstream)
     secrets.add(u.host)
@@ -93,15 +133,16 @@ export function scrub(text: string, upstream: string): string {
 }
 
 const HEX = /^0x[0-9a-fA-F]*$/
-function cleanError(error: unknown, upstream: string): RpcError {
+function cleanError(error: unknown, up: Upstream): RpcError {
+  const clean = (t: string) => scrub(t, up.url, up.secrets).slice(0, 500)
   if (!error || typeof error !== 'object') return { code: -32603, message: 'Internal error' }
   const e = error as { code?: unknown; message?: unknown; data?: unknown }
   const out: RpcError = {
     code: typeof e.code === 'number' ? e.code : -32603,
-    message: scrub(typeof e.message === 'string' ? e.message : 'Internal error', upstream).slice(0, 500),
+    message: clean(typeof e.message === 'string' ? e.message : 'Internal error'),
   }
   // Revert data (hex) passes untouched so the app can decode it; anything else is scrubbed text or dropped.
-  if (typeof e.data === 'string') out.data = HEX.test(e.data) ? e.data : scrub(e.data, upstream).slice(0, 500)
+  if (typeof e.data === 'string') out.data = HEX.test(e.data) ? e.data : clean(e.data)
   else if (e.data && typeof e.data === 'object' && typeof (e.data as { data?: unknown }).data === 'string' && HEX.test((e.data as { data: string }).data))
     out.data = (e.data as { data: string }).data
   return out
@@ -149,15 +190,15 @@ export async function handleRpc(request: Request, deps: RpcDeps): Promise<Respon
   const out: RpcResponse[] = checked.map((c) => (isRequest(c) ? rpcError(c.id, -32603, 'Internal error') : c))
 
   if (calls.length) {
-    const upstream = deps.env.RPC_URL?.trim() || PUBLIC_RPC
+    const up = upstreamFrom(deps.env)
     // Fresh ids upstream (0..n-1), so duplicate or odd client ids can't mix answers up.
     const sent = calls.map(({ call }, k) => ({ ...call, id: k }))
     const fetcher = deps.fetcher ?? fetch
     let answers: unknown
     try {
-      const res = await fetcher(upstream, {
+      const res = await fetcher(up.url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: up.headers,
         body: JSON.stringify(batch ? sent : sent[0]),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       })
@@ -165,7 +206,7 @@ export async function handleRpc(request: Request, deps: RpcDeps): Promise<Respon
       answers = await res.json()
     } catch (e) {
       // Logged scrubbed, never returned. 502 lets the browser's fallback transport move on to the public RPC.
-      console.error(`rpc upstream failed: ${scrub(e instanceof Error ? `${e.name}: ${e.message}` : String(e), upstream).slice(0, 300)}`)
+      console.error(`rpc upstream failed: ${scrub(e instanceof Error ? `${e.name}: ${e.message}` : String(e), up.url, up.secrets).slice(0, 300)}`)
       const failed = calls.map(({ call }) => rpcError(call.id, -32603, 'Upstream RPC unavailable'))
       return reply(batch ? failed : failed[0], 502)
     }
@@ -177,7 +218,7 @@ export async function handleRpc(request: Request, deps: RpcDeps): Promise<Respon
       const slot = Number.isInteger(k) ? calls[k] : undefined
       if (!slot) continue
       out[slot.i] = 'error' in ans && ans.error !== undefined
-        ? { jsonrpc: '2.0', id: slot.call.id, error: cleanError(ans.error, upstream) }
+        ? { jsonrpc: '2.0', id: slot.call.id, error: cleanError(ans.error, up) }
         : { jsonrpc: '2.0', id: slot.call.id, result: ans.result ?? null }
     }
   }

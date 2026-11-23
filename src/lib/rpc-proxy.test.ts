@@ -1,12 +1,12 @@
 /// <reference types="bun" />
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { CALLS_PER_IP_PER_MIN, handleRpc, MAX_BODY_BYTES, PUBLIC_RPC, resetRpcProxyForTests, scrub } from './rpc-proxy'
+import { CALLS_PER_IP_PER_MIN, handleRpc, MAX_BODY_BYTES, PUBLIC_RPC, resetRpcProxyForTests, scrub, upstreamFrom } from './rpc-proxy'
 import { RPC_MAX_BATCH } from './rpc-methods'
 
 const SECRET = 'https://base-mainnet.g.alchemy.com/v2/AbCdEfGhIjKlMnOpQrStUvWx123456'
 const KEY = 'AbCdEfGhIjKlMnOpQrStUvWx123456'
 
-type Sent = { url: string; body: unknown }
+type Sent = { url: string; body: unknown; headers: Record<string, string> }
 type Call = { id: number; method: string }
 type Resp = { jsonrpc: '2.0'; id: unknown; result?: unknown; error?: { code: number; message: string; data?: unknown } }
 const one = async (r: Response) => (await r.json()) as Resp
@@ -17,7 +17,7 @@ function upstream(answer: (call: Call) => unknown = (c) => ({ jsonrpc: '2.0', id
   const sent: Sent[] = []
   const fetcher = ((url: string, init: RequestInit) => {
     const body = bodyOf(init)
-    sent.push({ url, body })
+    sent.push({ url, body, headers: { ...(init.headers as Record<string, string>) } })
     const out = Array.isArray(body) ? body.map(answer) : answer(body)
     return Promise.resolve(new Response(JSON.stringify(out), { status: 200, headers: { 'content-type': 'application/json' } }))
   }) as unknown as typeof fetch
@@ -160,6 +160,45 @@ describe('rpc proxy', () => {
     const res2 = await handleRpc(req(call('eth_chainId')), { env, fetcher: throws })
     expect(res2.status).toBe(502)
     expect(await res2.text()).not.toContain(KEY)
+  })
+
+  test('sends Origin upstream (RPC_ORIGIN, default production) and no Authorization without a secret', async () => {
+    const u = upstream()
+    await handleRpc(req(call('eth_chainId')), { env, fetcher: u.fetcher })
+    expect(u.sent[0].headers.origin).toBe('https://base.inphinity.trade')
+    expect(u.sent[0].headers.authorization).toBeUndefined()
+    await handleRpc(req(call('eth_chainId')), { env: { ...env, RPC_ORIGIN: 'https://inphinity.trade' }, fetcher: u.fetcher })
+    expect(u.sent[1].headers.origin).toBe('https://inphinity.trade')
+  })
+
+  const INFURA = 'https://base-mainnet.infura.io/v3/0123456789abcdef0123456789abcdef'
+  const RPC_SECRET = 'Sup3rS3cretValue+/=xyz'
+  const BASIC = `Basic ${Buffer.from(`:${RPC_SECRET}`).toString('base64')}`
+
+  test('RPC_SECRET is sent as Basic auth with an empty username, and scrubbed from upstream errors', async () => {
+    const u = upstream((c) => ({ jsonrpc: '2.0', id: c.id, error: { code: -32000, message: `bad auth ${RPC_SECRET} (${BASIC}) at ${INFURA}` } }))
+    const res = await handleRpc(req(call('eth_call')), { env: { RPC_URL: INFURA, RPC_SECRET }, fetcher: u.fetcher })
+    expect(u.sent[0].url).toBe(INFURA)
+    expect(u.sent[0].headers.authorization).toBe(BASIC)
+    const text = await res.text()
+    for (const leak of [RPC_SECRET, BASIC.slice(6), '0123456789abcdef0123456789abcdef', 'infura']) expect(text).not.toContain(leak)
+
+    const leaky = (() => Promise.resolve(new Response(`denied: ${RPC_SECRET}`, { status: 401 }))) as unknown as typeof fetch
+    const res2 = await handleRpc(req(call('eth_chainId')), { env: { RPC_URL: INFURA, RPC_SECRET }, fetcher: leaky })
+    expect(res2.status).toBe(502)
+    expect(await res2.text()).not.toContain(RPC_SECRET)
+  })
+
+  test('credentials embedded in RPC_URL are moved into the Authorization header', async () => {
+    const embedded = `https://:${encodeURIComponent(RPC_SECRET)}@base-mainnet.infura.io/v3/0123456789abcdef0123456789abcdef`
+    const up = upstreamFrom({ RPC_URL: embedded })
+    expect(up.url).toBe(INFURA)
+    expect(up.headers.authorization).toBe(BASIC)
+    const u = upstream((c) => ({ jsonrpc: '2.0', id: c.id, error: { code: -32000, message: `echo ${embedded} ${RPC_SECRET}` } }))
+    const text = await (await handleRpc(req(call('eth_call')), { env: { RPC_URL: embedded }, fetcher: u.fetcher })).text()
+    expect(u.sent[0].url).toBe(INFURA)
+    expect(text).not.toContain(RPC_SECRET)
+    expect(text).not.toContain(encodeURIComponent(RPC_SECRET))
   })
 
   test('scrub() removes URL, host and key segments', () => {

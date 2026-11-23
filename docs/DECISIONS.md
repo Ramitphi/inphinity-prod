@@ -580,9 +580,18 @@ public RPC, so no key has leaked.)
 - **Browser:** `fallback([http('/api/rpc', batch 50, allowlisted methods), http()])`. If `/api/rpc` fails (or under
   `bun run dev`, which has no API routes) reads go to the public RPC, so `https://mainnet.base.org` must stay in the
   CSP's `connect-src` (PR #19 already has it, plus `'self'` for `/api/rpc`).
+- **Upstream auth (provider: Infura):** each upstream request carries `Origin: RPC_ORIGIN` (default
+  `https://base.inphinity.trade`), because the key has an Origins allowlist and a server-side fetch sends no Origin
+  of its own (checked: Node 22's fetch sends a manually set Origin). With `RPC_SECRET` set (Infura's "Require API key
+  secret"), it also sends `Authorization: Basic base64(':' + RPC_SECRET)`. Credentials embedded in `RPC_URL`
+  (`https://:secret@…`) are moved into that header, since Node's fetch refuses URLs with credentials. The secret and
+  its Basic value are scrubbed like the key. With the key now server-only, the Origins allowlist is a weak extra (any
+  server can send that header); the API key secret is the real lock.
 - `VITE_RPC_URL` is **removed**, not kept as a "public override": the easiest way to leak a key is a variable that
   accepts one. Scripts in `scripts/` keep reading `process.env.RPC_URL` directly.
 
-**Ramit's steps:** delete `VITE_RPC_URL` in Vercel if it was ever set (and rotate that key, since it was in a bundle);
-add the provider URL as the Secret `RPC_URL` for Production and Preview; on the provider's dashboard, restrict the
-key to Base mainnet and set a spend/quota cap.
+**Ramit's steps:** delete `VITE_RPC_URL` in Vercel if it was ever set (and rotate that key, since it was in a bundle).
+In Infura: enable Base Mainnet for the key, turn on "Require API key secret", optionally allowlist only the proxy's
+JSON-RPC methods, and set a daily cap. In Vercel: `RPC_URL` (`https://base-mainnet.infura.io/v3/<API_KEY>`) and
+`RPC_SECRET` as Secrets for Production and Preview. If Infura rejects proxied calls because of the Origins allowlist,
+remove that restriction for this key: it is server-only now.
