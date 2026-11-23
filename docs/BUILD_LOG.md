@@ -72,6 +72,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
 | ~21:12 (15:42) | **Finding M-1 + fix: no security headers in production.** `curl -sI https://base.inphinity.trade/` showed only `strict-transport-security`: no CSP, no framing protection (clickjacking on Buy/Confirm). Added `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and an **enforced** CSP (`script-src 'self'`, `frame-ancestors 'none'`, `connect-src` = self, Bankr API, Base RPC, ConnectKit's ENS RPC) to `vercel.json` for every route; `src/lib/csp.test.ts` guards the hosts. Playwright against `dist/` with the same headers: zero CSP violations on 7 pages × 2 widths, buy and create flows; a framing page was refused (DECISIONS §12) | branch `claude/security-headers` |
+| ~21:30 (16:00) | **CSP made ready for the wallet PR** (asked by the parent session: Coinbase Wallet and WalletConnect are being added in parallel). Added the SDKs' hosts to `connect-src` and WalletConnect Verify to `frame-src`. A throwaway build with both connectors showed zero violations once the wallet PR sets Coinbase `telemetry: false` (DECISIONS §12) | branch `claude/security-headers` |
 
 ## Open items
 

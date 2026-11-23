@@ -561,7 +561,7 @@ With no CSP, any injected script could load more code or send data anywhere, inc
 CSP directives and why each host is there:
 
 - `default-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'none'`; `frame-ancestors 'none'`;
-  `frame-src 'none'` (the app embeds nothing); `worker-src 'self'`; `manifest-src 'self'`; `upgrade-insecure-requests`.
+  `frame-src` only WalletConnect's verify hosts (below); `worker-src 'self'`; `manifest-src 'self'`; `upgrade-insecure-requests`.
 - `script-src 'self'`: no `unsafe-inline`, no `unsafe-eval`. The built bundle has no `eval`/`new Function`, and
   `index.html` has only an external module script. Playwright showed zero `script-src` violations.
 - `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`: ConnectKit (styled-components) injects `<style>`
@@ -580,19 +580,33 @@ CSP directives and why each host is there:
     through its own fallback config, which uses viem's default mainnet RPC (this host in viem 2.57.5). Without it
     the header button still works but every page logs blocked requests. It already happens in production today;
     see follow-ups for dropping it.
-  - Not listed, because nothing calls them with the current connectors (injected only): WalletConnect
-    (`rpc.walletconnect.org`, `pulse.walletconnect.org`, `api.web3modal.org` and the `wss://relay…` hosts appear in
-    the bundle as dead code from ConnectKit), Family, Coinbase, Infura, Alchemy.
+  - Not listed, because nothing in the app calls them: Family, Infura, Alchemy, `api.web3modal.org` and
+    `secure.walletconnect.org` (Reown AppKit's modal, unused: ConnectKit draws its own QR, `showQrModal: false`).
 
-**Wallet connectors added later must extend the CSP in the same change.** Starting list (check against what the
-connector really requests before adding):
+**Wallet connectors (added 23 Nov, ahead of the parallel wallet PR).** The parent session said a parallel PR adds
+wagmi's `coinbaseWallet` and an optional `walletConnect` to `src/config.ts`. Options were (a) list their hosts now,
+enforced, or (b) ship Report-Only until that PR merges. **Chosen: (a).** The hosts come from the SDKs in
+`node_modules` (`@coinbase/wallet-sdk` 4.3.6, `@walletconnect/*` 2.21.1), checked with a throwaway local build that
+had both connectors (not committed). Clicking Coinbase Wallet and Other Wallets under this CSP gave **zero
+violations**. With the first list, the only violations were the WalletConnect relay and the Coinbase inline script.
 
-- Coinbase Wallet SDK / Smart Wallet: `frame-src https://keys.coinbase.com` (the passkey popup/iframe) and its
-  `connect-src` hosts (`https://keys.coinbase.com`, possibly other `*.coinbase.com` hosts; prefer exact hosts).
-- WalletConnect / Reown: `connect-src wss://relay.walletconnect.com wss://relay.walletconnect.org
-  https://rpc.walletconnect.org https://pulse.walletconnect.org https://api.web3modal.org`, `frame-src
-  https://verify.walletconnect.com https://verify.walletconnect.org`, and `img-src` for wallet logos if the modal
-  loads them remotely.
+| Host | Directive | Used by |
+|---|---|---|
+| `https://rpc.wallet.coinbase.com` | connect-src | Coinbase Smart Wallet RPC (`CB_WALLET_RPC_URL`, SCW signer) |
+| `https://www.walletlink.org`, `wss://www.walletlink.org` | connect-src | Coinbase Wallet app link (WalletLink signer) |
+| `wss://relay.walletconnect.org`, `wss://relay.walletconnect.com` | connect-src | WalletConnect relay (opened on page load once the connector exists; `.com` is the fallback) |
+| `https://rpc.walletconnect.org` | connect-src | WalletConnect universal provider RPC |
+| `https://pulse.walletconnect.org` | connect-src | WalletConnect events |
+| `https://verify.walletconnect.org`, `https://verify.walletconnect.com` | connect-src, frame-src | WalletConnect Verify (fetch, plus a hidden iframe) |
+
+- `keys.coinbase.com` needs nothing: the Smart Wallet opens it as a **popup** (`window.open`), which the page CSP
+  does not govern, and talks to it with `postMessage`.
+- **The wallet PR must pass `preference: { options: 'all', telemetry: false }` to `coinbaseWallet`.** Otherwise the
+  SDK injects an inline `<script>` (its analytics) that `script-src 'self'` blocks. The connector still works, but
+  every page logs a CSP error. Allowing it would need `'unsafe-inline'` or a hash that changes with every SDK version,
+  and would send analytics to `cca-lite.coinbase.com`.
+- Not tested past the first connection: the relay itself (the session's network blocks it, and the project ID was a
+  dummy) and a real wallet signing. Confirm in a browser once the wallet PR merges.
 
 **Enforce or Report-Only? Options weighed:**
 
@@ -606,6 +620,7 @@ connector really requests before adding):
 flow". With the policy above, serving `dist/` locally with these exact headers, it did: `/`, `/feed`, MAG7's index
 page (quote, then Buy up to the wallet rejecting the USDC approval), `/create` through the Mag 7 preset to review
 (live quote-create call), `/portfolio`, `/stocks`, `/disclosures`, at 1280 and 390 px, with a mock injected wallet.
+Coinbase Wallet and WalletConnect were also checked (above).
 `src/lib/csp.test.ts` fails if a dependency upgrade moves the Bankr API, the Base RPC or the ENS RPC host, so a
 missed host shows up in `bun test src/lib` rather than in production.
 
