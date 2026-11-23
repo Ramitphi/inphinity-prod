@@ -85,7 +85,11 @@ Checks the Feed's rules (weights sum to 100% within the cap, refusals instead of
 stories against the live indexes. `bun scripts/news-tag.ts` prints the Bankr decision-model request (it sends only
 when `BANKR_LLM_KEY` is set).
 
-## Deploy (www.inphinity.trade)
+## Deploy (production: inphinity.trade · staging: base.inphinity.trade)
+
+Both domains belong to the inphinity-prod Vercel project:
+- **Production: `inphinity.trade`.** It redirects to `www.inphinity.trade`, which serves the app.
+- **Staging: `base.inphinity.trade`.** Check changes there first.
 
 The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 
@@ -93,7 +97,10 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
    Install command `bun install`, build command `bun run build`, output directory `dist`.
 2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
    mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
-3. Move the `www.inphinity.trade` domain from the old (Arc) project to this one.
+3. Domains (done 23 Nov): `inphinity.trade` and `www.inphinity.trade` point at this project for production, and
+   `base.inphinity.trade` for staging. To keep staging separate, attach `base.inphinity.trade` to a staging branch or
+   environment in Vercel (Settings → Domains). Give each its own env vars, especially `VITE_BUILDER_CODE`, so test
+   trades don't count as production traction.
 4. Check the location block on the deployment: the response to `/` sets an `inphinity_geo` cookie (Vercel picks up
    `middleware.ts` at the project root). Locally there is no middleware, so only the self-attestation applies.
 
