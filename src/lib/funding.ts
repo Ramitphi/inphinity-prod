@@ -150,8 +150,11 @@ export function shareText(kind: TradeKind, symbol: string, stocks: number): stri
   return `${lead} Not available in the US or the UK.`
 }
 
+/** Inphinity's account on X. The X composer adds "via @inphinitytrade" to the post, so it mentions the account. */
+export const X_HANDLE = 'inphinitytrade'
+
 export function shareIntent(channel: ShareChannel, text: string, link: string): string {
-  if (channel === 'x') return `https://x.com/intent/post?${new URLSearchParams({ text, url: link })}`
+  if (channel === 'x') return `https://x.com/intent/post?${new URLSearchParams({ text, url: link, via: X_HANDLE })}`
   const q = new URLSearchParams({ text })
   q.append('embeds[]', link)
   return `https://farcaster.xyz/~/compose?${q}`

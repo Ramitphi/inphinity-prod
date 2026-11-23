@@ -117,6 +117,7 @@ describe('share', () => {
   test('intents for X and Farcaster', () => {
     const x = new URL(shareIntent('x', 'hi', 'https://a.b/c'))
     expect(x.searchParams.get('url')).toBe('https://a.b/c')
+    expect(x.searchParams.get('via')).toBe('inphinitytrade')
     const f = new URL(shareIntent('farcaster', 'hi', 'https://a.b/c'))
     expect(f.searchParams.getAll('embeds[]')).toEqual(['https://a.b/c'])
   })

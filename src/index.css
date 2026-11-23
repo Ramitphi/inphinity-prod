@@ -379,13 +379,13 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
 .stepper li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 8px 10px; }
 .stepper li + li { border-top: 1px dotted var(--hair); }
 .stepper .n { width: 22px; height: 22px; border: 1px solid var(--ink); display: grid; place-items: center; font: 600 14px var(--mono); }
-.stepper .done .n { background: var(--up); border-color: var(--up); color: #fff; }
-.stepper .failed .n { background: var(--down); border-color: var(--down); color: #fff; }
-.stepper .wallet .n, .stepper .confirming .n { background: var(--ink); color: #fff; }
+.stepper .step-done .n { background: var(--up); border-color: var(--up); color: #fff; }
+.stepper .step-failed .n { background: var(--down); border-color: var(--down); color: #fff; }
+.stepper .step-wallet .n, .stepper .step-confirming .n { background: var(--ink); color: #fff; }
 .stepper .t { font-weight: 600; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .stepper .s { font: 500 14px var(--mono); color: var(--muted); }
-.stepper .wallet .s, .stepper .confirming .s { color: var(--ink); }
-.stepper .done .s { color: var(--up); } .stepper .failed .s { color: var(--down); }
+.stepper .step-wallet .s, .stepper .step-confirming .s { color: var(--ink); }
+.stepper .step-done .s { color: var(--up); } .stepper .step-failed .s { color: var(--down); }
 .stepper .why { font-family: var(--read); font-size: 13px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
 .stepper .err { font-family: var(--read); font-size: 13px; color: var(--down); margin-top: 4px; }
 .stepper a { text-decoration: underline; }
