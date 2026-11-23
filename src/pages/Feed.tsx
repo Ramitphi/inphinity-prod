@@ -53,11 +53,21 @@ function usePicks(m: Mandate, feed: FeedResponse | undefined) {
     queryKey: ['picks', key, feed?.updatedAt],
     enabled: feed?.source === 'ingest',
     queryFn: async (): Promise<PicksResponse | null> => {
-      try {
-        const res = await fetch(`/api/recommend?m=${key}&v=${encodeURIComponent(feed?.updatedAt ?? '')}`)
-        if (res.ok && res.headers.get('content-type')?.includes('application/json')) return (await res.json()) as PicksResponse
-      } catch { /* the rules decide */ }
-      return null
+      // The server answers only for the stories version it holds: when ours is behind (the feed is cached a little
+      // longer), it says which one, and we ask once more with it. When it's busy, we wait as told (twice at most).
+      let v = feed?.updatedAt ?? ''
+      let last: PicksResponse | null = null
+      for (let tries = 0, waits = 0; tries < 4; tries++) {
+        try {
+          const res = await fetch(`/api/recommend?m=${key}&v=${encodeURIComponent(v)}`)
+          if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return last
+          last = (await res.json()) as PicksResponse
+        } catch { return last /* the rules decide */ }
+        if (last.version !== undefined && last.version !== v && tries === 0) { v = last.version; continue }
+        if (last.retryAfterMs && waits++ < 2) { await new Promise((r) => setTimeout(r, Math.min(Math.max(last!.retryAfterMs!, 6_000), 20_000))); continue }
+        return last
+      }
+      return last
     },
     staleTime: 10 * 60_000,
     retry: false,
