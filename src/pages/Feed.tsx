@@ -11,11 +11,22 @@ import {
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
 import { similarity } from '../lib/dedupe'
 import { applyPick, mandateKey } from '../lib/recommend'
-import { capDominant, ctaPlan, diversify, freshness, storyExposureBps, type Cta } from '../lib/feed-order'
+import { FEED_TABS, capDominant, ctaPlan, diversify, freshness, openTab, storyExposureBps, tabOf, type Cta, type FeedTab } from '../lib/feed-order'
 import type { FeedResponse } from '../../api/feed'
 import type { PicksResponse } from '../../api/recommend'
 
 const STORE = 'inphinity.mandate.v1'
+const TAB_LABEL: Record<FeedTab, string> = { move: 'Moves', maybe: 'Maybe', news: 'News' }
+const TAB_NOTE: Record<FeedTab, string> = {
+  move: 'Stories with a move that fits your rules: buy an index that holds the story, or create one.',
+  maybe: 'A move exists, but it’s a close call, a loose fit, or needs one change to your rules.',
+  news: 'Worth knowing, with nothing to do: the AI chose to skip, no rule change fits, or no stock on Base.',
+}
+const TAB_EMPTY: Record<FeedTab, string> = {
+  move: 'No story has a clear move under your rules right now. Check Maybe, or follow more themes.',
+  maybe: 'Nothing here right now.',
+  news: 'Nothing here right now.',
+}
 const CAPS = [2000, 2500, 3000, 3500, 4000, 5000]
 
 function loadMandate(): Mandate {
@@ -96,6 +107,7 @@ export function Feed() {
   const [skipped, setSkipped] = useState<string[]>([])
   const [showOff, setShowOff] = useState(false)
   const [showMore, setShowMore] = useState(false)
+  const [picked, setTab] = useState<FeedTab | null>(null)
   const { baskets, error } = useIndexBaskets()
   const stories = useStories()
   const { blocked } = useEligibility()
@@ -120,16 +132,22 @@ export function Feed() {
   const ordered = diversify(cards.filter((c) => c.proposal.kind !== 'off-interest' && !skipped.includes(c.item.id)), {
     source: (c) => c.item.source.name, company: (c) => c.item.symbol, time: (c) => Date.parse(c.item.publishedAt) || 0,
   })
-  // Too few other sources to interleave: the extra cards from the dominant one wait behind "N more from …".
-  const { shown, more } = capDominant(ordered, (c) => c.item.source.name)
-  const visible = [...shown, ...(showMore ? more : [])]
-  const moreSources = [...new Set(more.map((c) => c.item.source.name))]
-  const ctas = ctaPlan(visible.map(({ item, proposal: p }) => ({
+  // Three tabs (DECISIONS §22): cards with a move to make, quieter moves, and news with nothing to do.
+  const cta = ({ item, proposal: p }: (typeof cards)[number]) => ({
     kind: p.kind,
     index: p.kind === 'buy' ? p.index.address : undefined,
     confidence: 'ai' in p ? p.ai?.confidence : undefined,
     exposureBps: p.kind === 'buy' ? storyExposureBps(p.index.weights, item.signal) : undefined,
-  })))
+    fixes: p.kind === 'blocked' ? p.fixes.length : undefined,
+  })
+  const byTab = Object.fromEntries(FEED_TABS.map((t) => [t, ordered.filter((c) => tabOf(cta(c)) === t)])) as Record<FeedTab, typeof ordered>
+  const counts = Object.fromEntries(FEED_TABS.map((t) => [t, byTab[t].length])) as Record<FeedTab, number>
+  const tab = openTab(counts, picked)
+  // Too few other sources to interleave: the extra cards from the dominant one wait behind "N more from …".
+  const { shown, more } = capDominant(byTab[tab], (c) => c.item.source.name)
+  const visible = [...shown, ...(showMore ? more : [])]
+  const moreSources = [...new Set(more.map((c) => c.item.source.name))]
+  const ctas = ctaPlan(visible.map(cta))
   const fresh = real ? freshness(stories.data?.updatedAt) : undefined
   const off = cards.filter((c) => c.proposal.kind === 'off-interest')
 
@@ -158,6 +176,18 @@ export function Feed() {
       {real && picks.isLoading && <div className="small" data-testid="feed-ai-loading">The AI is choosing a move for each story under your rules…</div>}
       {picks.data?.note && <div className="small" data-testid="feed-ai-note">{picks.data.note}</div>}
 
+      {baskets && stories.data && (
+        <>
+          <div className="seg feed-tabs" role="tablist" data-testid="feed-tabs">
+            {FEED_TABS.map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} data-testid={`feed-tab-${t}`}
+                onClick={() => { setTab(t); setShowMore(false) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
+            ))}
+          </div>
+          <div className="small" data-testid="feed-tab-note">{TAB_NOTE[tab]}</div>
+          {counts[tab] === 0 && <div className="empty" data-testid="feed-tab-empty">{TAB_EMPTY[tab]}</div>}
+        </>
+      )}
       <div className="feed">
         {visible.map(({ item, proposal }, i) => (
           <Card key={item.id} item={item} p={proposal} cta={ctas[i]} m={m} seedUsd={config.data?.seedFloorUsd.stocks ?? 100} blocked={blocked}

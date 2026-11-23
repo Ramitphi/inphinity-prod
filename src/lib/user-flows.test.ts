@@ -8,7 +8,7 @@ import { ContractFunctionRevertedError, encodeErrorResult, type Address } from '
 import { BANKR, blockedText, decodeRevert, normaliseStatus, revertAbi } from './bankr.ts'
 import { describeRevert, friendlyError, isPriceStale } from './errors.ts'
 import { KNOWN_STOCK_INDEXES, mergeIndexes, portfolioTotals, readCachedIndexes, readNavCache, resolveNav, writeCachedIndexes, type LensNav } from './portfolio.ts'
-import { capDominant, ctaPlan, diversify, freshness, storyExposureBps } from './feed-order.ts'
+import { capDominant, ctaPlan, diversify, freshness, openTab, storyExposureBps, tabOf } from './feed-order.ts'
 import { ethBlocks, feeUsdText } from './funding.ts'
 import { marketLine } from './market.ts'
 
@@ -195,5 +195,25 @@ describe('gas and market text', () => {
     expect(marketLine(false, { paused: 4, total: 4 })).toBe('US market closed · trading resumes when prices refresh · redeem anytime')
     expect(marketLine(true, { paused: 2, total: 4 })).toBe('US market open · 2 of 4 indexes paused while prices refresh · redeem anytime')
     expect(marketLine(false)).not.toContain('24/7')
+  })
+})
+
+describe('Feed tabs (DECISIONS §22)', () => {
+  test('a solid move goes to Moves; close calls, loose fits and fixable blocks to Maybe; the rest to Just news', () => {
+    expect(tabOf({ kind: 'buy', index: '0xa', confidence: 0.9, exposureBps: 6000 })).toBe('move')
+    expect(tabOf({ kind: 'create', confidence: 0.7 })).toBe('move')
+    expect(tabOf({ kind: 'create' })).toBe('move') // rules only, no AI confidence
+    expect(tabOf({ kind: 'buy', index: '0xa', confidence: 0.4, exposureBps: 6000 })).toBe('maybe')
+    expect(tabOf({ kind: 'buy', index: '0xa', confidence: 0.9, exposureBps: 2000 })).toBe('maybe')
+    expect(tabOf({ kind: 'blocked', fixes: 1 })).toBe('maybe')
+    expect(tabOf({ kind: 'blocked', fixes: 0 })).toBe('news')
+    expect(tabOf({ kind: 'pass', confidence: 0.6 })).toBe('news')
+    expect(tabOf({ kind: 'no-exposure' })).toBe('news')
+  })
+  test('opens the picked tab, else the first one with cards', () => {
+    expect(openTab({ move: 2, maybe: 1, news: 4 }, null)).toBe('move')
+    expect(openTab({ move: 0, maybe: 1, news: 4 }, null)).toBe('maybe')
+    expect(openTab({ move: 0, maybe: 0, news: 0 }, null)).toBe('move')
+    expect(openTab({ move: 2, maybe: 1, news: 4 }, 'news')).toBe('news')
   })
 })
