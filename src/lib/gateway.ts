@@ -61,13 +61,18 @@ export function costForCap(p: Pricing, model: string, inputTokens = 0, outputTok
 }
 
 /**
- * Whether a failed call is worth retrying later rather than counting against an item: rate limits (HTTP 429),
- * server errors (5xx), timeouts, aborts and network failures. Errors carry their status as "HTTP 503" or "SEC 429"
- * (see news.ts, summarize.ts, sources.ts).
+ * Whether a failed call is worth retrying later rather than counting against an item. Temporary: rate limits (429),
+ * server errors (5xx), request timeouts (408, 425), timeouts, aborts and network failures, and anything that is about
+ * the account rather than the item: out of credits or over a budget (402, or a credits/budget message), and a key the
+ * gateway refuses (401/403), which stops every item until the key or its budget is fixed. Permanent: other 4xx (bad
+ * request, not found) and replies that fail the checks. Errors carry their status as "HTTP 503" or "SEC 429" (see
+ * news.ts, summarize.ts, sources.ts). Giving up on a temporary failure loses the story for good (the Feed stored
+ * nothing from 20 to 23 Nov 2026), so when unsure this says temporary: the item still leaves the lookback window.
  */
 export function isTransient(e: unknown): boolean {
   if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return true
   const msg = e instanceof Error ? e.message : String(e)
-  if (/\b(?:HTTP|SEC) (?:429|5\d\d)\b/.test(msg)) return true
+  if (/\b(?:HTTP|SEC) (?:40[1238]|425|429|5\d\d)\b/.test(msg)) return true
+  if (/insufficient (?:credit|balance|fund)|out of credit|credits? (?:exhausted|depleted|exceeded|ran out)|no credits|(?:budget|spend(?:ing)? limit|quota) (?:exceeded|reached|exhausted)|rate.?limit/i.test(msg)) return true
   return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|network/i.test(msg)
 }

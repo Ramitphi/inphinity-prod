@@ -254,6 +254,23 @@ describe('runIngest', () => {
     expect(ok.outcomes.stored).toBe(1)
   })
 
+  test('out of credits (402) and a refused key (403) never give an item up either', async () => {
+    const store = memoryStore()
+    const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions: { filings: { recent: { accessionNumber: [], acceptanceDateTime: [], form: [], items: [], primaryDocument: [], reportDate: [] } } }, fail: /\/v1\/systemone$/, failStatus: 402 }
+    const at = (i: number) => () => new Date(NOW.getTime() + i * 900_000)
+    for (let i = 0; i < MAX_ATTEMPTS + 2; i++) {
+      m.failStatus = i % 2 ? 403 : 402
+      const run = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(i), secPerSecond: 1000, llmPerSecond: 1000 })
+      expect(run.outcomes.failed).toBe(1)
+      const state = store.data[KEYS.state] as StateDoc
+      expect(state.seen).toEqual({})
+      expect(state.attempts).toEqual({})
+    }
+    m.fail = undefined
+    const ok = await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(MAX_ATTEMPTS + 2), secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(ok.outcomes.stored).toBe(1)
+  })
+
   test('isTransient: 429, 5xx, timeouts and network errors; not 4xx or bad replies', () => {
     expect(isTransient(new Error('Bankr LLM Gateway HTTP 429: slow down'))).toBe(true)
     expect(isTransient(new Error('Bankr LLM Gateway /v1/messages HTTP 502: bad gateway'))).toBe(true)
@@ -262,6 +279,16 @@ describe('runIngest', () => {
     expect(isTransient(new TypeError('fetch failed'))).toBe(true)
     expect(isTransient(new Error('Bankr LLM Gateway HTTP 400: bad request'))).toBe(false)
     expect(isTransient(new Error('summary failed the checks'))).toBe(false)
+  })
+
+  test('isTransient: out of credits, over budget and a refused key are about the account, not the item', () => {
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 402: {"error":"Insufficient credits"}'))).toBe(true)
+    expect(isTransient(new Error('Bankr LLM Gateway /v1/messages HTTP 403: daily budget exceeded'))).toBe(true)
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 401: invalid api key'))).toBe(true)
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 200: out of credits'))).toBe(true)
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 408: request timeout'))).toBe(true)
+    expect(isTransient(new Error('Example Newsroom HTTP 404'))).toBe(false)
+    expect(isTransient(new Error('Bankr LLM Gateway HTTP 413: too large'))).toBe(false)
   })
 
   test('without the gateway key nothing is tagged or stored, and the run says why', async () => {
