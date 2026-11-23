@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { erc20Abi, formatUnits, type Address } from 'viem'
 import { useReadContract, useReadContracts } from 'wagmi'
 import { appChain } from '../config'
 import { BANKR, SHARE_DECIMALS, lensAbi, vaultAbi, withSlippage } from '../lib/bankr'
-import { useTx } from '../lib/tx'
+import { useFlow, useTx } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { EXPLORER, parse, short, ticker, units } from '../lib/format'
 import { Link } from '../lib/router'
 import { useIsBankrVault, useShareBalance } from '../hooks/bankr'
 import { AmountInput, KV, TxButton, useDebounced } from './ui'
+import { Stepper } from './Flow'
 
 const chainId = appChain.id
 /** Same minimum as the TradeBox redeem: 0.5% below the preview. */
@@ -82,6 +84,7 @@ export function NotAnIndex({ address }: { address: string }) {
 export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol: string; decimals: number }) {
   const [amount, setAmount] = useState('')
   const tx = useTx()
+  const flow = useFlow()
   const elig = useEligibility()
   const shares = useShareBalance(index)
   const amt = parse(amount, decimals)
@@ -106,17 +109,19 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
     const client = tx.client
     const account = tx.address
     if (!account || amt === 0n || !client) return
-    void tx.flow(async () => {
-      // Fresh preview right before sending, so the minimums reflect the latest basket.
-      const [ts, amounts] = await client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, amt] })
-      const r = await tx.send(`Redeem ${symbol}`, {
-        address: index, abi: vaultAbi, functionName: 'redeem',
-        args: [amt, account, ts, amounts.map((a) => withSlippage(a, REDEEM_SLIPPAGE_BPS)), []],
-      }, 'Redeeming')
-      if (r) setAmount('')
-      void shares.refetch()
-      return !!r
-    })
+    const a = amt
+    void flow.go(() => Promise.resolve([{
+      id: 'redeem', title: `Redeem ${symbol} for the basket`, pending: 'Redeeming',
+      why: 'Burns your index tokens and sends you your slice of every basket token, straight from the index contract.',
+      run: async (phase) => {
+        // Fresh preview right before sending, so the minimums reflect the latest basket.
+        const [ts, amounts] = await client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, a] })
+        return tx.write({
+          address: index, abi: vaultAbi, functionName: 'redeem',
+          args: [a, account, ts, amounts.map((x) => withSlippage(x, REDEEM_SLIPPAGE_BPS)), []],
+        }, phase)
+      },
+    }]), () => { setAmount(''); void shares.refetch(); toast.success(`Redeemed ${symbol}. The basket tokens are in your wallet.`) })
   }
 
   return (
@@ -143,13 +148,16 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
         )}
         {preview.error && debounced > 0n && <div className="alert">{friendlyError(preview.error)}</div>}
         {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
-          <TxButton
-            phase={tx.phase}
+          <>
+          <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
+          {!flow.failed && <TxButton
+            phase={flow.phase}
             testId="redeem-submit"
             disabled={!tx.address || amt === 0n || tooMuch || !preview.data}
             onClick={submit}
             label={!tx.address ? 'Connect wallet' : 'Redeem for the basket'}
-          />
+          />}
+          </>
         )}
         <div className="note">Inphinity simulates the redeem first; nothing is sent until you confirm it in your wallet.</div>
       </div>

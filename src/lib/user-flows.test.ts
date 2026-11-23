@@ -9,7 +9,7 @@ import { BANKR, blockedText, decodeRevert, normaliseStatus, revertAbi } from './
 import { describeRevert, friendlyError, isPriceStale } from './errors.ts'
 import { KNOWN_STOCK_INDEXES, mergeIndexes, portfolioTotals, readCachedIndexes, readNavCache, resolveNav, writeCachedIndexes, type LensNav } from './portfolio.ts'
 import { capDominant, ctaPlan, diversify, freshness, storyExposureBps } from './feed-order.ts'
-import { FALLBACK_NEED_WEI, feeUsdText, gasNeedWei } from './funding.ts'
+import { ethBlocks, feeUsdText } from './funding.ts'
 import { marketLine } from './market.ts'
 
 const SNDK = '0xb200000000000000000000397293cb8cda9a10c5'
@@ -182,9 +182,10 @@ describe('Feed call to action', () => {
 })
 
 describe('gas and market text', () => {
-  test('need = gas price × limit × 1.5 + L1 allowance; fallback 0.00005 ETH', () => {
-    expect(gasNeedWei('buy', 6_000_000n)).toBe(6_000_000n * 2_000_000n * 3n / 2n + 5_000_000_000_000n)
-    expect(gasNeedWei('buy', undefined)).toBe(FALLBACK_NEED_WEI)
+  test('fee in dollars; low ETH blocks a plain wallet but only warns a smart account', () => {
+    expect(ethBlocks({ usdc: false, eth: true }, false)).toBe(true)
+    expect(ethBlocks({ usdc: false, eth: true }, true)).toBe(false)
+    expect(ethBlocks({ usdc: true, eth: false }, false)).toBe(false)
     expect(feeUsdText(23_000_000_000_000n, 3000)).toBe('about $0.07')
     expect(feeUsdText(1_000_000_000_000n, 3000)).toBe('less than $0.01')
     expect(feeUsdText(1n, undefined)).toBeUndefined()

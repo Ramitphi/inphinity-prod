@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_BUILDER_CODE?: string
   /** WalletConnect (Reown) project id from cloud.reown.com. Public, not a secret. Enables the WalletConnect option. */
   readonly VITE_WALLETCONNECT_PROJECT_ID?: string
+  /** Coinbase Developer Platform Onramp app id. Optional: without it the funding panel links to Coinbase's guide. */
+  readonly VITE_ONRAMP_APP_ID?: string
 }
