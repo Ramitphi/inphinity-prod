@@ -919,3 +919,41 @@ In Infura: enable Base Mainnet for the key, turn on "Require API key secret", op
 JSON-RPC methods, and set a daily cap. In Vercel: `RPC_URL` (`https://base-mainnet.infura.io/v3/<API_KEY>`) and
 `RPC_SECRET` as Secrets for Production and Preview. If Infura rejects proxied calls because of the Origins allowlist,
 remove that restriction for this key: it is server-only now.
+
+## 19. Check Bankr's build-create transactions before the wallet sees them (23 Nov 2026; review finding H-1, built)
+
+**Finding (H-1, review of `main` on 23 Nov):** `src/pages/Create.tsx` signed whatever `POST /indexes/build-create`
+returned, in order, labelled with the API's own `description`. Anyone able to change that answer (a compromised or
+buggy Bankr API, a malicious extension rewriting fetches, a CDN or proxy problem) could have had the user approve their
+USDC to any address, send ETH, or create an index whose fees or rebalancing belong to someone else, all under a
+friendly label. The wallet would show raw calldata most users can't read.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Trust Bankr's answer (as before) | Simplest; Bankr builds it | One party, one network path, full control of the user's USDC approval |
+| B. Build the factory call ourselves from Bankr's ABI | No reliance on the API's calldata | Bankr chooses the salt, dead-mint amount and minimum shares; re-implementing them would drift from Bankr's rules |
+| **C. Decode Bankr's answer and compare it with the request (chosen)** | Keeps Bankr's parameters, refuses anything we didn't ask for; plain reason when refused | Must track the factory ABI; a new Bankr step (e.g. a third approval kind) is refused until we allow it |
+
+**What was built** (`src/lib/create-check.ts`, 12 tests in `create-check.test.ts`):
+- Accepted, in this order and nothing else: optionally `USDC.approve(factory or Permit2, amount)`, optionally
+  `Permit2.approve(USDC, factory, amount, expiration)`, then exactly one `factory.createIndex(params)`, last.
+- Every transaction: `to` exactly USDC, Permit2 or `BANKR.factory`; `value` 0; `chainId` 8453; calldata that decodes
+  with Bankr's published ABI (docs.bankr.bot/index-tokens/abis/IndexFactory.json) and re-encodes to the same bytes.
+- Approvals at most the first buy plus a margin of 2 USDC or 1% (Bankr adds a fixed ~1.2 USDC "dead mint": live
+  build-create on 23 Nov approved 106.200172 USDC for a 105 USDC first buy, and 401.200172 for 400).
+- The factory call must match the request body: name, symbol, components and weights (as a set), rebalance mode, rule
+  and drift (enums confirmed by decoding live answers: off/manual/auto = 0/1/2, none/monthly/drift = 0/1/2), fee and
+  holder share, `payToken` USDC, `creatorBuyAmount` equal to the first buy, dead mint within the margin, and a non-zero
+  `creatorBuyMinShares` at least 95% of the quoted shares (Bankr uses 1% below).
+- `feeRecipient` and `rebalancer` must be the zero address or the user's own address. Live answers use zero, and every
+  live index (SPACE, MAG7, CSUITE, COMPUTE) has fee recipient = rebalancer = creator, so zero means "the creator".
+- Wallet-step titles are the app's own ("Approve 106.2 USDC for Bankr's index factory", "Create RELCHK"); the API's
+  `description` is never shown. The success screen takes the new vault's address from the factory's `IndexCreated`
+  event in the receipt, not from the API.
+- Refused answers stop before the wallet opens, with a plain sentence on the page ("Inphinity stopped this before your
+  wallet: the index fees would go to someone else. Nothing was sent. Try again later.").
+
+**Follow-ups:** if Bankr adds a step or changes the factory, creating an index fails closed with that message: update
+the ABI and `create-check.ts`, then re-run its tests against a live build-create.

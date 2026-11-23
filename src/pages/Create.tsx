@@ -10,6 +10,7 @@ import { Link } from '../lib/router'
 import { bps, parse, ticker, toNum, units, usdK, usdN } from '../lib/format'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
 import { received } from '../lib/funding'
+import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
 import { MAG7 } from '../lib/mag7'
 import { AmountInput, KV, TxButton, useDebounced } from '../components/ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
@@ -49,6 +50,8 @@ export function Create() {
   const [success, setSuccess] = useState<SuccessInfo | null>(null)
   // The index build-create is making, for the success screen.
   const made = useRef<{ indexAddress: `0x${string}`; sharesOut: string } | null>(null)
+  // Why Inphinity refused Bankr's build-create answer (H-1), shown until the next try.
+  const [refusal, setRefusal] = useState<string | null>(null)
   const elig = useEligibility()
 
   const eligible = useMemo(() => (comps.data ?? []).filter((c) => c.eligible), [comps.data])
@@ -138,17 +141,24 @@ export function Create() {
   const ready = !!address && step1ok && step2ok && !!quote.data && quote.data.blockers.length === 0 && !lowUsdc && !funding.blocks
 
   /** One step per transaction Bankr's build-create returns (usually approve USDC, then create), or one batch. */
-  function plan(txs: { to: `0x${string}`; data: `0x${string}`; value: bigint; description: string }[]): StepDef[] {
+  /**
+   * The wallet steps for build-create's answer, after `checkBuildCreate` has decoded every transaction and compared it
+   * with the request (H-1, DECISIONS §19): one step per checked transaction, or one batch. Titles are the app's own.
+   */
+  function plan(steps: CheckedStep[]): StepDef[] {
+    const txs = steps.map((s) => s.tx)
     if (tx.batching && txs.length > 1) {
       return [{ id: 'batch', title: `Approve USDC and create ${sym}, in one confirmation`, why: WHY.batch, pending: `Creating ${sym}`, run: (phase) => tx.writeBatch(txs, phase) }]
     }
-    return txs.map((t, i) => /approv/i.test(t.description)
-      ? { id: `approve-${i}`, title: 'Approve USDC', why: `Lets Bankr's index factory take your first buy (${firstBuy} USDC) from your wallet. Exactly this amount.`, pending: 'Approving USDC', run: (phase) => tx.writeRaw(t, phase) }
-      : { id: `create-${i}`, title: `Create ${sym}`, why: 'Deploys your index token on Base, opens its pools and makes your first buy, minted to you and locked for 24 hours.', pending: `Creating ${sym}`, run: (phase) => tx.writeRaw(t, phase) })
+    return steps.map((s, i) => s.kind === 'create'
+      ? { id: `create-${i}`, title: s.title, why: 'Deploys your index token on Base, opens its pools and makes your first buy, minted to you and locked for 24 hours.', pending: `Creating ${sym}`, run: (phase) => tx.writeRaw(s.tx, phase) }
+      : { id: `${s.kind}-${i}`, title: s.title, why: `Lets Bankr's index factory take your first buy (${firstBuy} USDC) plus Bankr's small setup amount from your wallet. Only this amount.`, pending: 'Approving USDC', run: (phase) => tx.writeRaw(s.tx, phase) })
   }
 
-  async function done(indexAddress: `0x${string}`, sharesOut: string, results: Done[]) {
+  async function done(apiIndex: `0x${string}`, sharesOut: string, results: Done[]) {
     const me = address!
+    // The new vault from the factory's own event in the receipt; the API's address only if the event can't be read.
+    const indexAddress = createdVault(results.flatMap((r) => r.logs), me) ?? apiIndex
     const got = received(results.flatMap((r) => r.logs), indexAddress, me) || BigInt(sharesOut)
     // A node a block behind the receipt can still read 0; the position is at least what the receipt paid out.
     const read = await tx.client!.readContract({ address: indexAddress, abi: vaultAbi, functionName: 'balanceOf', args: [me] }).catch(() => got)
@@ -170,11 +180,20 @@ export function Create() {
   const create = () => {
     if (!address) return
     setSuccess(null)
+    setRefusal(null)
+    // The exact request sent to build-create, and the quote's shares, for the check.
+    const req = body
+    const quoted = quote.data ? BigInt(quote.data.sharesOut) : undefined
     void flow.go(async () => {
-      const built = await bankrApi.buildCreate(address, body)
-      const txs = built.transactions.map((t) => ({ to: t.to, data: t.data, value: BigInt(t.value), description: t.description }))
+      const built = await bankrApi.buildCreate(address, req)
+      const checked = checkBuildCreate(built, req, address, quoted)
+      if (!checked.ok) {
+        console.warn('build-create refused', checked.reason, built)
+        setRefusal(checked.reason)
+        return null
+      }
       made.current = { indexAddress: built.indexAddress, sharesOut: built.sharesOut }
-      return plan(txs)
+      return plan(checked.steps)
     }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r))
   }
   const inFlow = flow.steps.length > 0
@@ -311,6 +330,7 @@ export function Create() {
               {quote.error && <div className="alert">{friendlyError(quote.error)}</div>}
               {!address && <div className="info">Connect a wallet to create the index.</div>}
               {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
+              {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
               {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
               {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
                 <>
