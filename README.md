@@ -125,8 +125,11 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 |---|---|
 | `src/lib/bankr.ts` | Bankr and Uniswap addresses on Base, ABI fragments, the Bankr API client, swap encoding |
 | `api/rpc.ts`, `src/lib/rpc-proxy.ts`, `src/lib/rpc-methods.ts` | The browser's Base RPC: a read-only proxy to the private `RPC_URL` |
-| `src/lib/tx.tsx` | Sends transactions: chain switch, simulation, Builder Code suffix, Permit2 approvals |
-| `src/lib/compliance.tsx`, `src/lib/geo.ts`, `middleware.ts` | The eligibility gate: restricted countries and regions, the Vercel middleware that tags the visitor's country, the self-attestation |
+| `src/lib/tx.tsx`, `src/lib/txlock.ts` | Sends transactions: chain switch, simulation, Builder Code suffix, Permit2 approvals, batching; `useFlow` runs an action's wallet steps under a one-click lock |
+| `src/lib/create-check.ts` | Checks Bankr's `build-create` transactions against the request before the wallet sees them |
+| `src/lib/funding.ts`, `src/components/Funding.tsx`, `src/components/Flow.tsx` | What a wallet is missing on Base and how to get it; the step list and the success screen |
+| `src/lib/portfolio.ts` | Known indexes and NAV fallbacks for the Portfolio when prices are stale or Bankr's API is down |
+| `src/lib/compliance.tsx`, `src/lib/geo.ts`, `middleware.ts` | The eligibility gate for buying and creating (selling and redeeming stay open everywhere): restricted countries and regions, the Vercel middleware that tags the visitor's country, the self-attestation |
 | `src/pages/Disclosures.tsx` | Who can use it, what the tokens are and are not, risks, no affiliation (`/disclosures`) |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
 | `src/pages/`, `src/components/` | The app |
