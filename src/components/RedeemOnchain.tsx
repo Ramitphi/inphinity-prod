@@ -1,0 +1,153 @@
+import { useState, type ReactNode } from 'react'
+import { erc20Abi, formatUnits, type Address } from 'viem'
+import { useReadContract, useReadContracts } from 'wagmi'
+import { appChain } from '../config'
+import { BANKR, SHARE_DECIMALS, lensAbi, vaultAbi, withSlippage } from '../lib/bankr'
+import { useTx } from '../lib/tx'
+import { friendlyError } from '../lib/errors'
+import { EligibilityBox, useEligibility } from '../lib/compliance'
+import { EXPLORER, parse, short, ticker, units } from '../lib/format'
+import { Link } from '../lib/router'
+import { useIsBankrVault, useShareBalance } from '../hooks/bankr'
+import { AmountInput, KV, useDebounced } from './ui'
+
+const chainId = appChain.id
+/** Same minimum as the TradeBox redeem: 0.5% below the preview. */
+const REDEEM_SLIPPAGE_BPS = 50
+
+/**
+ * Redeem built only from chain reads, for when Bankr's API is unavailable (or for indexes Inphinity does not list).
+ * Refuses unless `hook.poolsOf(address)` proves the address is a Bankr index vault. No buy, no sell, no `?buy=` prefill.
+ */
+export function RedeemOnchain({ address, notice }: { address: Address; notice: ReactNode }) {
+  const vault = useIsBankrVault(address)
+  const meta = useReadContracts({
+    contracts: [
+      { chainId, address, abi: erc20Abi, functionName: 'symbol' },
+      { chainId, address, abi: erc20Abi, functionName: 'name' },
+      { chainId, address, abi: erc20Abi, functionName: 'decimals' },
+    ],
+    query: { enabled: vault.data === true, staleTime: Infinity },
+  })
+
+  if (vault.isLoading || (vault.data === true && meta.isLoading)) return <div className="empty"><span className="skel" style={{ width: '60%' }} /></div>
+  if (vault.data === false) return <NotAnIndex address={address} />
+  if (vault.data === undefined) {
+    return (
+      <div className="alert" data-testid="vault-check-failed">
+        Could not reach Base to check this address{vault.error ? `: ${vault.error.message.split('\n')[0]}` : ''}. Try again later. <Link to="/">Back to indexes</Link>
+      </div>
+    )
+  }
+  const symbol = meta.data?.[0]?.result ?? short(address)
+  const name = meta.data?.[1]?.result
+  const decimals = meta.data?.[2]?.result ?? SHARE_DECIMALS
+  return (
+    <>
+      <div className="eyebrow"><Link to="/">Indexes</Link> / {symbol}</div>
+      <h2 className="title" style={{ marginTop: 4 }}>{name ?? symbol} {name && name !== symbol && <span className="muted mono" style={{ fontSize: 22 }}>{symbol}</span>}</h2>
+      {notice}
+      <div className="split">
+        <div>
+          <div className="box">
+            <h3>About this view</h3>
+            <div className="in">
+              <KV k="Contract"><a href={`${EXPLORER}/token/${address}`} target="_blank" rel="noopener noreferrer">{short(address)} ↗</a></KV>
+              <KV k="Bankr index vault">Yes (checked onchain)</KV>
+              <div className="note">
+                Redeeming burns your index tokens and sends you your slice of every token in the basket, straight from
+                the index contract. It is free and works even when trading is paused.
+              </div>
+            </div>
+          </div>
+        </div>
+        <div><RedeemBox index={address} symbol={symbol} decimals={decimals} /></div>
+      </div>
+    </>
+  )
+}
+
+export function NotAnIndex({ address }: { address: string }) {
+  return (
+    <div className="empty" data-testid="index-not-found">
+      <b>Not an index</b>
+      <p style={{ margin: '6px 0 0' }}>
+        {short(address)} is not a Bankr index token on Base, so Inphinity has nothing to show for it.{' '}
+        <Link to="/">Browse indexes →</Link>
+      </p>
+    </div>
+  )
+}
+
+export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol: string; decimals: number }) {
+  const [amount, setAmount] = useState('')
+  const tx = useTx()
+  const elig = useEligibility()
+  const shares = useShareBalance(index)
+  const amt = parse(amount, decimals)
+  const debounced = useDebounced(amt, 400)
+  const tooMuch = shares.data !== undefined && amt > shares.data
+
+  const preview = useReadContract({
+    chainId, address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, debounced],
+    query: { enabled: debounced > 0n, retry: false, refetchInterval: 15_000 },
+  })
+  const tokens = preview.data?.[0] ?? []
+  const tokenMeta = useReadContracts({
+    contracts: tokens.flatMap((t) => [
+      { chainId, address: t, abi: erc20Abi, functionName: 'symbol' },
+      { chainId, address: t, abi: erc20Abi, functionName: 'decimals' },
+    ] as const),
+    query: { enabled: tokens.length > 0, staleTime: Infinity },
+  })
+
+  async function submit() {
+    if (!tx.address || amt === 0n || !tx.client) return
+    // Fresh preview right before sending, so the minimums reflect the latest basket.
+    const [ts, amounts] = await tx.client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, amt] })
+    const r = await tx.send(`Redeem ${symbol}`, {
+      address: index, abi: vaultAbi, functionName: 'redeem',
+      args: [amt, tx.address, ts, amounts.map((a) => withSlippage(a, REDEEM_SLIPPAGE_BPS)), []],
+    })
+    if (r) setAmount('')
+    void shares.refetch()
+  }
+
+  return (
+    <div className="box" data-testid="redeem-onchain">
+      <h3>Redeem (onchain)</h3>
+      <div className="in">
+        <div className="lbl">
+          <span>{symbol} to redeem</span>
+          {shares.data !== undefined && (
+            <button onClick={() => setAmount(formatUnits(shares.data, decimals))}>Balance {units(shares.data, decimals)}</button>
+          )}
+        </div>
+        <AmountInput id="redeem-amount" value={amount} onChange={setAmount} unit={symbol} decimals={decimals} bad={tooMuch} />
+        {preview.data && debounced > 0n && (
+          <div className="note" style={{ marginTop: 0 }} data-testid="redeem-preview">
+            You receive:{' '}
+            {tokens.map((t, i) => {
+              const sym = tokenMeta.data?.[2 * i]?.result as string | undefined
+              const dec = tokenMeta.data?.[2 * i + 1]?.result as number | undefined
+              return `${dec === undefined ? '…' : units(preview.data[1][i], dec)} ${sym ? ticker(sym) : short(t)}`
+            }).join(' · ')}
+            . Minimum per token: 0.5% below this.
+          </div>
+        )}
+        {preview.error && debounced > 0n && <div className="alert">{friendlyError(preview.error)}</div>}
+        {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
+          <button
+            className="btn block solid"
+            data-testid="redeem-submit"
+            disabled={!tx.address || amt === 0n || tooMuch || !preview.data || !!tx.busy}
+            onClick={() => void submit()}
+          >
+            {!tx.address ? 'Connect wallet' : tx.busy ?? 'Redeem for the basket'}
+          </button>
+        )}
+        <div className="note">Inphinity simulates the redeem first; nothing is sent until you confirm it in your wallet.</div>
+      </div>
+    </div>
+  )
+}

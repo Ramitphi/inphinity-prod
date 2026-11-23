@@ -145,7 +145,7 @@ export type IndexSummary = {
   address: Address; name: string; symbol: string; imageUrl: string | null
   kind: 'stocks' | 'tokens' | 'mixed'; componentCount: number
   componentsPreview: { symbol: string; imageUrl: string | null }[]
-  strengthUsd: number; navUsd: number; change24hPct: number | null; vol24hUsd: number
+  strengthUsd: number; navUsd: number | null; change24hPct: number | null; vol24hUsd: number
   creator: Address; createdAt: string; tradingPaused: boolean
 }
 
@@ -161,6 +161,7 @@ export type IndexDetail = Omit<IndexSummary, 'componentsPreview' | 'componentCou
   feeBps: number; holderShareBps: number; fees: { totalBps: number; bankrBps: number; creatorBps: number; holdersBps: number }
   rebalance: { mode: 'off' | 'manual' | 'auto'; rule: string; driftBps: number; pending: unknown }
   plan: unknown
+  /** `buysBlocked` / `sellsBlocked` arrive as strings or objects; `getIndex` normalises them to readable text. */
   status: { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
   components: IndexComponent[]
 }
@@ -228,7 +229,7 @@ export const bankrApi = {
     }
     return items
   },
-  getIndex: (address: string) => call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`),
+  getIndex: async (address: string) => normaliseDetail(await call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`)),
   components: async (kind: 'stocks' | 'tokens') =>
     (await call<{ components: EligibleComponent[] }>(`/indexes/components?chain=${CHAIN}&kind=${kind}`)).components,
   createConfig: () => call<CreateConfig>(`/indexes/create-config?chain=${CHAIN}`),
@@ -239,6 +240,79 @@ export const bankrApi = {
   /** Unsigned transactions (approval + create) for `account` to sign and send in order. Never signs. */
   buildCreate: (account: Address, body: CreateBody) => call<BuildCreate>('/indexes/build-create', { chain: CHAIN, account, ...body }),
 }
+
+// ── Normalising API fields ──────────────────────────────────────────────────────────────────────────────────────
+const words = (v: string) => v.replace(/[_-]+/g, ' ').trim()
+const tick = (symbol: string) => symbol.replace(/c$/, '')
+
+/**
+ * Readable text for a `status.buysBlocked` / `sellsBlocked` value, which the API sends as a string, null, or an object
+ * such as `{"kind":"component","components":[{"symbol":"SNDKc","state":"multiplier_changed"}]}` ("SNDK multiplier
+ * changed"). Never returns an object, so the value is always safe to render.
+ */
+export function blockedText(v: unknown): string | null {
+  if (v === null || v === undefined || v === false) return null
+  if (typeof v === 'string') return v.trim() ? v : null
+  if (typeof v === 'number' || v === true) return 'blocked'
+  if (typeof v !== 'object') return 'blocked'
+  const o = v as { kind?: unknown; reason?: unknown; message?: unknown; components?: unknown }
+  if (Array.isArray(o.components) && o.components.length > 0) {
+    const parts = o.components.map((c: unknown) => {
+      const x = (c ?? {}) as { symbol?: unknown; address?: unknown; state?: unknown }
+      const who = typeof x.symbol === 'string' ? tick(x.symbol) : typeof x.address === 'string' ? `${x.address.slice(0, 8)}…` : 'a component'
+      return typeof x.state === 'string' ? `${who} ${words(x.state)}` : who
+    })
+    return parts.join(', ')
+  }
+  for (const k of [o.message, o.reason, o.kind]) if (typeof k === 'string' && k.trim()) return words(k)
+  return 'blocked'
+}
+
+/** Makes an API index detail safe to render: status fields become text, component states strings. */
+export function normaliseDetail(d: IndexDetail): IndexDetail {
+  const status = (d.status ?? {}) as Partial<IndexDetail['status']>
+  return {
+    ...d,
+    status: {
+      buysBlocked: blockedText(status.buysBlocked),
+      sellsBlocked: blockedText(status.sellsBlocked),
+      marketOpen: !!status.marketOpen,
+      navStale: !!status.navStale,
+    },
+    components: (d.components ?? []).map((c) => ({ ...c, state: typeof c.state === 'string' ? c.state : blockedText(c.state) ?? 'ok' })),
+  }
+}
+
+/**
+ * Whether Inphinity offers full trading for this API detail on the page for `routeAddress`: a stock-only index
+ * (`kind === 'stocks'` and every component a tokenized stock) whose API address is the one in the route.
+ */
+export function isStockOnly(d: IndexDetail, routeAddress: string): boolean {
+  return d.address.toLowerCase() === routeAddress.toLowerCase() && d.kind === 'stocks' && d.components.length > 0 && d.components.every((c) => c.isStock)
+}
+
+/**
+ * Onchain check that `address` is a Bankr index vault: the hook's `poolsOf` reverts for any other address (verified by
+ * eth_call on Base, 23 Nov 2026), and a vault's stable pool uses Bankr's hook and pairs the vault with USDC.
+ */
+export function isBankrPool(address: string, key: PoolKey): boolean {
+  const a = address.toLowerCase()
+  const c0 = key.currency0.toLowerCase()
+  const c1 = key.currency1.toLowerCase()
+  const usdc = BANKR.usdc.toLowerCase()
+  return key.hooks.toLowerCase() === BANKR.hook.toLowerCase() && ((c0 === a && c1 === usdc) || (c1 === a && c0 === usdc))
+}
+
+/**
+ * Stock-only Bankr indexes on Base known when this was written (API, 23 Nov 2026), so Portfolio can still find holdings
+ * when the API is down. The app adds the last successful API list from localStorage (`hooks/bankr.ts`).
+ */
+export const KNOWN_STOCK_INDEXES: { address: Address; symbol: string; name: string }[] = [
+  { address: '0xfb6c6bad1ab0c4a14ac7b86593c3f099b615df41', symbol: 'SPACE', name: 'Space & AI' },
+  { address: '0x4a2f6e708868d503fd6401c24dd13bb44136591f', symbol: 'MAG7', name: 'MAG7' },
+  { address: '0xfbc906144e4919ec075fe2edec2a18583177eb3f', symbol: 'CSUITE', name: 'C-Suite' },
+  { address: '0x0bf9b1d2de9215d8777aa87fc4071079f0f87129', symbol: 'COMPUTE', name: 'Compute Buildout' },
+]
 
 /** Human text for a quote-create blocker code. */
 export function describeBlocker(b: Blocker): string {

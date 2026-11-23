@@ -13,7 +13,7 @@ const client = createPublicClient({ chain: base, transport: http(process.env.RPC
 
 const list = await bankrApi.listIndexes()
 console.log(`indexes on Base: ${list.length}`)
-for (const i of list) console.log(`  ${i.symbol.padEnd(8)} ${i.kind.padEnd(6)} NAV $${i.navUsd.toFixed(2).padStart(10)}  ${i.address}`)
+for (const i of list) console.log(`  ${i.symbol.padEnd(8)} ${i.kind.padEnd(6)} NAV $${(i.navUsd === null ? "n/a" : i.navUsd.toFixed(2)).padStart(10)}  ${i.address}`)
 
 const index = (process.argv[2] ?? list.find((i) => i.kind !== 'tokens')?.address ?? list[0].address) as Address
 const detail = await bankrApi.getIndex(index)

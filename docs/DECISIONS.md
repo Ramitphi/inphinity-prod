@@ -541,3 +541,36 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. Index pages only trade stock-only indexes; Redeem never depends on Bankr's API (23 Nov 2026; built from the 23 Nov review, awaiting Ramit's review)
+
+**Why.** Review findings M-3 and M-4. `/index/<any 0x address>` rendered Inphinity's full TradeBox for any Bankr index
+(crypto and mixed ones only got a note), traded the API's `d.address` without checking it matched the route, and
+`?buy=` pre-filled an amount: a link like `base.inphinity.trade/index/<lookalike>?buy=500` got Inphinity's trusted UI.
+And when `api.bankr.bot` failed, holders could not redeem through Inphinity and Portfolio said "No index tokens yet"
+even though redeem is fully onchain.
+
+| Non-stock Bankr index on `/index/…` | For | Against |
+|---|---|---|
+| Full trading with a note (before) | Most flexible | Inphinity's UI vouches for indexes it doesn't list; phishing links work |
+| Not-found | Simplest, strictest | Someone who holds it (bought here earlier) loses the exit |
+| **Read-only page with Redeem only** | No buy/sell or prefill; holders can still exit for the basket | One more page state |
+
+| When the API fails | For | Against |
+|---|---|---|
+| Error message (before) | Simple | No exit through Inphinity during an outage |
+| **Onchain Redeem view** | Redeem is fully onchain (`IndexLens.previewRedeem` → `IndexVault.redeem`); guarded by `hook.poolsOf`, which reverts for anything that isn't a Bankr vault | No prices or basket weights shown |
+
+**Chosen: read-only with Redeem for non-stock indexes; onchain Redeem when the API fails.** Rules:
+- Trading needs `kind === 'stocks'`, every component `isStock`, and the API address equal to the route (`isStockOnly`).
+  An API address mismatch drops to the onchain view.
+- The onchain view first proves the address is a Bankr vault: `IndexHook.poolsOf(address)` must return a pool on
+  Bankr's hook that pairs the vault with USDC (`isBankrPool`); a revert means "Not an index".
+- Portfolio, when the API fails, reads balances for a built-in list of stock indexes plus the last API list cached in
+  localStorage, and links holdings to the onchain Redeem.
+- `IndexLens.navUsdE18` with `complete = false` is "updating", not $0, and stays out of totals.
+- API fields that reach the page are normalised in `getIndex` (`buysBlocked`/`sellsBlocked` objects → text), and a
+  React error boundary wraps the routed page so one bad field can't blank the app.
+- Kept: the eligibility check still gates Redeem, as it already did in the TradeBox (open question for Ramit below).
+
+**Open:** should Redeem skip the eligibility check, since it is an exit rather than a purchase? Unchanged for now.
