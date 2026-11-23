@@ -331,14 +331,14 @@ export function Create() {
               {!address && <div className="info">Connect a wallet to create the index.</div>}
               {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
               {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
-              {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
+              {(elig.buy.blocked || (address && !elig.buy.ok)) && <EligibilityBox gate={elig.buy} onConfirm={elig.confirm} />}
               {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
                 <>
                   <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
                   <div className="row-actions">
                     <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
                     {!flow.failed && (
-                      <TxButton phase={flow.phase} className="solid" testId="create-submit" disabled={!ready || !elig.ok} onClick={create}
+                      <TxButton phase={flow.phase} className="solid" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
                         label={`Create ${sym || 'index'} onchain`} />
                     )}
                   </div>

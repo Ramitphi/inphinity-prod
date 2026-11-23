@@ -6,7 +6,7 @@ import { appChain } from '../config'
 import { BANKR, SHARE_DECIMALS, lensAbi, vaultAbi, withSlippage } from '../lib/bankr'
 import { useFlow, useTx } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
-import { EligibilityBox, useEligibility } from '../lib/compliance'
+import { ExitNotice, useEligibility } from '../lib/compliance'
 import { EXPLORER, parse, short, ticker, units } from '../lib/format'
 import { Link } from '../lib/router'
 import { useIsBankrVault, useShareBalance } from '../hooks/bankr'
@@ -147,17 +147,17 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
           </div>
         )}
         {preview.error && debounced > 0n && <div className="alert">{friendlyError(preview.error)}</div>}
-        {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
-          <>
-          <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
-          {!flow.failed && <TxButton
+        {/* Redeem is an exit: open from every location (M-5). */}
+        <ExitNotice gate={elig.exit} />
+        <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
+        {!flow.failed && (
+          <TxButton
             phase={flow.phase}
             testId="redeem-submit"
             disabled={!tx.address || amt === 0n || tooMuch || !preview.data}
             onClick={submit}
             label={!tx.address ? 'Connect wallet' : 'Redeem for the basket'}
-          />}
-          </>
+          />
         )}
         <div className="note">Inphinity simulates the redeem first; nothing is sent until you confirm it in your wallet.</div>
       </div>

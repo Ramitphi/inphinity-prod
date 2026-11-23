@@ -957,3 +957,28 @@ friendly label. The wallet would show raw calldata most users can't read.
 
 **Follow-ups:** if Bankr adds a step or changes the factory, creating an index fails closed with that message: update
 the ABI and `create-check.ts`, then re-run its tests against a live build-create.
+
+## 20. Selling and redeeming are open from every location; buying and creating stay gated (23 Nov 2026; review finding M-5, built)
+
+**Finding (M-5, review of `main` on 23 Nov):** `src/components/Trade.tsx` gated all three sides on `elig.ok`, so a
+holder whose IP location read as the US or the UK (a trip, a VPN exit, a wrong geolocation) could not sell or redeem
+what they already held, and a US visitor could never truthfully tick the attestation to get out. When the country was
+unknown, the app said nothing about it. PR #20 raised the same open question for its onchain Redeem.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Gate every side (as before) | One rule | Locks people into positions; an exit is not "enabling trading for US users" in any useful sense |
+| B. Exits open, but only after the attestation | Disclosures shown first | A US holder can't truthfully attest, so they are still locked in |
+| **C. Exits open everywhere with no gate; entries gated (chosen)** | Nobody is ever locked in; Buy and Create rules unchanged | A restricted visitor can sell through the app (no new exposure is created) |
+
+**What was built:** `gates()` in `src/lib/geo.ts` (pure, tested) returns an `entry` gate (Buy, Create: allowed location
+plus the attestation; an unknown location still needs the attestation) and an `exit` gate (Sell, Redeem: always open).
+`useEligibility()` exposes both; `gateFor(e, side)` picks one. The trade box, the onchain Redeem box and Create use
+them. In a restricted place the Buy tab and Create say "Buying and creating indexes are not available there; you can
+still browse, and sell or redeem index tokens you already hold", and Sell/Redeem show a short note that exits stay open.
+When the location couldn't be detected, the attestation box starts with "We couldn't detect your location". The
+disclosures page says the same. The non-US availability notice is unchanged.
+
+**For Ramit / counsel:** confirm option C. If counsel wants exits gated too, `gates().exit` is the one place to change.

@@ -6,7 +6,7 @@ import { BANKR, encodeSwap, estimateMinBuy, findMinBuy, lensAbi, quoterAbi, vaul
 import { useFlow, useTx, WHY, type Done, type Raw, type StepDef } from '../lib/tx'
 import { friendlyError, isPriceStale } from '../lib/errors'
 import { nyseStatus } from '../lib/market'
-import { EligibilityBox, useEligibility } from '../lib/compliance'
+import { EligibilityBox, ExitNotice, gateFor, useEligibility } from '../lib/compliance'
 import { Link } from '../lib/router'
 import { EXPLORER, parse, pct, ticker, toNum, units, usdN } from '../lib/format'
 import { received } from '../lib/funding'
@@ -40,6 +40,8 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const flow = useFlow()
   const elig = useEligibility()
   const qc = useQueryClient()
+  // Buy needs an allowed location and the attestation; Sell and Redeem are open everywhere, so people can exit (M-5).
+  const gate = gateFor(elig, side)
 
   const decimals = side === 'buy' ? USDC_DECIMALS : SHARE_DECIMALS
   const unit = side === 'buy' ? 'USDC' : d.symbol
@@ -180,7 +182,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
 
   /** One click = one flow: locked before the first await, through the allowance reads, every approval and the trade. */
   const submit = () => {
-    if (!address || amt === 0n || !elig.ok) return
+    if (!address || amt === 0n || !gate.ok) return
     setSuccess(null)
     const s = side
     const a = amt
@@ -247,10 +249,11 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
             {tooCostly && <div className="alert">This trade costs more than the index fee plus {MAX_EXTRA_COST}%. Try a smaller amount.</div>}
             {noNav && !blocked && <div className="alert" data-testid="trade-no-nav">Bankr has no current NAV for this index, so the cost of a trade can't be checked. Buying and selling wait until it's back.</div>}
             {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
-            {address && !inFlow && elig.ok && <FundingPanel funding={funding} address={address} purpose={side} usdc={usdc.data} />}
+            {address && !inFlow && gate.ok && <FundingPanel funding={funding} address={address} purpose={side} usdc={usdc.data} />}
 
             <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={close} />
-            {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : !flow.failed && (
+            {side !== 'buy' && <ExitNotice gate={gate} />}
+            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !flow.failed && (
               <TxButton
                 phase={flow.phase}
                 className={`block ${side === 'sell' ? 'sell on' : 'solid'}`}

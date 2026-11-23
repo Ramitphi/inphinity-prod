@@ -1,7 +1,7 @@
 /**
  * Vercel Routing Middleware: tags every page load with the visitor's country (Vercel IP geolocation) in a cookie that
- * the app reads to turn off trading and creating in the US, the UK and sanctioned regions (`src/lib/geo.ts`). Visitors
- * there can still browse the read-only pages. The in-app self-attestation stays as a second layer, since IP location
+ * the app reads to turn off buying and creating in the US, the UK and sanctioned regions (`src/lib/geo.ts`). Visitors
+ * there can still browse, and sell or redeem what they hold. The in-app self-attestation stays as a second layer, since IP location
  * can be wrong or masked by a VPN.
  *
  * No `@vercel/functions` import: its root entry also loads OIDC and AWS credential helpers that need Node.js, and
