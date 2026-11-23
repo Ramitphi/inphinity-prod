@@ -67,10 +67,12 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
       : quoteSwap(tx.client!, pool.data!, side === 'buy' ? BANKR.usdc : index, debounced),
   })
 
-  // What the trade is worth at NAV vs what goes in, for the cost line.
+  // What the trade is worth at NAV vs what goes in, for the cost line. Without an API NAV the cost can't be checked,
+  // so buys and sells wait for it (redeem doesn't use it).
   const navPerShare = d.navPerShareUsd
+  const noNav = side !== 'redeem' && navPerShare === null
   let cost: number | undefined
-  if (quote.data && side !== 'redeem' && debounced > 0n) {
+  if (quote.data && navPerShare !== null && side !== 'redeem' && debounced > 0n) {
     const out = quote.data as bigint
     cost = side === 'buy'
       ? 100 * (1 - (toNum(out, 18) * navPerShare) / toNum(debounced, 6))
@@ -150,13 +152,14 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
           <div className="alert" data-testid="trade-error">This amount is too small for every stock in the basket to fill. Try at least ${minBuyUsdc}.</div>
         ) : quote.error && debounced > 0n && <div className="alert" data-testid="trade-error">{friendlyError(quote.error, errCtx)}</div>}
         {tooCostly && <div className="alert">This trade costs more than the index fee plus {MAX_EXTRA_COST}%. Try a smaller amount.</div>}
+        {noNav && !blocked && <div className="alert" data-testid="trade-no-nav">Bankr has no current NAV for this index, so the cost of a trade can't be checked. Buying and selling wait until it's back.</div>}
         {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
 
         {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
           <button
             className={`btn block ${side === 'sell' ? 'sell on' : 'solid'}`}
             data-testid="trade-submit"
-            disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || tooCostly || (side !== 'redeem' && !quote.data) || !!tx.busy}
+            disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || noNav || tooCostly || (side !== 'redeem' && !quote.data) || !!tx.busy}
             onClick={() => void submit()}
           >
             {!address ? 'Connect wallet' : tx.busy ?? label}
