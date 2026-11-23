@@ -9,7 +9,8 @@ import { EXPLORER } from './format'
 import { friendlyError } from './errors'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
-type Raw = { to: Address; data: Hex; value?: bigint }
+/** `gasHeadroom`: gas added to the estimate (Bankr launch pools ask for it: `swapGasHeadroom`). */
+type Raw = { to: Address; data: Hex; value?: bigint; gasHeadroom?: bigint }
 
 /** ERC-8021 Builder Code suffix (attributes the transaction to Inphinity on Base), or undefined when unset. */
 export const BUILDER_SUFFIX: Hex | undefined = (() => {
@@ -76,7 +77,9 @@ export function useTx() {
   const sendRaw = (label: string, tx: Raw) => run(label, async () => {
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
     await client!.call({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })
-    return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id })
+    const gas = tx.gasHeadroom === undefined ? undefined
+      : (await client!.estimateGas({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })) + tx.gasHeadroom
+    return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id, gas })
   })
 
   /**

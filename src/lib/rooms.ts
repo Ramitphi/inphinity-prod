@@ -5,6 +5,7 @@
  *
  * Blob key layout (all lowercase index addresses):
  *   rooms/<index>/room.json                                  the Room
+ *   rooms/<index>/coin.json                                  the RoomCoin, written once (DECISIONS §13)
  *   rooms/<index>/posts/<inverted ms, 13 digits>-<id>.json   one Post per blob, so concurrent posts never collide
  * The inverted timestamp (9999999999999 − ms) makes a prefix list come back newest first.
  */
@@ -35,12 +36,32 @@ export type Room = {
   indexCreatedAt: string
   /** When Inphinity first built this room. */
   createdAt: string
-  /** Reserved: a community coin paired with the index (a later PR). Absent until then. */
+  /** The room's community coin (DECISIONS §13), set once by the `coin` action after it is checked onchain. */
   coin?: RoomCoin
 }
 
-/** Placeholder shape for the follow-up community-coin PR; nothing sets it yet. */
-export type RoomCoin = { address: Address; symbol: string; attachedAt: string; attachedBy: Address }
+/**
+ * The room's community coin (DECISIONS §13). Every field is read from Base by the server (`launchInfo` and the token's
+ * ERC-20 reads), never taken from the client.
+ */
+export type RoomCoin = {
+  /** The coin (checksummed). */
+  address: Address
+  symbol: string
+  name: string
+  /** When Inphinity attached it to the room. */
+  attachedAt: string
+  /** The coin's launcher, which the server requires to be the room's owner. */
+  attachedBy: Address
+  /** The token the coin is priced in: always this room's index. */
+  quote: Address
+  /** Inphinity's launchpad id on Bankr's registry, as a decimal string (JSON has no bigint). */
+  launchpadId: string
+  /** The coin's Uniswap v4 pool, and what the browser needs to rebuild its key (see `coinPoolKey`). */
+  poolId: Hex
+  hook: Address
+  tokenIsCurrency0: boolean
+}
 
 export type Post = {
   /** Hash of the author and the signed message (see `postId`); `welcome` for the system post. */
@@ -82,10 +103,14 @@ export type RoomResponse = {
 /** POST /api/rooms bodies. `time` is the ISO time inside the signed message. */
 export type PostRequest = { action: 'post'; index: string; text: string; time: string; address: string; signature: Hex }
 export type HideRequest = { action: 'hide'; index: string; postId: string; time: string; address: string; signature: Hex }
-export type RoomRequest = PostRequest | HideRequest
+/** Attaches the room's community coin. No signature: the server checks the coin onchain instead. */
+export type CoinRequest = { action: 'coin'; index: string; token: string }
+export type RoomRequest = PostRequest | HideRequest | CoinRequest
 
 /** POST responses: `{ post }` on success, `{ error }` otherwise. */
 export type RoomPostResponse = { post: PublicPost } | { error: string }
+/** The `coin` action's response: the room with its coin. */
+export type RoomCoinResponse = { room: Room } | { error: string }
 
 // ── Text ───────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
@@ -143,6 +168,8 @@ const MAX_MS = 9_999_999_999_999
 
 export const roomPrefix = (index: string) => `rooms/${index.toLowerCase()}/`
 export const roomKey = (index: string) => `${roomPrefix(index)}room.json`
+/** Written once (no overwrite) before room.json gets its coin, so two attaches can't both win. */
+export const coinKey = (index: string) => `${roomPrefix(index)}coin.json`
 export const postsPrefix = (index: string) => `${roomPrefix(index)}posts/`
 export const invertedTime = (ms: number) => String(MAX_MS - Math.floor(ms)).padStart(13, '0')
 export const postKey = (index: string, ms: number, id: string) => `${postsPrefix(index)}${invertedTime(ms)}-${id}.json`

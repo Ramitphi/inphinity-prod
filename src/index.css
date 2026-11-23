@@ -359,3 +359,16 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
 .room-badge.sys { background: var(--ink); color: #fff; }
 .room-hide { margin-left: auto; }
 .room-text { margin: 4px 0 0; font-family: var(--read); font-size: 15px; line-height: 1.5; color: #222; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; }
+
+/* ===== COMMUNITY COIN: at the top of the Community box (DECISIONS §13) ===== */
+.coin-box { border: 1px solid var(--ink); padding: 10px 12px; margin: 10px 0; background: #fff; min-width: 0; }
+.coin-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 20px; margin-bottom: 4px; }
+.coin-head .btn { margin-left: auto; }
+.coin-p { margin: 6px 0; font-family: var(--read); font-size: 15px; line-height: 1.5; max-width: 72ch; }
+.coin-sub { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 14px 0 2px; font-size: 16px; }
+.coin-list { margin: 6px 0; padding-left: 20px; font-family: var(--read); font-size: 15px; line-height: 1.5; }
+.coin-box .field input.txt { font-size: 18px; }
+.coin-box .kv { font-size: 17px; } .coin-box .kv b { font-size: 17px; }
+.coin-trade { border: 1px solid var(--ink); margin: 10px 0 4px; }
+.coin-trade .in { padding: 10px; }
+.coin-trade .seg button { font-size: 17px; }

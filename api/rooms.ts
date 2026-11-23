@@ -5,11 +5,14 @@
  *                    latest 50 visible posts, newest first. CDN-cached for 5 seconds.
  * POST {action: 'post', index, text, time, address, signature}  → 201 {post}
  *      {action: 'hide', index, postId, time, address, signature} → 200 {post}
- *      The server rebuilds the signed message from these fields (src/lib/rooms.ts) and verifies it on Base.
+ *      {action: 'coin', index, token}                            → 201 {room} (200 when already attached)
+ *      The server rebuilds the signed message from these fields (src/lib/rooms.ts) and verifies it on Base. `coin`
+ *      needs no signature: the server reads the coin from Bankr's launch contracts (DECISIONS §13).
  *      Errors are {error} with 400, 401, 403, 404, 409, 429, 451 (restricted location) or 503 (no Blob store).
  *
  * Env: the Feed's Blob store (BLOB_STORE_ID or BLOB_READ_WRITE_TOKEN), ROOM_ADMINS (comma-separated addresses that
- * can hide posts anywhere), ROOM_MIN_USD (smallest holding that may post, default 1), RPC_URL (Base RPC, optional).
+ * can hide posts anywhere), ROOM_MIN_USD (smallest holding that may post, default 1), RPC_URL (Base RPC, optional),
+ * COMMUNITY_LAUNCHPAD_ID (Inphinity's launchpad; the `coin` action answers 503 without it).
  */
 import { createRoomCache, depsFromEnv, roomsHandler } from '../src/lib/rooms-server.js'
 

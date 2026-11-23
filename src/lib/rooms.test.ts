@@ -12,9 +12,10 @@ import { BankrApiError, type IndexDetail } from './bankr.ts'
 import { KeyExists, memoryStore, type Store } from './store.ts'
 import {
   CREATOR_LABEL, MAX_CHARS, buildRoom, hideMessage, normalizeText, parsePostKey, parseTime, postId, postKey, postMessage,
-  postsPrefix, roomKey, textHash, textProblem, welcomePost, type Post, type PublicPost, type RoomResponse,
+  coinKey, postsPrefix, roomKey, textHash, textProblem, welcomePost, type Post, type PublicPost, type Room, type RoomResponse,
 } from './rooms.ts'
 import { createRoomCache, depsFromEnv, parseAdmins, parseMinUsd, roomsHandler, type RoomDeps } from './rooms-server.ts'
+import type { CoinRead } from './community-server.ts'
 
 // ── Fixtures ───────────────────────────────────────────────────────────────────────────────────────────────────
 const OWNER = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d')
@@ -51,13 +52,21 @@ function fixture(over: Partial<IndexDetail> = {}): IndexDetail {
   }
 }
 
-type Setup = { deps: RoomDeps; store: Store & { data: Record<string, unknown> }; clock: { t: number }; holdings: Map<string, number>; bankrCalls: { n: number } }
+type Setup = {
+  deps: RoomDeps; store: Store & { data: Record<string, unknown> }; clock: { t: number }; holdings: Map<string, number>; bankrCalls: { n: number }
+  /** Tokens Bankr's launch contracts "launched", for the `coin` action. */
+  coins: Map<string, CoinRead>
+}
+
+/** Inphinity's launchpad id in these tests. */
+const PAD = 7n
 
 function setup(opts: { store?: boolean } = {}): Setup {
   const store = memoryStore()
   const clock = { t: T0 }
   const holdings = new Map<string, number>([[HOLDER.address.toLowerCase(), 25], [SMALL.address.toLowerCase(), 0.5]])
   const bankrCalls = { n: 0 }
+  const coins = new Map<string, CoinRead>()
   const deps: RoomDeps = {
     store: opts.store === false ? null : store,
     loadIndex: (index) => {
@@ -74,8 +83,10 @@ function setup(opts: { store?: boolean } = {}): Setup {
     minUsd: 1,
     admins: [ADMIN.address],
     cache: createRoomCache(),
+    launchpadId: PAD,
+    readCoin: (token) => Promise.resolve(coins.get(token.toLowerCase()) ?? null),
   }
-  return { deps, store, clock, holdings, bankrCalls }
+  return { deps, store, clock, holdings, bankrCalls, coins }
 }
 
 type Account = typeof OWNER
@@ -449,3 +460,102 @@ describe('env parsing', () => {
   })
 })
 
+
+// ── Community coin (DECISIONS §13) ─────────────────────────────────────────────────────────────────────────────────
+describe('the coin action', () => {
+  const COIN = '0xC0C0000000000000000000000000000000000001' as Address
+  const OTHER = '0xC0C0000000000000000000000000000000000002' as Address
+  const launched = (over: Partial<CoinRead> = {}): CoinRead => ({
+    launchpadId: PAD, launcher: getAddress(OWNER.address), quote: getAddress(STOCKS),
+    poolId: `0x${'ab'.repeat(32)}`, hook: '0xf8Df392d399aF9c1235B02e5df8c56fEdb7978Cc', tokenIsCurrency0: true,
+    symbol: 'MAG7C', name: 'MAG7 Community', ...over,
+  })
+  const attach = (s: Setup, token: string = COIN) => send(s, { action: 'coin', index: STOCKS, token }) as Promise<{ status: number; body: { room?: Room; error?: string } }>
+
+  test('attaches a coin launched on our launchpad by the owner and priced in the index, once', async () => {
+    const s = setup()
+    s.coins.set(COIN.toLowerCase(), launched())
+    const r = await attach(s)
+    expect(r.status).toBe(201)
+    expect(r.body.room?.coin).toEqual({
+      address: getAddress(COIN), symbol: 'MAG7C', name: 'MAG7 Community', attachedAt: iso(T0), attachedBy: getAddress(OWNER.address),
+      quote: getAddress(STOCKS), launchpadId: '7', poolId: `0x${'ab'.repeat(32)}`, hook: '0xf8Df392d399aF9c1235B02e5df8c56fEdb7978Cc', tokenIsCurrency0: true,
+    })
+    // GET shows it, and coin.json holds the same coin.
+    expect((await read(s)).body.room.coin?.address).toBe(getAddress(COIN))
+    expect((s.store.data[coinKey(STOCKS)] as { address: string }).address).toBe(getAddress(COIN))
+    // The same coin again is a no-op (a retry after a timeout), not an error.
+    expect((await attach(s)).status).toBe(200)
+  })
+
+  test('409 when the room already has a coin', async () => {
+    const s = setup()
+    s.coins.set(COIN.toLowerCase(), launched())
+    s.coins.set(OTHER.toLowerCase(), launched({ symbol: 'MAG7C2' }))
+    expect((await attach(s)).status).toBe(201)
+    const r = await attach(s, OTHER)
+    expect(r.status).toBe(409)
+    expect(r.body.error).toContain('already has a community coin (MAG7C)')
+  })
+
+  test('409 when another coin won the write-once coin.json (a race), even before room.json has it', async () => {
+    const s = setup()
+    await read(s) // creates the room
+    s.store.data[coinKey(STOCKS)] = { address: getAddress(OTHER), symbol: 'FIRST' }
+    s.coins.set(COIN.toLowerCase(), launched())
+    const r = await attach(s)
+    expect(r.status).toBe(409)
+    expect(r.body.error).toContain('(FIRST)')
+  })
+
+  test('refuses a coin from another launchpad', async () => {
+    const s = setup()
+    s.coins.set(COIN.toLowerCase(), launched({ launchpadId: 1n }))
+    const r = await attach(s)
+    expect(r.status).toBe(403)
+    expect(r.body.error).toContain("another launchpad, not Inphinity's")
+    expect(s.store.data[coinKey(STOCKS)]).toBeUndefined()
+  })
+
+  test("refuses a coin launched by anyone but the room's owner", async () => {
+    const s = setup()
+    s.coins.set(COIN.toLowerCase(), launched({ launcher: getAddress(HOLDER.address) }))
+    const r = await attach(s)
+    expect(r.status).toBe(403)
+    expect(r.body.error).toContain("not launched by the MAG7 room's owner")
+  })
+
+  test('refuses a coin priced in anything but the index', async () => {
+    const s = setup()
+    s.coins.set(COIN.toLowerCase(), launched({ quote: '0x4200000000000000000000000000000000000006' }))
+    const r = await attach(s)
+    expect(r.status).toBe(403)
+    expect(r.body.error).toContain('not priced in MAG7')
+  })
+
+  test('404 for a token Bankr did not launch, 400 for a bad address, 503 when the read fails', async () => {
+    const s = setup()
+    expect((await attach(s)).status).toBe(404)
+    expect((await attach(s, 'not-an-address')).status).toBe(400)
+    s.deps.readCoin = () => Promise.reject(new Error('rpc down'))
+    const r = await attach(s)
+    expect(r.status).toBe(503)
+    expect(r.body.error).toContain('rpc down')
+  })
+
+  test('503 while community coins are off (no launchpad id) or there is no store', async () => {
+    const off = setup()
+    off.deps.launchpadId = null
+    off.coins.set(COIN.toLowerCase(), launched())
+    const r = await attach(off)
+    expect(r.status).toBe(503)
+    expect(r.body.error).toContain('not set up')
+    expect((await attach(setup({ store: false }))).status).toBe(503)
+  })
+
+  test('reads COMMUNITY_LAUNCHPAD_ID from the env, and leaves coins off without it', () => {
+    expect(depsFromEnv({ COMMUNITY_LAUNCHPAD_ID: '12' }, getReq(), createRoomCache()).launchpadId).toBe(12n)
+    expect(depsFromEnv({}, getReq(), createRoomCache()).launchpadId).toBeNull()
+    expect(depsFromEnv({ COMMUNITY_LAUNCHPAD_ID: '0' }, getReq(), createRoomCache()).launchpadId).toBeNull()
+  })
+})

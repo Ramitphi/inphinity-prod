@@ -10,6 +10,7 @@ import { RoomApiError, useHidePost, usePostToRoom, useRoom } from '../hooks/room
 import { friendlyError } from '../lib/errors'
 import { useShareBalance } from '../hooks/bankr'
 import { useNow } from './ui'
+import { CoinSection } from './CommunityCoin'
 
 const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 /** One plain line: the server's own message, "Cancelled in your wallet." for a rejected signature, else the short reason. */
@@ -48,6 +49,7 @@ export function CommunityBox({ detail: d }: { detail: IndexDetail }) {
       </h3>
       <div className="in">
         <div className="note" style={{ marginTop: 0 }} data-testid="room-note">Holders' discussion. Not advice. Not available to US persons.</div>
+        <CoinSection detail={d} room={room.data?.room} isOwner={isOwner} />
         <Composer
           detail={d} address={address} isOwner={isOwner} isHolder={isHolder} checking={!!address && shares.isLoading}
           minUsd={minUsd} elig={elig} postingOff={room.data?.note} ready={!!room.data}

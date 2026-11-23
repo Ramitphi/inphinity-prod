@@ -115,10 +115,11 @@ export const otherCurrency = (key: PoolKey, currency: Address): Address =>
   zeroForOne(key, currency) ? key.currency1 : key.currency0
 
 /**
- * Calldata for `UniversalRouter.execute` that swaps exactly `amountIn` of `currencyIn` through the index's stable pool
- * and sends at least `minOut` of the other currency to the caller. ERC-20 input is pulled through Permit2.
+ * Calldata for `UniversalRouter.execute` that swaps exactly `amountIn` of `currencyIn` through one v4 pool (an index's
+ * stable pool, or a community coin's pool) and sends at least `minOut` of the other currency to the caller. ERC-20
+ * input is pulled through Permit2. `hookData` goes to the pool's hook (Bankr launch pools: `encodeHookData`).
  */
-export function encodeSwap(key: PoolKey, currencyIn: Address, amountIn: bigint, minOut: bigint, deadline: bigint): Hex {
+export function encodeSwap(key: PoolKey, currencyIn: Address, amountIn: bigint, minOut: bigint, deadline: bigint, hookData: Hex = '0x'): Hex {
   const z = zeroForOne(key, currencyIn)
   const currencyOut = z ? key.currency1 : key.currency0
   const settle = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'bool' }], [currencyIn, amountIn, true])
@@ -130,7 +131,7 @@ export function encodeSwap(key: PoolKey, currencyIn: Address, amountIn: bigint, 
         { name: 'amountOutMinimum', type: 'uint128' }, { name: 'hookData', type: 'bytes' },
       ],
     }],
-    [{ poolKey: key, zeroForOne: z, amountIn, amountOutMinimum: minOut, hookData: '0x' }],
+    [{ poolKey: key, zeroForOne: z, amountIn, amountOutMinimum: minOut, hookData }],
   )
   const take = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [currencyOut, minOut])
   const input = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], [ACTIONS, [settle, swap, take]])

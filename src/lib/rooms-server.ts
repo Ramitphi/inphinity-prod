@@ -7,16 +7,22 @@
  * message the server rebuilds from the request, the signed time is within 5 minutes of the server's clock, the author
  * owns the room or holds at least ROOM_MIN_USD of the index at NAV, and the author has not posted in the last 30
  * seconds. Posting is refused (HTTP 451) from restricted locations (`src/lib/geo.ts`); reading is open.
+ *
+ * The `coin` action (DECISIONS §13) attaches the room's community coin once. It carries no signature: the server reads
+ * the coin from Base (`launchInfo`) and requires Inphinity's launchpad, the room's owner as launcher and the room's
+ * index as quote, so anyone may send it and only the real coin can land.
  */
 import { createPublicClient, getAddress, http, isAddress, isHex, type Address, type Hex } from 'viem'
 import { base } from 'viem/chains'
 import { BANKR, BankrApiError, bankrApi, lensAbi, vaultAbi, type IndexDetail } from './bankr.js'
 import { restriction } from './geo.js'
 import { KeyExists, NO_STORE, storeFromEnv, type ListedKey, type Store } from './store.js'
+import { readCoinOnchain, type CoinRead } from './community-server.js'
+import { parseLaunchpadId } from './community.js'
 import {
-  COOLDOWN_MS, DEFAULT_MIN_USD, MAX_CHARS, MAX_SKEW_MS, PAGE_SIZE, buildRoom, hideMessage, normalizeIndex, normalizeText,
+  COOLDOWN_MS, DEFAULT_MIN_USD, MAX_CHARS, MAX_SKEW_MS, PAGE_SIZE, buildRoom, coinKey, hideMessage, normalizeIndex, normalizeText,
   parsePostKey, parseTime, postId, postKey, postMessage, postsPrefix, qualifies, roomKey, textProblem, toPublic, welcomePost,
-  type Post, type PublicPost, type Room, type RoomResponse,
+  type Post, type PublicPost, type Room, type RoomCoin, type RoomResponse,
 } from './rooms.js'
 
 export type RoomDeps = {
@@ -35,6 +41,10 @@ export type RoomDeps = {
   admins: Address[]
   /** Kept across requests by the function instance (api/rooms.ts); a fresh one per test. */
   cache: RoomCache
+  /** COMMUNITY_LAUNCHPAD_ID: Inphinity's launchpad on Bankr's registry, or null while community coins are off. */
+  launchpadId: bigint | null
+  /** A token as Bankr's launch contracts hold it (`launchInfo`) plus its ERC-20 name and symbol; null for a stranger. */
+  readCoin(token: Address): Promise<CoinRead | null>
 }
 
 /** Post bodies by key and version (posts only change when hidden), and rooms built without a store. */
@@ -72,6 +82,8 @@ export function depsFromEnv(env: Record<string, string | undefined>, request: Re
     minUsd: parseMinUsd(env.ROOM_MIN_USD),
     admins: parseAdmins(env.ROOM_ADMINS),
     cache,
+    launchpadId: parseLaunchpadId(env.COMMUNITY_LAUNCHPAD_ID),
+    readCoin: (token) => readCoinOnchain(env, token),
   }
 }
 
@@ -226,9 +238,16 @@ export function roomsHandler(deps: RoomDeps) {
     } catch { return fail(400, 'Send a JSON object.') }
 
     const action = body.action
-    if (action !== 'post' && action !== 'hide') return fail(400, 'action must be "post" or "hide".')
+    if (action !== 'post' && action !== 'hide' && action !== 'coin') return fail(400, 'action must be "post", "hide" or "coin".')
     const index = normalizeIndex(body.index)
     if (!index) return fail(400, 'Missing or invalid index address.')
+    if (action === 'coin') {
+      try { return await attachCoin(index, body.token) } catch (e) {
+        if (e instanceof HttpError) return fail(e.status, e.message)
+        console.error(`rooms coin failed: ${errText(e)}`)
+        return fail(500, `Could not attach the coin: ${errText(e)}`)
+      }
+    }
     if (typeof body.address !== 'string' || !isAddress(body.address, { strict: false })) return fail(400, 'Missing or invalid address.')
     const address = getAddress(body.address)
     const signature = body.signature
@@ -300,6 +319,45 @@ export function roomsHandler(deps: RoomDeps) {
     await deps.store!.write(k.key, hidden)
     deps.cache.posts.delete(k.key)
     return json({ post: toPublic(hidden) }, 200)
+  }
+
+  /**
+   * Sets `room.coin` once, from what Base says about `token`. coin.json is written first without overwriting, so of two
+   * racing attaches only one coin wins; a retry with the same coin finishes a half-done attach and answers 200.
+   */
+  async function attachCoin(index: Address, rawToken: unknown): Promise<Response> {
+    if (deps.launchpadId === null) return fail(503, 'Community coins are not set up on this deployment yet.')
+    if (typeof rawToken !== 'string' || !isAddress(rawToken, { strict: false })) return fail(400, 'Missing or invalid token address.')
+    const token = getAddress(rawToken)
+    const store = deps.store!
+    const { room } = await roomFor(deps, index)
+    const taken = room.coin ?? (await store.read<RoomCoin>(coinKey(index)))
+    if (taken && taken.address.toLowerCase() !== token.toLowerCase()) return fail(409, `This room already has a community coin (${taken.symbol}).`)
+    if (room.coin) return json({ room }, 200)
+
+    let c: CoinRead | null
+    try { c = await deps.readCoin(token) } catch (e) {
+      return fail(503, `Could not read the coin on Base (${errText(e)}). Try again.`)
+    }
+    if (!c) return fail(404, "Bankr's launch contracts did not launch this token (or the launch is not visible yet). Try again in a few seconds.")
+    if (c.launchpadId !== deps.launchpadId) return fail(403, "This coin was launched on another launchpad, not Inphinity's.")
+    if (c.launcher.toLowerCase() !== room.owner.toLowerCase()) return fail(403, `This coin was not launched by the ${room.symbol} room's owner (the index's creator).`)
+    if (c.quote.toLowerCase() !== room.index.toLowerCase()) return fail(403, `This coin is not priced in ${room.symbol}.`)
+
+    const coin: RoomCoin = taken ?? {
+      address: token, symbol: c.symbol, name: c.name, attachedAt: new Date(deps.now()).toISOString(), attachedBy: c.launcher,
+      quote: c.quote, launchpadId: c.launchpadId.toString(), poolId: c.poolId, hook: c.hook, tokenIsCurrency0: c.tokenIsCurrency0,
+    }
+    if (!taken) {
+      try { await store.write(coinKey(index), coin, { overwrite: false }) } catch (e) {
+        if (!(e instanceof KeyExists)) throw e
+        const winner = await store.read<RoomCoin>(coinKey(index))
+        if (winner && winner.address.toLowerCase() !== token.toLowerCase()) return fail(409, `This room already has a community coin (${winner.symbol}).`)
+      }
+    }
+    const updated: Room = { ...room, coin }
+    await store.write(roomKey(index), updated)
+    return json({ room: updated }, 201)
   }
 
   return { GET, POST }
