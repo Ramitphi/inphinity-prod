@@ -73,6 +73,9 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
 | ~21:20 (15:50) | **Domains (Ramit): `inphinity.trade` is production, `base.inphinity.trade` is staging.** Checked from the session: `inphinity.trade` answers 308 to `www.inphinity.trade`, which serves this project (same build as base.inphinity.trade; `/api/feed` returns stories). AGENTS.md's production check now covers both hosts; README deploy notes, and the Feed's User-Agent, point at `inphinity.trade`. No transactions sent | this PR |
+| ~21:12 (15:42) | **Finding M-1 + fix: no security headers in production.** `curl -sI https://base.inphinity.trade/` showed only `strict-transport-security`: no CSP, no framing protection (clickjacking on Buy/Confirm). Added `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and an **enforced** CSP (`script-src 'self'`, `frame-ancestors 'none'`, `connect-src` = self, Bankr API, Base RPC, ConnectKit's ENS RPC) to `vercel.json` for every route; `src/lib/csp.test.ts` guards the hosts. Playwright against `dist/` with the same headers: zero CSP violations on 7 pages × 2 widths, buy and create flows; a framing page was refused (DECISIONS §12) | branch `claude/security-headers` |
+| ~21:30 (16:00) | **CSP made ready for the wallet PR** (asked by the parent session: Coinbase Wallet and WalletConnect are being added in parallel). Added the SDKs' hosts to `connect-src` and WalletConnect Verify to `frame-src`. A throwaway build with both connectors showed zero violations once the wallet PR sets Coinbase `telemetry: false` (DECISIONS §12) | branch `claude/security-headers` |
+| ~22:05 (16:35) | **CSP checked against the wallet PR's build** (PR #22 `034a323`, dummy WalletConnect id): 0 violations for Coinbase Wallet, Other Wallets and a connected mock wallet (ENS). The four extra hosts the other session flagged are never fetched, so none was added. Smart Wallet's popup keeps `window.opener` (no COOP); a test now guards that (DECISIONS §12) | branch `claude/security-headers` |
 
 ## Open items
 
@@ -92,4 +95,5 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 - [x] Feed: `CRON_SECRET` set, private Blob store connected, PR #11 promoted (17 Nov)
 - [ ] Feed: Ramit sets `SEC_CONTACT`, merges the Blob OIDC fix, promotes; run the job and check `/api/feed` returns `"source":"ingest"` and `/api/metrics` (DECISIONS §10)
 - [ ] Feed: decide the track (DECISIONS §9); release cadence (digest + breaking) once metrics exist
+- [ ] Security headers: after Ramit merges and promotes, `curl -sI https://base.inphinity.trade/` must show the CSP and `x-frame-options: DENY` (DECISIONS §12)
 - [x] Inherited lint errors: gone with the fund-specific modules; `oxlint` is clean

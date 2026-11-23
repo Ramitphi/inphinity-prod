@@ -96,7 +96,9 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 1. Import `Ramitphi/inphinity-prod` as a project (or point the existing inphinity project at it). Framework: Vite.
    Install command `bun install`, build command `bun run build`, output directory `dist`.
 2. Environment variables (Production): `VITE_BUILDER_CODE` (from dashboard.base.org) and `VITE_RPC_URL` (a Base
-   mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle.
+   mainnet RPC; the public one rate-limits). Neither is secret: Vite puts them in the browser bundle. **If you set
+   `VITE_RPC_URL`, add its origin to `connect-src` in the Content-Security-Policy in `vercel.json`**, or the browser
+   blocks every chain read. The same goes for any new host the browser calls (DECISIONS §12).
 3. Domains (done 23 Nov): `inphinity.trade` and `www.inphinity.trade` point at this project for production, and
    `base.inphinity.trade` for staging. To keep staging separate, attach `base.inphinity.trade` to a staging branch or
    environment in Vercel (Settings → Domains). Give each its own env vars, especially `VITE_BUILDER_CODE`, so test
