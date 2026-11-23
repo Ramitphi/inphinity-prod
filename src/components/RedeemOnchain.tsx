@@ -9,7 +9,7 @@ import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { EXPLORER, parse, short, ticker, units } from '../lib/format'
 import { Link } from '../lib/router'
 import { useIsBankrVault, useShareBalance } from '../hooks/bankr'
-import { AmountInput, KV, useDebounced } from './ui'
+import { AmountInput, KV, TxButton, useDebounced } from './ui'
 
 const chainId = appChain.id
 /** Same minimum as the TradeBox redeem: 0.5% below the preview. */
@@ -101,16 +101,22 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
     query: { enabled: tokens.length > 0, staleTime: Infinity },
   })
 
-  async function submit() {
-    if (!tx.address || amt === 0n || !tx.client) return
-    // Fresh preview right before sending, so the minimums reflect the latest basket.
-    const [ts, amounts] = await tx.client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, amt] })
-    const r = await tx.send(`Redeem ${symbol}`, {
-      address: index, abi: vaultAbi, functionName: 'redeem',
-      args: [amt, tx.address, ts, amounts.map((a) => withSlippage(a, REDEEM_SLIPPAGE_BPS)), []],
+  /** One click = one flow: locked before the fresh preview read, so a double click gives one wallet prompt. */
+  function submit() {
+    const client = tx.client
+    const account = tx.address
+    if (!account || amt === 0n || !client) return
+    void tx.flow(async () => {
+      // Fresh preview right before sending, so the minimums reflect the latest basket.
+      const [ts, amounts] = await client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, amt] })
+      const r = await tx.send(`Redeem ${symbol}`, {
+        address: index, abi: vaultAbi, functionName: 'redeem',
+        args: [amt, account, ts, amounts.map((a) => withSlippage(a, REDEEM_SLIPPAGE_BPS)), []],
+      }, 'Redeeming')
+      if (r) setAmount('')
+      void shares.refetch()
+      return !!r
     })
-    if (r) setAmount('')
-    void shares.refetch()
   }
 
   return (
@@ -137,14 +143,13 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
         )}
         {preview.error && debounced > 0n && <div className="alert">{friendlyError(preview.error)}</div>}
         {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
-          <button
-            className="btn block solid"
-            data-testid="redeem-submit"
-            disabled={!tx.address || amt === 0n || tooMuch || !preview.data || !!tx.busy}
-            onClick={() => void submit()}
-          >
-            {!tx.address ? 'Connect wallet' : tx.busy ?? 'Redeem for the basket'}
-          </button>
+          <TxButton
+            phase={tx.phase}
+            testId="redeem-submit"
+            disabled={!tx.address || amt === 0n || tooMuch || !preview.data}
+            onClick={submit}
+            label={!tx.address ? 'Connect wallet' : 'Redeem for the basket'}
+          />
         )}
         <div className="note">Inphinity simulates the redeem first; nothing is sent until you confirm it in your wallet.</div>
       </div>
