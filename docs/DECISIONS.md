@@ -982,3 +982,29 @@ When the location couldn't be detected, the attestation box starts with "We coul
 disclosures page says the same. The non-US availability notice is unchanged.
 
 **For Ramit / counsel:** confirm option C. If counsel wants exits gated too, `gates().exit` is the one place to change.
+
+## 21. One-company stories: say why there's no new index, and let the user build one (24 Nov 2026; asked by Ramit, built)
+
+**Prompt (Ramit, manual check on staging):** a Feed card for "Watch Duty Uses Gemini to Speed Up Wildfire Alerts"
+(GOOGL only) showed SPACE as a close call. "Why is it not suggesting to create a new index with this weighting?"
+
+**Why:** §11 offers a new basket only when two or more of the story's companies pass the rules, because Bankr indexes
+need 2–20 names (`candidates()` in `src/lib/recommend.ts`, `allocate()` in `src/lib/mandate.ts`). The AI card never said
+so, and its line "(a close call, out of 5 options). Next best: skip it." was hard to read.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the rule, say why on the card | Honest; keeps §9's "don't stretch" | No create path for one-company news |
+| B. The AI proposes the company plus the theme's related names | A create path | Breaks §9 (related names never set weights); weights would be invented; a generic theme basket presented as news-driven; a $100 seed |
+| **C. A + an opt-in link: "Or build your own index around Alphabet"** | The user picks the second name; nothing is stretched for them | One more line on the card; not part of the AI pick |
+
+**Chosen: A + C.** The link opens `/create?with=<symbol>` (only that company selected). The theme's related names are
+shown on the card as "our assumption, not named in this story", never pre-selected. It appears on buy, AI-skip and
+"Only X fits" cards when exactly one of the story's companies passes the never-hold list, and not where entries are
+blocked by location.
+
+**Wording:** "The AI chose this index, out of 5 choices that keep your rules. How sure: only just, it was a close call.
+Second choice: do nothing." Confidence words: "fairly sure" / "leaning this way, not certain" / "only just, it was a
+close call". Runner-up "skip it" became "do nothing".

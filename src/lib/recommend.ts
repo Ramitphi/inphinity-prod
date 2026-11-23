@@ -117,7 +117,7 @@ export function parsePick(res: { answers?: Record<string, ChoiceAnswer> }): Pick
 
 /** A short label for an option, for "runner-up" lines. */
 function label(c: Candidate, name: string): string {
-  return c.kind === 'buy' ? `buy ${c.index.symbol}` : c.kind === 'create' ? `create “${name}”` : 'skip it'
+  return c.kind === 'buy' ? `buy ${c.index.symbol}` : c.kind === 'create' ? `create “${name}”` : 'do nothing'
 }
 
 /**

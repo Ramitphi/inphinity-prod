@@ -53,7 +53,7 @@ describe('applying a pick', () => {
     const p = applyPick({ ...pick('buy:0xc0'), probabilities: { 'buy:0xc0': 0.8, skip: 0.15 } }, NVDA_ONLY, M, [COMPUTE])
     expect(p.kind).toBe('buy')
     expect(p.kind === 'buy' && p.index.symbol).toBe('COMPUTE')
-    expect(p.kind === 'buy' && p.ai).toEqual({ confidence: 0.8, options: 2, runnerUp: 'skip it' })
+    expect(p.kind === 'buy' && p.ai).toEqual({ confidence: 0.8, options: 2, runnerUp: 'do nothing' })
   })
 
   test('create: the model drops a company it scores low; the cap still holds; never-hold stocks stay out', () => {

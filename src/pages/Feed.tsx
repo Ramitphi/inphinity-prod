@@ -5,8 +5,8 @@ import { Link, navigate } from '../lib/router'
 import { useEligibility } from '../lib/compliance'
 import { ago, ticker } from '../lib/format'
 import {
-  DEFAULT_MANDATE, STOCK_THRESHOLD, THEMES, THEME_IDS, UNIVERSE, explainBasket, firstBuyFor, propose,
-  type AiPick, type Mandate, type Proposal, type Signal, type Skipped, type Weights,
+  DEFAULT_MANDATE, STOCK_THRESHOLD, THEMES, THEME_IDS, UNIVERSE, explainBasket, firstBuyFor, propose, shortName,
+  type AiPick, type ThemeId, type Mandate, type Proposal, type Signal, type Skipped, type Weights,
 } from '../lib/mandate'
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
 import { similarity } from '../lib/dedupe'
@@ -314,14 +314,18 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
               <div className="cta">
                 {p.fixes.map((f, i) => <button key={f.label} className={`btn block ${i === 0 ? 'solid' : ''}`} onClick={() => onFix(f.patch)}>{f.label}</button>)}
                 {p.fixes.length === 0 && <div className="small">No rule change makes this fit.</div>}
+                {!blocked && <BuildAround signal={item.signal} m={m} theme={p.theme} />}
               </div>
             </>
           )}
           {p.kind === 'pass' && (
             <>
               <div className="big">Worth knowing, not buying</div>
-              <AiLine ai={p.ai} lead="Of the options that keep your rules, the AI thinks none is worth your money for this story" />
-              <div className="cta"><button className="btn block" onClick={onSkip}>Got it</button></div>
+              <AiLine ai={p.ai} lead="The AI chose to do nothing for this story" />
+              <div className="cta">
+                <button className="btn block" onClick={onSkip}>Got it</button>
+                {!blocked && <BuildAround signal={item.signal} m={m} theme={p.theme} />}
+              </div>
             </>
           )}
           {p.kind === 'no-exposure' && (
@@ -340,11 +344,11 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
 
 /** How sure the AI was and what came second, in words. */
 function AiLine({ ai, lead }: { ai: AiPick; lead: string }) {
-  const sure = ai.confidence >= 0.8 ? 'fairly sure' : ai.confidence >= 0.55 ? 'leaning this way' : 'a close call'
+  const sure = ai.confidence >= 0.8 ? 'fairly sure' : ai.confidence >= 0.55 ? 'leaning this way, not certain' : 'only just, it was a close call'
   return (
     <p className="ai-line" data-testid="feed-ai-line">
-      {lead} ({sure}{ai.options > 2 ? `, out of ${ai.options} options` : ''}).
-      {ai.runnerUp && <> Next best: {ai.runnerUp}.</>}
+      {lead}, out of {ai.options} choices that keep your rules. How sure: {sure}.
+      {ai.runnerUp && <> Second choice: {ai.runnerUp}.</>}
     </p>
   )
 }
@@ -354,12 +358,45 @@ function Unavailable({ where }: { where: string }) {
   return <div className="small" data-testid="feed-geo-blocked">Not available where you are ({where}). <Link to="/disclosures">Why</Link></div>
 }
 
+/** The story's one company, when only one passes the tagger threshold and the never-hold list (else undefined). */
+function onlyCompany(signal: Signal, m: Mandate): string | undefined {
+  const allowed = Object.entries(signal.stocks).filter(([s, v]) => v >= STOCK_THRESHOLD && !m.exclude.includes(s)).map(([s]) => s)
+  return allowed.length === 1 ? allowed[0] : undefined
+}
+
+/**
+ * A one-company story can't be a new index on its own (Bankr needs 2–20 names), so the AI never offers one. This
+ * link starts Create with that company and leaves the second name to the user. The theme's related names are shown
+ * only as a labelled assumption, never pre-selected (DECISIONS §9: don't stretch a story to names it doesn't mention).
+ */
+function BuildAround({ signal, m, theme }: { signal: Signal; m: Mandate; theme: ThemeId }) {
+  const only = onlyCompany(signal, m)
+  if (!only) return null
+  const related = THEMES[theme].related.filter((s) => s !== only && !m.exclude.includes(s))
+  return (
+    <div className="small" data-testid="feed-build-around">
+      <Link className="link" to={`/create?with=${encodeURIComponent(only)}`}>Or build your own index around {shortName(only)} →</Link>
+      {' '}You choose at least one more company.
+      {related.length > 0 && <> Related to {THEMES[theme].label} (our assumption, not named in this story): {related.map(ticker).join(', ')}.</>}
+    </div>
+  )
+}
+
 /**
  * Why a move is shown quietly (src/lib/feed-order.ts ctaPlan): a close call, or an index that holds little of the
  * story's companies. Plain facts, not advice.
  */
-function WeakNote({ cta, p, signal }: { cta: Cta; p: Extract<Proposal, { kind: 'buy' | 'create' }>; signal: Signal }) {
+function WeakNote({ cta, p, signal, m }: { cta: Cta; p: Extract<Proposal, { kind: 'buy' | 'create' }>; signal: Signal; m: Mandate }) {
   if (cta.level !== 'weak') return null
+  const only = onlyCompany(signal, m)
+  if (only && p.kind === 'buy') {
+    return (
+      <p className="small" data-testid="feed-weak-note">
+        This story is only about {shortName(only)}, and a new index needs at least two companies, so the choices were existing indexes that hold it.
+        {cta.why === 'low-exposure' ? <> {p.index.symbol} has only {pct(storyExposureBps(p.index.weights, signal))} in it, so it’s a loose fit.</> : <> The AI found it a close call, so we’re not putting a buy up front.</>}
+      </p>
+    )
+  }
   if (cta.why === 'low-exposure' && p.kind === 'buy') {
     return <p className="small" data-testid="feed-weak-note">{p.index.symbol} has only {pct(storyExposureBps(p.index.weights, signal))} in the companies this story is about, so it’s a loose fit for this news.</p>
   }
@@ -371,7 +408,7 @@ function BuyAction({ p, cta, m, signal, blocked }: { p: Extract<Proposal, { kind
     return (
       <>
         {cta.level === 'weak'
-          ? <WeakNote cta={cta} p={p} signal={signal} />
+          ? <WeakNote cta={cta} p={p} signal={signal} m={m} />
           : <p className="small" data-testid="feed-repeat-note"><b>{p.index.symbol}</b> again: it’s the closest fit within your rules for several stories here, so it appears more than once.</p>}
         <WeightBar w={p.index.weights} />
         <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} ai={p.ai} />
@@ -381,6 +418,7 @@ function BuyAction({ p, cta, m, signal, blocked }: { p: Extract<Proposal, { kind
               {cta.level === 'weak' ? <>If you still want exposure: {p.index.symbol} →</> : <>See {p.index.symbol} →</>}
             </Link>
           )}
+          {!blocked && <BuildAround signal={signal} m={m} theme={p.theme} />}
         </div>
       </>
     )
@@ -395,6 +433,7 @@ function BuyAction({ p, cta, m, signal, blocked }: { p: Extract<Proposal, { kind
         {blocked ? <Unavailable where={blocked} /> : <>
           <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
           <div className="small">One signature · no $100 creation minimum</div>
+          <BuildAround signal={signal} m={m} theme={p.theme} />
         </>}
       </div>
     </>
@@ -409,7 +448,7 @@ function CreateAction({ p, cta, m, signal, seedUsd, blocked }: {
   if (cta.level === 'weak') {
     return (
       <>
-        <WeakNote cta={cta} p={p} signal={signal} />
+        <WeakNote cta={cta} p={p} signal={signal} m={m} />
         <WeightBar w={p.weights} />
         <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" ai={p.ai} />
         <div className="cta">
@@ -494,7 +533,7 @@ function WhyStocks({ weights, signal, m, mode, indexSymbol, ai }: { weights: Wei
       )}
       {excluded.length > 0 && <p>We left out <Names list={excluded} />: {s(excluded, 'it’s', 'they’re')} on your never-hold list.</p>}
       {weak.length > 0 && <p><Names list={weak} /> only {s(weak, 'comes', 'come')} up in passing, so {s(weak, 'it isn’t', 'they aren’t')} included.</p>}
-      {ai && <AiLine ai={ai} lead={mode === 'buy' ? 'The AI picked this index from the options that keep your rules' : 'The AI picked a new index from the options that keep your rules'} />}
+      {ai && <AiLine ai={ai} lead={mode === 'buy' ? 'The AI chose this index' : 'The AI chose a new index'} />}
     </div>
   )
 }
