@@ -675,3 +675,26 @@ even though redeem is fully onchain.
 - Kept: the eligibility check still gates Redeem, as it already did in the TradeBox (open question for Ramit below).
 
 **Open:** should Redeem skip the eligibility check, since it is an exit rather than a purchase? Unchanged for now.
+## 14. One click, one wallet prompt: lock the whole transaction flow (23 Nov 2026; asked by Ramit, built)
+
+**Problem (review finding M-2, verified live):** three fast clicks on "Redeem for the basket" opened three wallet
+prompts. The button only disabled once a transaction was being sent; before that the app awaited reads
+(`previewRedeem`, ERC-20 and Permit2 allowances, a fresh quote, Bankr's build-create), and between steps
+(approve → Permit2 → swap; Create's transactions) it re-enabled for a moment.
+
+**Ramit's ask:** "One click, and then a fading timer line which disables the button until the transaction is confirmed
+or rejected."
+
+| Option | For | Against |
+|---|---|---|
+| Disable via React state only | Simple | State updates are async: two clicks in one tick both get through |
+| **Synchronous lock owned by `useTx`, held for the whole flow** | Second click returns at once; one place for every caller; step count and texts come for free | Callers wrap their action in `tx.flow()` |
+| Debounce the click handler | One line | Time-based guess; does not cover a 30-second wallet wait |
+
+**Chosen: the lock.** `createTxLock()` (`src/lib/txlock.ts`, pure and unit-tested) is held in `useTx`; `flow()` takes it
+before the first await and releases it when the flow ends (after a ~1.4 s success flash). `send`/`sendRaw` called
+outside a flow take the lock themselves, so a new caller (e.g. a Redeem fallback box) is safe by default. `<TxButton>`
+(`src/components/ui.tsx`) renders the step text, a 3 px line in the text colour (so it contrasts on black, red and
+green), reduced-motion pulse, `aria-busy`, `aria-disabled` and a polite live region. The buy/sell/redeem tabs and
+Create's Back button are disabled while locked.
+
