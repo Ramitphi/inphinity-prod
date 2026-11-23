@@ -541,3 +541,48 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 14. Keep the Base RPC key server-side: a read-only `/api/rpc` proxy (23 Nov 2026; built, awaiting Ramit's Vercel step)
+
+**Prompt (Ramit):** use a private Base RPC provider (the public `mainnet.base.org` rate-limits), without its key ever
+reaching the browser. Until now `src/config.ts` read `VITE_RPC_URL`, and Vite inlines every `VITE_` value into the
+bundle, so a URL like `https://base-mainnet.g.alchemy.com/v2/<key>` would have been public. (Production has been on the
+public RPC, so no key has leaked.)
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Public `VITE_` key, locked to our domain on the provider's dashboard | No server code; lowest latency | The key is in the bundle; an Origin allowlist only stops browsers (any script can send our Origin header), so anyone can burn the quota; rotating means a redeploy |
+| **B. Proxy in a Vercel Function (`/api/rpc`), key in a server-only Secret** | The key never leaves the server; we choose which methods are allowed; per-IP limit; rotate in Vercel without a rebuild; falls back to the public RPC | One more hop (~tens of ms); function invocations count against Vercel usage; the proxy itself must not become an open relay |
+| C. Provider JWTs (short-lived signed tokens minted by a function) | Browser talks to the provider directly | Provider-specific (Alchemy/QuickNode differ); still needs a function to mint; more moving parts for a read-only app |
+
+**Chosen: B.** How it works (`api/rpc.ts` → `src/lib/rpc-proxy.ts`, allowlist in `src/lib/rpc-methods.ts`):
+- Forwards JSON-RPC to `RPC_URL` (Secret, no `VITE_` prefix), or the public Base RPC when unset.
+- **Read methods only:** `eth_chainId`, `net_version`, `eth_blockNumber`, `eth_call`, `eth_getBalance`, `eth_getCode`,
+  `eth_getTransactionCount`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getBlockByNumber`,
+  `eth_estimateGas`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`. What the app calls today: `eth_call`
+  (reads, multicalls, simulations, balances), `eth_chainId`, and `waitForTransactionReceipt`'s
+  `eth_blockNumber`/`eth_getTransactionReceipt`/`eth_getTransactionByHash`/`eth_getBlockByNumber`; the fee/nonce/gas
+  reads are viem's own and harmless. No `eth_sendRawTransaction` (wallets send transactions themselves), no
+  `debug_`/`trace_`/`admin_`, no `eth_getLogs` (unused; it is the expensive one). Other methods get a per-item
+  JSON-RPC error without reaching the provider.
+- **Batches** up to 50 calls (the browser transport batches at 50), bodies up to 64 KB, fresh ids upstream so answers
+  can't mix.
+- **Abuse:** Origin (or Referer) must be `https://base.inphinity.trade`, the deployment's own origin (previews), or one
+  in `RPC_ALLOWED_ORIGINS`; requests with neither header pass, since browsers always send Origin on a cross-site POST,
+  so only non-browser clients lack it, and those are rate-limited like everyone else. A best-effort per-instance limit
+  of 600 calls per IP per minute (the approach of `api/recommend.ts` on PR #18, copied, not imported). The outer limits
+  are the provider's quota and, if needed, a Vercel WAF rule.
+- **No leaks:** 10 s timeout; `cache-control: no-store`; an upstream HTTP error or timeout becomes a generic 502; upstream
+  error text has the URL, host and any key-length path or query segment replaced by `[redacted]`; revert data (hex)
+  passes through so the app still decodes errors.
+- **Browser:** `fallback([http('/api/rpc', batch 50, allowlisted methods), http()])`. If `/api/rpc` fails (or under
+  `bun run dev`, which has no API routes) reads go to the public RPC, so `https://mainnet.base.org` must stay in the
+  CSP's `connect-src` (PR #19 already has it, plus `'self'` for `/api/rpc`).
+- `VITE_RPC_URL` is **removed**, not kept as a "public override": the easiest way to leak a key is a variable that
+  accepts one. Scripts in `scripts/` keep reading `process.env.RPC_URL` directly.
+
+**Ramit's steps:** delete `VITE_RPC_URL` in Vercel if it was ever set (and rotate that key, since it was in a bundle);
+add the provider URL as the Secret `RPC_URL` for Production and Preview; on the provider's dashboard, restrict the
+key to Base mainnet and set a spend/quota cap.
