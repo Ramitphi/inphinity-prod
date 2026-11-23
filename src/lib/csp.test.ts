@@ -28,6 +28,12 @@ describe('vercel.json security headers', () => {
     expect(header('Permissions-Policy')).toContain('camera=()')
   })
 
+  test('no Cross-Origin-Opener-Policy that would cut off the Coinbase Smart Wallet popup', () => {
+    // Smart Wallet signs in a keys.coinbase.com popup that talks back through window.opener; `same-origin` severs it
+    const coop = header('Cross-Origin-Opener-Policy')
+    if (coop) expect(coop).toBe('same-origin-allow-popups')
+  })
+
   test('the CSP is enforced and locks down framing, base, forms, plugins and scripts', () => {
     expect(header('Content-Security-Policy-Report-Only')).toBeUndefined()
     expect(csp['frame-ancestors']).toEqual(["'none'"])

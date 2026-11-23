@@ -605,6 +605,22 @@ violations**. With the first list, the only violations were the WalletConnect re
   SDK injects an inline `<script>` (its analytics) that `script-src 'self'` blocks. The connector still works, but
   every page logs a CSP error. Allowing it would need `'unsafe-inline'` or a hash that changes with every SDK version,
   and would send analytics to `cca-lite.coinbase.com`.
+- **Checked against the wallet PR's real build (PR #22 at `034a323`, 23 Nov), which the parent session asked for.**
+  That PR uses `telemetry: false`. Its bundle, built with a dummy WalletConnect project ID and served with this
+  PR's headers, gave **0 violations** in three runs: Coinbase Wallet (popup opened, `window.opener` reachable), Other
+  Wallets (ConnectKit QR shown, relay socket opened), and a connected mock wallet (22 ENS lookups to
+  `ethereum.reth.rs`, none blocked). The other session had flagged four more hosts, none of which needs adding:
+  - `keys.coinbase.com`: appears only as the popup URL and as a WebAuthn `origin` string; it is never fetched.
+  - `api.wallet.coinbase.com`: a `window.open` link (ConnectKit's "get the extension" button), a navigation.
+  - `rpc.walletconnect.com`: not in the bundle.
+  - `api.web3modal.org`: a constant in Reown AppKit's chunk, never requested (`showQrModal: false`).
+
+  Add any of them only if a real browser shows a violation.
+- **No `Cross-Origin-Opener-Policy`.** Smart Wallet's popup talks back through `window.opener`, which
+  `same-origin` would cut. If COOP is ever added it must be `same-origin-allow-popups`; `csp.test.ts` checks this.
+- **ENS on Ethereum mainnet stays allowed for now** because production does it today and removing it is a code
+  change, not a header change. Recommendation (follow-up 1 below): drop it, since it sends every connected address to
+  a third-party RPC for a name Base users rarely have, and then remove `ethereum.reth.rs`.
 - Not tested past the first connection: the relay itself (the session's network blocks it, and the project ID was a
   dummy) and a real wallet signing. Confirm in a browser once the wallet PR merges.
 
