@@ -145,19 +145,21 @@ export type IndexSummary = {
   address: Address; name: string; symbol: string; imageUrl: string | null
   kind: 'stocks' | 'tokens' | 'mixed'; componentCount: number
   componentsPreview: { symbol: string; imageUrl: string | null }[]
-  strengthUsd: number; navUsd: number; change24hPct: number | null; vol24hUsd: number
+  /** `navUsd` is null when Bankr has no fresh NAV for the index (seen for most token and mixed indexes). */
+  strengthUsd: number; navUsd: number | null; change24hPct: number | null; vol24hUsd: number
   creator: Address; createdAt: string; tradingPaused: boolean
 }
 
 export type IndexComponent = {
   address: Address; symbol: string; name: string; decimals: number; imageUrl: string | null; isStock: boolean
-  lifecycle: string; targetBps: number; currentBps: number; balanceRaw: string; valueUsd: number; priceUsd: number
-  priceSource: string; depth2PctUsd: number; state: string; sessionOnly: boolean
+  lifecycle: string; targetBps: number; currentBps: number; balanceRaw: string; valueUsd: number | null; priceUsd: number | null
+  priceSource: string; depth2PctUsd: number | null; state: string; sessionOnly: boolean
 }
 
 export type IndexDetail = Omit<IndexSummary, 'componentsPreview' | 'componentCount' | 'tradingPaused'> & {
   description: string | null; feeRecipient: Address; rebalancer: Address; stockBearing: boolean
-  navPerShareUsd: number; navAsOf: string; circulatingSupplyRaw: string
+  /** Null together with `navUsd` (then `status.navStale` is true); the lens's onchain `navUsdE18` still answers. */
+  navPerShareUsd: number | null; navAsOf: string; circulatingSupplyRaw: string
   feeBps: number; holderShareBps: number; fees: { totalBps: number; bankrBps: number; creatorBps: number; holdersBps: number }
   rebalance: { mode: 'off' | 'manual' | 'auto'; rule: string; driftBps: number; pending: unknown }
   plan: unknown
