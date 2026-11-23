@@ -3,7 +3,7 @@ import type { Address, Hex } from 'viem'
 import { EXPLORER } from '../lib/format'
 import { Link } from '../lib/router'
 import type { Step } from '../lib/tx'
-import { shareIntent, shareLink, shareText, type ShareChannel, type TradeKind } from '../lib/funding'
+import { SHARE_ORIGIN, shareIntent, shareLink, shareText, type ShareChannel, type TradeKind } from '../lib/funding'
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
 
@@ -74,7 +74,7 @@ export type SuccessInfo = {
 
 /** After a buy, sell, redeem or create: what happened, the Basescan link, where to look next, and share buttons. */
 export function SuccessScreen({ info, onClose }: { info: SuccessInfo; onClose: () => void }) {
-  const share = (c: ShareChannel) => shareIntent(c, shareText(info.kind, info.symbol, info.stocks), shareLink(window.location.origin, info.index, c, shareId()))
+  const share = (c: ShareChannel) => shareIntent(c, shareText(info.kind, info.symbol, info.stocks), shareLink(SHARE_ORIGIN, info.index, c, shareId()))
   return (
     <div className="success" data-testid="success" role="status">
       <h4>{info.title}</h4>

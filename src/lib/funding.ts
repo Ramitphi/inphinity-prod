@@ -131,6 +131,9 @@ export function received(logs: readonly Log[], token: Address, to: Address): big
 // ── Sharing ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export type ShareChannel = 'x' | 'farcaster'
 
+/** Share links always point at production (AGENTS.md: inphinity.trade in share links), even from staging or a preview. */
+export const SHARE_ORIGIN = 'https://inphinity.trade'
+
 /** Index page link with `?ref=<channel>-<id>`: `id` is a random per-browser tag, never the wallet address. */
 export const shareLink = (origin: string, index: Address, channel: ShareChannel, id: string) =>
   `${origin.replace(/\/+$/, '')}/index/${index}?ref=${channel}-${id}`

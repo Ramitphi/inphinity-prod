@@ -130,9 +130,12 @@ export function Create() {
     firstBuy: { token: 'stable', amountRaw: firstBuyRaw.toString() },
     fees: { feeBps, holderShareBps: holderPct * 100 },
   }
-  const key = useDebounced(JSON.stringify(body), 600)
+  const bodyJson = JSON.stringify(body)
+  const key = useDebounced(bodyJson, 600)
+  // Quote only the settled request: the checks above are for the current form, `key` lags it by 600 ms (a prefilled
+  // basket used to be quoted once as an empty one, a 400 from Bankr).
   const quote = useQuery({
-    queryKey: ['quote-create', address, key], enabled: !!address && step1ok && step2ok && firstBuyRaw > 0n, retry: false,
+    queryKey: ['quote-create', address, key], enabled: !!address && step1ok && step2ok && firstBuyRaw > 0n && key === bodyJson, retry: false,
     queryFn: () => bankrApi.quoteCreate(address!, JSON.parse(key) as CreateBody),
   })
 

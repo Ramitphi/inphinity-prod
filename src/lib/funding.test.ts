@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { encodeAbiParameters, pad, toEventSelector, type Address, type Log } from 'viem'
 import {
   approvalsNeeded, canBatch, COINBASE_BUY_USDC_URL, ethNeeded, ethText, fundingNeeds, gasUnits, onrampUrl, received,
-  shareIntent, shareLink, shareText,
+  SHARE_ORIGIN, shareIntent, shareLink, shareText,
 } from './funding'
 
 const ME = '0x00000000000000000000000000000000000000aa' as Address
@@ -101,6 +101,10 @@ describe('share', () => {
   test('link carries ?ref= with the channel and a tag, never the address', () => {
     const l = shareLink('https://base.inphinity.trade/', TOKEN, 'x', 'abc123')
     expect(l).toBe(`https://base.inphinity.trade/index/${TOKEN}?ref=x-abc123`)
+  })
+  test('the app shares production links (inphinity.trade), even from staging', () => {
+    expect(SHARE_ORIGIN).toBe('https://inphinity.trade')
+    expect(shareLink(SHARE_ORIGIN, TOKEN, 'farcaster', 'abc123')).toBe(`https://inphinity.trade/index/${TOKEN}?ref=farcaster-abc123`)
   })
   test('text has no price or return words and keeps the availability notice', () => {
     for (const k of ['buy', 'sell', 'redeem', 'create'] as const) {
