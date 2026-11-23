@@ -41,7 +41,7 @@ export function Stepper({ steps, onRetry, onCancel, busy }: { steps: Step[]; onR
       </ol>
       {failed && (
         <div className="row-actions" style={{ marginTop: 0 }}>
-          <button className="btn solid" data-testid="step-retry" disabled={busy} onClick={onRetry}>Retry: {failed.title}</button>
+          <button className="btn solid wrap" data-testid="step-retry" disabled={busy} onClick={onRetry}>Retry: {failed.title}</button>
           <button className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
         </div>
       )}
