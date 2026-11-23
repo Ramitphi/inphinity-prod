@@ -10,7 +10,7 @@ import { navigate, Link } from '../lib/router'
 import { bps, parse, ticker, units, usdK } from '../lib/format'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
 import { MAG7 } from '../lib/mag7'
-import { AmountInput, KV, useDebounced } from '../components/ui'
+import { AmountInput, KV, TxButton, useDebounced } from '../components/ui'
 
 type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
 type Pick = { address: string; bps: number }
@@ -129,16 +129,22 @@ export function Create() {
   const lowUsdc = usdc.data !== undefined && firstBuyRaw > usdc.data
   const ready = !!address && step1ok && step2ok && !!quote.data && quote.data.blockers.length === 0 && !lowUsdc
 
-  async function create() {
+  /** One click = one flow: locked through build-create and every transaction it returns. */
+  function create() {
     if (!address) return
-    let built
-    try { built = await bankrApi.buildCreate(address, body) } catch (e) { toast.error(friendlyError(e)); return }
-    for (const t of built.transactions) {
-      const r = await tx.sendRaw(t.description.length > 60 ? `Create ${sym}` : t.description, { to: t.to, data: t.data, value: BigInt(t.value) })
-      if (!r) return
-    }
-    toast.success(`${sym} is live. Your own ${sym} is locked for 24 hours.`)
-    navigate(`/index/${built.indexAddress}`)
+    void tx.flow(async ({ steps }) => {
+      let built
+      try { built = await bankrApi.buildCreate(address, body) } catch (e) { toast.error(friendlyError(e)); return false }
+      steps(built.transactions.length)
+      for (const t of built.transactions) {
+        const label = t.description.length > 60 ? `Create ${sym}` : t.description
+        const r = await tx.sendRaw(label, { to: t.to, data: t.data, value: BigInt(t.value) })
+        if (!r) return false
+      }
+      toast.success(`${sym} is live. Your own ${sym} is locked for 24 hours.`)
+      navigate(`/index/${built.indexAddress}`)
+      return true
+    })
   }
 
   const fees = config.data?.bounds.feeBps ?? { min: 25, max: 100, step: 5 }
@@ -274,10 +280,9 @@ export function Create() {
               {!address && <div className="info">Connect a wallet to create the index.</div>}
               {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
               <div className="row-actions">
-                <button className="btn" onClick={() => setStep(2)}>Back</button>
-                <button className="btn solid" data-testid="create-submit" disabled={!ready || !elig.ok || !!tx.busy} onClick={() => void create()}>
-                  {tx.busy ? `${tx.busy}…` : `Create ${sym || 'index'} onchain`}
-                </button>
+                <button className="btn" disabled={tx.locked} onClick={() => setStep(2)}>Back</button>
+                <TxButton phase={tx.phase} className="solid" testId="create-submit" disabled={!ready || !elig.ok} onClick={create}
+                  label={`Create ${sym || 'index'} onchain`} />
               </div>
             </>
           )}

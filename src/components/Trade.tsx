@@ -9,7 +9,7 @@ import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { parse, pct, ticker, toNum, units } from '../lib/format'
 import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
-import { AmountInput, KV, useDebounced } from './ui'
+import { AmountInput, KV, TxButton, useDebounced } from './ui'
 
 type Side = 'buy' | 'sell' | 'redeem'
 const SLIPPAGE_BPS = 100 // 1% below the quote
@@ -81,28 +81,35 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const blocked = side === 'buy' ? (d.status.buysBlocked ?? (pass.data ? 'this index requires a Bankr pass to buy' : null))
     : side === 'sell' ? d.status.sellsBlocked : null
 
-  async function submit() {
+  /** One click = one flow: locked before the first await, through every read, approval and the trade itself. */
+  function submit() {
     if (!address || amt === 0n) return
-    if (side === 'redeem') {
-      const [tokens, amounts] = await tx.client!.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, amt] })
-      const r = await tx.send(`Redeem ${d.symbol}`, {
-        address: index, abi: vaultAbi, functionName: 'redeem', args: [amt, address, tokens, amounts.map((a) => withSlippage(a, 50)), []],
-      })
-      if (r) setAmount('')
-    } else {
-      const currencyIn: Address = side === 'buy' ? BANKR.usdc : index
-      const symbol = side === 'buy' ? 'USDC' : d.symbol
-      if (!(await tx.ensurePermit2(currencyIn, amt, symbol))) return
-      // Fresh quote right before sending, so the minimum reflects the latest prices.
-      let fresh: bigint
-      try { fresh = await quoteSwap(tx.client!, pool.data!, currencyIn, amt) } catch (e) { toast.error(friendlyError(e, errCtx)); return }
-      const deadline = deadlineIn(600)
-      const r = await tx.sendRaw(side === 'buy' ? `Buy ${d.symbol}` : `Sell ${d.symbol}`, {
-        to: BANKR.universalRouter, data: encodeSwap(pool.data!, currencyIn, amt, withSlippage(fresh, SLIPPAGE_BPS), deadline),
-      })
-      if (r) setAmount('')
-    }
-    void usdc.refetch(); void shares.refetch(); void qc.invalidateQueries({ queryKey: ['bankr', 'index'] })
+    void tx.flow(async ({ steps }) => {
+      let ok: boolean
+      if (side === 'redeem') {
+        const [tokens, amounts] = await tx.client!.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'previewRedeem', args: [index, amt] })
+        ok = !!(await tx.send(`Redeem ${d.symbol}`, {
+          address: index, abi: vaultAbi, functionName: 'redeem', args: [amt, address, tokens, amounts.map((a) => withSlippage(a, 50)), []],
+        }, 'Redeeming'))
+      } else {
+        const currencyIn: Address = side === 'buy' ? BANKR.usdc : index
+        const symbol = side === 'buy' ? 'USDC' : d.symbol
+        const pre = await tx.permit2Steps(currencyIn, amt, symbol)
+        steps(pre.length + 1)
+        for (const s of pre) if (!(await tx.send(s.label, s.call, s.pending))) return false
+        // Fresh quote right before sending, so the minimum reflects the latest prices.
+        tx.say('Getting a fresh quote…')
+        let fresh: bigint
+        try { fresh = await quoteSwap(tx.client!, pool.data!, currencyIn, amt) } catch (e) { toast.error(friendlyError(e, errCtx)); return false }
+        const deadline = deadlineIn(600)
+        ok = !!(await tx.sendRaw(side === 'buy' ? `Buy ${d.symbol}` : `Sell ${d.symbol}`, {
+          to: BANKR.universalRouter, data: encodeSwap(pool.data!, currencyIn, amt, withSlippage(fresh, SLIPPAGE_BPS), deadline),
+        }, side === 'buy' ? 'Buying' : 'Selling'))
+      }
+      if (ok) setAmount('')
+      void usdc.refetch(); void shares.refetch(); void qc.invalidateQueries({ queryKey: ['bankr', 'index'] })
+      return ok
+    })
   }
 
   const label = side === 'buy' ? `Buy ${d.symbol}` : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
@@ -111,7 +118,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     <div className="box">
       <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         {(['buy', 'sell', 'redeem'] as Side[]).map((s) => (
-          <button key={s} className={side === s ? 'on' : ''} onClick={() => { setSide(s); setAmount('') }}>{s}</button>
+          <button key={s} className={side === s ? 'on' : ''} disabled={tx.locked} onClick={() => { setSide(s); setAmount('') }}>{s}</button>
         ))}
       </div>
       <div className="in">
@@ -153,14 +160,14 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
 
         {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
-          <button
-            className={`btn block ${side === 'sell' ? 'sell on' : 'solid'}`}
-            data-testid="trade-submit"
-            disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || tooCostly || (side !== 'redeem' && !quote.data) || !!tx.busy}
-            onClick={() => void submit()}
-          >
-            {!address ? 'Connect wallet' : tx.busy ?? label}
-          </button>
+          <TxButton
+            phase={tx.phase}
+            className={`block ${side === 'sell' ? 'sell on' : 'solid'}`}
+            testId="trade-submit"
+            disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || tooCostly || (side !== 'redeem' && !quote.data)}
+            onClick={submit}
+            label={!address ? 'Connect wallet' : label}
+          />
         )}
         <div className="note">
           {side === 'buy' && 'Your USDC buys every stock in the basket at its weight in one transaction. First time: approve USDC, then allow the Uniswap router to use it (Permit2).'}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { pct } from '../lib/format'
+import type { TxPhase } from '../lib/txlock'
 
 /** A figure in the app's one number style (the same plain VT323 digits as "Shares out"). `big` is the hero size. */
 export function Num({ value, big, className = '' }: { value: string; big?: boolean; className?: string }) {
@@ -63,4 +64,35 @@ export function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t) }, [ms])
   return now
+}
+
+/**
+ * The submit button for an onchain action. Pass `useTx().phase`: while a flow runs the button is disabled, shows the
+ * current step ("Confirm in your wallet… (1 of 3)") and a thin progress line along its bottom edge; on success it
+ * flashes green, then resets. The step is announced in a polite live region. `disabled` is the action's own checks.
+ */
+export function TxButton({ phase, label, disabled, onClick, className = 'block solid', testId }: {
+  phase: TxPhase; label: ReactNode; disabled?: boolean; onClick: () => void; className?: string; testId?: string
+}) {
+  const busy = phase.state === 'busy'
+  const done = phase.state === 'done'
+  const off = !!disabled || busy || done
+  return (
+    <>
+      <button
+        type="button"
+        className={`btn txbtn ${className} ${busy ? 'busy' : ''} ${done ? 'ok' : ''}`}
+        data-testid={testId}
+        data-phase={phase.state}
+        disabled={off}
+        aria-disabled={off}
+        aria-busy={busy}
+        onClick={() => { if (!off) onClick() }}
+      >
+        <span className="txbtn-label">{phase.state === 'idle' ? label : phase.text}</span>
+        {busy && <span className="txbtn-line" aria-hidden="true" data-testid={testId && `${testId}-line`} />}
+      </button>
+      <span className="sr-only" aria-live="polite">{phase.state === 'idle' ? '' : phase.text}</span>
+    </>
+  )
 }
