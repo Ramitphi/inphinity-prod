@@ -541,3 +541,62 @@ distinct rule sets can hit it; failed picks fall back to the rules for that stor
 **Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
 never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
 the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. Create goes basket-first, Stocks leaves the nav, the fee becomes four choices (25 Nov 2026; decided by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** three product-flow changes approved from the design handoff ("Behaviour changes"), to ship as
+their own draft PR, apart from the visual restyle. Decided ~02:35 IST, 25 Nov (21:05 UTC, 24 Nov).
+
+**What this revises:** the Create order recorded in `docs/BUILD_LOG.md` on 12 Nov ("3 steps: Name → Stocks & weights →
+Settings & review", the hackathon tile style Ramit asked for then) and §5's read-pages list, which had Stocks as a
+page of its own in the nav. The tile style itself stays; only the order changes. No earlier entry gave a reason for
+name-first, for a fee slider or for the Stocks tab, so nothing recorded here is contradicted beyond those two
+descriptions. §5's fee facts (0.25–1%, Bankr keeps 40%) are unchanged.
+
+**A. Wizard order**
+
+| Option | For | Against |
+|---|---|---|
+| Name first (as built on 12 Nov) | Matches Bankr's own form; ticker availability is checked early | Asks for a name before there is anything to name; the interesting part (stocks) is a step away; Feed and Stocks deep links arrived with a basket but opened on the name |
+| **Basket first: Basket → Name & rules → Review & create** | Starts with the reason people came; the name follows from the basket (presets and the Feed already suggest one); everything permanent (name, ticker, fee) sits together in step 2; step 3 is one read-only check before signing | A taken ticker is found one step later; Bankr's Strength and first-buy checks still only run on the last step (the quote needs a wallet, a name and a ticker) |
+
+**Chosen (Ramit): basket first.** Validations are the same and each gates its own step: basket (2–20 stocks, total
+100%, each at least 1%) on step 1; name, ticker (2–10 letters or digits, not taken) on step 2; Bankr's quote blockers
+(Strength, $100 first buy), USDC balance, wallet and eligibility on step 3. Pre-fills are read as before and open on
+step 1 with the basket applied: `?basket=…&name=…&symbol=…&firstBuy=…` from the Feed (name and ticker are waiting in
+step 2, the first buy in step 3), `?with=NVDAc` from the Stocks page, and the Mag 7 presets (the cap preset still
+names an unnamed index "Magnificent 7" and sets rebalancing to Manual).
+
+**B. Stocks: a nav tab or part of the picker**
+
+| Option | For | Against |
+|---|---|---|
+| Keep Stocks as the fifth tab | Full table (price source, depth, "in indexes", explorer links) one click away | A reference page gets the same weight as the four things people do; the one figure needed while building (depth) is on another page |
+| **Fold it into the picker; keep the route** | Depth sits on each tile where the choice is made; nav is four tabs; `/stocks` keeps working for direct links, and the picker links to it ("All eligible stocks") | Price source, "in indexes" and the not-eligible reasons are a click further away; the Create link is the page's only in-app entrance |
+| Remove the page | Least to maintain | Loses the not-eligible list and explorer links; breaks shared links |
+
+**Chosen (Ramit): fold into the picker, keep the route.** The tile's depth uses the same `useStockComponents()` data
+(`depth2PctUsd`) and `usdK()` formatting as the Stocks page; no new request.
+
+**C. Index fee: slider or fixed choices**
+
+| Option | For | Against |
+|---|---|---|
+| Slider, 0.25–1% in 0.05% steps (as built) | Every value Bankr allows | 16 stops for a setting that can never be changed; hard to hit a value on a phone; no sense of what is typical |
+| **Four choices: 0.25 / 0.50 / 0.75 / 1.00%** | One tap; easy to compare; the split can be shown per choice | In-between fees (for example 0.40%) can't be picked in Inphinity |
+| Free text field | Any value | Needs validation and invites typos on a permanent setting |
+
+**Chosen (Ramit): four choices, default 0.50%** (the default the slider had). The buttons set the same `feeBps`
+value in basis points (25, 50, 75, 100) that the slider sent, so the create request is the same for the same
+percentage; a choice outside Bankr's live bounds (`create-config`) is disabled. Under the holders'-share control
+(unchanged), three lines show the split: Bankr 40% of the fee, the creator, holders. The 40% was only a sentence in
+the UI; it is now a constant in `src/pages/Create.tsx` (there was no existing constant for it). The Preview box still
+shows the split from Bankr's quote once a wallet is connected, and that figure is the one that counts if the two ever
+differ (for example if Bankr rounds to whole basis points).
+
+**Not changed:** eligibility and attestation, the location block, legal wording, `src/lib/bankr.ts`, transaction
+building, `api/`, `middleware.ts`, `contracts/`, CSS and class names (the restyle is a separate PR).
+
+**Open:** the three changes were written in a session that could not install packages, so they were not compiled or
+run there; see the draft PR's "How tested". Possible follow-ups: show Bankr's Strength check on the basket step (needs
+a quote that doesn't depend on the name), and decide whether the Stocks page should get a footer link.
