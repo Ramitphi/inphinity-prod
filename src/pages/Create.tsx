@@ -147,6 +147,7 @@ export function Create() {
 
   return (
     <>
+      <div className="eyebrow">03 / create — step {step} of 3</div>
       <h2 className="title">Build an index</h2>
       <div className="sub">Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.</div>
       {config.data && config.data.creation.status !== 'open' && <div className="alert">Bankr has paused index creation for now.</div>}
@@ -169,7 +170,7 @@ export function Create() {
               </div>
               {tickerFree.data === false && <div className="alert">{sym} is taken on Bankr. Pick another ticker.</div>}
               <div className="note">You can add an icon and a description afterwards on <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</div>
-              <div className="row-actions"><button className="btn solid" disabled={!step1ok} onClick={() => setStep(2)}>Next: stocks →</button></div>
+              <div className="row-actions"><button className="btn signal" disabled={!step1ok} onClick={() => setStep(2)}>Next: stocks →</button></div>
             </>
           )}
 
@@ -198,14 +199,20 @@ export function Create() {
               {picked.map((c) => (
                 <div className="wrow" key={c.address}>
                   <span className="sym">{ticker(c.symbol)}</span>
-                  <input type="range" min={0} max={10000} step={10} value={bpsOf(c.address)} onChange={(e) => setW(c.address, Number(e.target.value))} aria-label={`${ticker(c.symbol)} weight`} />
-                  <WeightInput bps={bpsOf(c.address)} label={ticker(c.symbol)} onChange={(v) => setW(c.address, v)} />
+                  <div className="bar dz" role="img" aria-label={`${ticker(c.symbol)} weight ${bps(bpsOf(c.address))}`}>
+                    <span style={{ width: `${Math.max(0, Math.min(100, bpsOf(c.address) / 100))}%` }} />
+                  </div>
+                  <div className="stepper">
+                    <button type="button" className="btn" aria-label={`Decrease ${ticker(c.symbol)} weight`} disabled={bpsOf(c.address) <= 0} onClick={() => setW(c.address, bpsOf(c.address) - 100)}>−</button>
+                    <WeightInput bps={bpsOf(c.address)} label={ticker(c.symbol)} onChange={(v) => setW(c.address, v)} />
+                    <button type="button" className="btn" aria-label={`Increase ${ticker(c.symbol)} weight`} disabled={bpsOf(c.address) >= 10000} onClick={() => setW(c.address, bpsOf(c.address) + 100)}>+</button>
+                  </div>
                 </div>
               ))}
               {picks.length > 0 && (
                 <div className="total">
                   <span>TOTAL</span>
-                  <span className={`mono ${total === 10000 ? 'up' : 'down'}`}>{(total / 100).toFixed(2)}% {total === 10000 ? '✓' : `(${total > 10000 ? 'over' : 'under'} by ${(Math.abs(10000 - total) / 100).toFixed(2)}%)`}</span>
+                  <span className="mono">{(total / 100).toFixed(2)}% {total === 10000 ? '■ fully allocated' : `(${total > 10000 ? 'over' : 'under'} by ${(Math.abs(10000 - total) / 100).toFixed(2)}%)`}</span>
                 </div>
               )}
               {picks.length === 1 && <div className="alert">Pick at least 2 stocks.</div>}
@@ -222,7 +229,7 @@ export function Create() {
               <div className="row-actions">
                 <button className="btn" disabled={picks.length === 0} onClick={() => { setPreset(null); setPicks(splitEqually(picked.map((c) => c.address))) }}>Split equally</button>
                 <button className="btn" onClick={() => setStep(1)}>Back</button>
-                <button className="btn solid" disabled={!step2ok} onClick={() => setStep(3)}>Next: settings & review →</button>
+                <button className="btn signal" disabled={!step2ok} onClick={() => setStep(3)}>Next: settings & review →</button>
               </div>
             </>
           )}
@@ -254,7 +261,8 @@ export function Create() {
                 <input id="c-hold" type="range" min={0} max={100} step={1} value={holderPct} onChange={(e) => setHolderPct(Number(e.target.value))} />
                 <span className="mono" style={{ fontWeight: 600, textAlign: 'right', fontSize: 18 }}>{holderPct}%</span>
               </div>
-              <div className="note">Bankr keeps 40% of the fee; you split the rest with holders. The fee can never be changed later.</div>
+              <div className="note">Bankr keeps 40% of the fee; you split the rest with holders.</div>
+              <div className="permanent">The fee can never be changed later.</div>
               <label className="lbl" style={{ marginTop: 12 }}><span>First buy (at least ${seed})</span>{usdc.data !== undefined && <span>Balance {units(usdc.data, 6)}</span>}</label>
               <AmountInput value={firstBuy} onChange={setFirstBuy} unit="USDC" decimals={2} bad={lowUsdc} />
 
@@ -275,7 +283,7 @@ export function Create() {
               {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
               <div className="row-actions">
                 <button className="btn" onClick={() => setStep(2)}>Back</button>
-                <button className="btn solid" data-testid="create-submit" disabled={!ready || !elig.ok || !!tx.busy} onClick={() => void create()}>
+                <button className="btn signal block" data-testid="create-submit" disabled={!ready || !elig.ok || !!tx.busy} onClick={() => void create()}>
                   {tx.busy ? `${tx.busy}…` : `Create ${sym || 'index'} onchain`}
                 </button>
               </div>
@@ -283,9 +291,14 @@ export function Create() {
           )}
         </div>
 
-        <div className="box">
-          <h3>Preview</h3>
+        <div className="aside">
+          <div className="aside-head"><span className="eyebrow">Your index, so far</span><span className="tag ink">{ready ? 'READY' : 'DRAFT'}</span></div>
           <div className="in">
+            {picked.length > 0 && (
+              <div className="wbar" title="Weights">
+                {picked.map((c, i) => <span key={c.address} className={i % 2 ? 'dz' : ''} style={{ width: `${bpsOf(c.address) / 100}%` }} />)}
+              </div>
+            )}
             <KV k="Name">{name || '—'}</KV>
             <KV k="Ticker">{sym || '—'}</KV>
             <KV k="Stocks">{picked.length ? picked.map((c) => `${ticker(c.symbol)} ${bps(bpsOf(c.address))}`).join(' · ') : '—'}</KV>

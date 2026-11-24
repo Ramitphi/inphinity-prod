@@ -7,6 +7,7 @@ import { BANKR, encodeSwap, findMinBuy, lensAbi, quoterAbi, vaultAbi, withSlippa
 import { useTx } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
+import { Link } from '../lib/router'
 import { parse, pct, ticker, toNum, units } from '../lib/format'
 import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
 import { AmountInput, KV, useDebounced } from './ui'
@@ -125,6 +126,9 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         </div>
         <AmountInput id="trade-amount" value={amount} onChange={setAmount} unit={side === 'buy' ? 'USDC' : d.symbol} decimals={decimals} bad={tooMuch} />
 
+        {side === 'buy' && debounced > 0n && (
+          <KV k={`Index fee ${(d.feeBps / 100).toFixed(2)}%`}>${((toNum(debounced, USDC_DECIMALS) * d.feeBps) / 10000).toFixed(2)}</KV>
+        )}
         {side === 'buy' && minBuyUsdc && <KV k="Minimum buy">{minBuyUsdc} USDC</KV>}
         {side !== 'redeem' && quote.data !== undefined && debounced > 0n && !belowMin && (
           <>
@@ -152,15 +156,30 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
         {tooCostly && <div className="alert">This trade costs more than the index fee plus {MAX_EXTRA_COST}%. Try a smaller amount.</div>}
         {blocked && <div className="alert">{side === 'buy' ? 'Buying' : 'Selling'} is paused: {blocked}.</div>}
 
+        {side === 'buy' && (
+          <>
+            <div className="eyebrow" style={{ margin: '16px 0 8px' }}>First buy only: 3 wallet confirmations</div>
+            <div className="steps3">
+              <div><b>01</b>approve USDC</div>
+              <div><b>02</b>allow router (Permit2)</div>
+              <div><b>03</b>buy</div>
+            </div>
+          </>
+        )}
         {!elig.ok ? <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} /> : (
           <button
-            className={`btn block ${side === 'sell' ? 'sell on' : 'solid'}`}
+            className="btn block signal"
             data-testid="trade-submit"
             disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || tooCostly || (side !== 'redeem' && !quote.data) || !!tx.busy}
             onClick={() => void submit()}
           >
             {!address ? 'Connect wallet' : tx.busy ?? label}
           </button>
+        )}
+        {elig.ok && (
+          <div className="elig-line" data-testid="eligibility-status">
+            ■ Eligibility confirmed in this browser · <Link to="/disclosures">disclosures</Link>
+          </div>
         )}
         <div className="note">
           {side === 'buy' && 'Your USDC buys every stock in the basket at its weight in one transaction. First time: approve USDC, then allow the Uniswap router to use it (Permit2).'}
