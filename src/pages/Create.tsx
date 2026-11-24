@@ -177,6 +177,7 @@ export function Create() {
                     <button key={c.address} className={on ? 'on' : ''} onClick={() => toggle(c.address)} aria-pressed={on} title={c.name} data-testid={`tile-${ticker(c.symbol)}`}>
                       <div className="sym">{ticker(c.symbol)}</div>
                       <div className="name">{shortName(c.name)}</div>
+                      <div className="name" data-testid={`depth-${ticker(c.symbol)}`} title="Largest trade its pool takes at 2% price impact">Depth 2% {usdK(c.depth2PctUsd)}</div>
                     </button>
                   )
                 })}
@@ -205,7 +206,7 @@ export function Create() {
                   propose fresh weights (48-hour notice) every month or so.
                 </div>
               )}
-              <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000.</div>
+              <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000. <Link to="/stocks" data-testid="all-stocks-link">All eligible stocks →</Link></div>
               <div className="row-actions">
                 <button className="btn" disabled={picks.length === 0} onClick={() => { setPreset(null); setPicks(splitEqually(picked.map((c) => c.address))) }}>Split equally</button>
                 <button className="btn solid" data-testid="next-rules" disabled={!basketOk} onClick={() => setStep(2)}>Next: name & rules →</button>
