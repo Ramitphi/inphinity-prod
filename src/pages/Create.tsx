@@ -19,6 +19,13 @@ const REBALANCE_LABEL: Record<Rebalance, string> = {
   'auto-monthly': 'Auto, monthly', 'auto-drift': 'Auto, on drift', manual: 'Manual (you propose)', off: 'Off (weights drift)',
 }
 
+/** The index fee choices, in basis points (the unit of `feeBps` in the create request). */
+const FEE_CHOICES = [25, 50, 75, 100]
+/** Bankr keeps this share of every index fee (DECISIONS §5); the creator splits the rest with holders. */
+const BANKR_FEE_SHARE_PCT = 40
+/** Percent text for a fee part given in hundredths of a basis point: 2000 → "0.20%", 15 → "0.0015%". */
+const feePart = (h: number) => `${(h / 10000).toFixed(h % 100 === 0 ? 2 : 4)}%`
+
 /** Company name without legal suffixes, for tiles: "Micron Technology, Inc." → "Micron". */
 const COMMON_NAMES: Record<string, string> = { 'Space Exploration Technologies Corp.': 'SpaceX' }
 const shortName = (name: string) => {
@@ -144,6 +151,10 @@ export function Create() {
 
   const fees = config.data?.bounds.feeBps ?? { min: 25, max: 100, step: 5 }
   const seed = config.data?.seedFloorUsd.stocks ?? 100
+  // Fee split in hundredths of a basis point, so the parts always add up to the fee.
+  const bankrPart = feeBps * BANKR_FEE_SHARE_PCT
+  const holdersPart = Math.round(((feeBps * 100 - bankrPart) * holderPct) / 100)
+  const creatorPart = feeBps * 100 - bankrPart - holdersPart
   const steps = ['1 · Basket', '2 · Name & rules', '3 · Review & create']
   const rebalanceText = rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]
 
@@ -240,15 +251,22 @@ export function Create() {
                   <span className="mono" style={{ textAlign: 'right' }}>{drift}% of target</span>
                 </div>
               )}
-              <label className="lbl" htmlFor="c-fee"><span>Index fee on every buy and sell</span><span>{fees.min / 100}–{fees.max / 100}%</span></label>
-              <div className="wrow" style={{ gridTemplateColumns: '1fr 110px' }}>
-                <input id="c-fee" type="range" min={fees.min} max={fees.max} step={fees.step} value={feeBps} onChange={(e) => setFeeBps(Number(e.target.value))} />
-                <span className="mono" style={{ fontWeight: 600, textAlign: 'right', fontSize: 18 }}>{bps(feeBps)}</span>
+              <div className="lbl" id="c-fee"><span>Index fee on every buy and sell</span></div>
+              <div className="chips" role="group" aria-labelledby="c-fee">
+                {FEE_CHOICES.map((f) => (
+                  <button key={f} type="button" className={`chip ${feeBps === f ? 'on' : ''}`} aria-pressed={feeBps === f} data-testid={`fee-option-${f}`}
+                    disabled={f < fees.min || f > fees.max} onClick={() => setFeeBps(f)}>{(f / 100).toFixed(2)}%</button>
+                ))}
               </div>
               <label className="lbl" htmlFor="c-hold"><span>Share of your fee to holders</span></label>
               <div className="wrow" style={{ gridTemplateColumns: '1fr 110px' }}>
                 <input id="c-hold" type="range" min={0} max={100} step={1} value={holderPct} onChange={(e) => setHolderPct(Number(e.target.value))} />
                 <span className="mono" style={{ fontWeight: 600, textAlign: 'right', fontSize: 18 }}>{holderPct}%</span>
+              </div>
+              <div data-testid="fee-split">
+                <KV k={`Bankr (${BANKR_FEE_SHARE_PCT}% of the fee)`}>{feePart(bankrPart)}</KV>
+                <KV k="You, the creator">{feePart(creatorPart)}</KV>
+                <KV k="Holders">{feePart(holdersPart)}</KV>
               </div>
               <div className="note">Bankr keeps 40% of the fee; you split the rest with holders. The fee can never be changed later.</div>
               <div className="row-actions">
@@ -265,6 +283,7 @@ export function Create() {
                 <KV k="Ticker">{sym || '—'}</KV>
                 <KV k="Rebalancing">{rebalanceText}</KV>
                 <KV k="Index fee">{bps(feeBps)} on every buy and sell · {holderPct}% of yours to holders</KV>
+                <KV k="Fee split">Bankr {feePart(bankrPart)} · you {feePart(creatorPart)} · holders {feePart(holdersPart)}</KV>
               </div>
               <table className="board" style={{ marginTop: 8 }}>
                 <thead><tr><th>Stock</th><th className="r">Weight</th></tr></thead>
