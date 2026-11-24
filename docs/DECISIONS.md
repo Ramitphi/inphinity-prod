@@ -548,8 +548,8 @@ the default rules) stays rules-based; AI-pick metrics are a follow-up.
 their own draft PR, apart from the visual restyle. Decided ~02:35 IST, 25 Nov (21:05 UTC, 24 Nov).
 
 **What this revises:** the Create order recorded in `docs/BUILD_LOG.md` on 12 Nov ("3 steps: Name → Stocks & weights →
-Settings & review", the hackathon tile style Ramit asked for then) and §5's read-pages list, which had Stocks as a
-page of its own in the nav. The tile style itself stays; only the order changes. No earlier entry gave a reason for
+Settings & review", the hackathon tile style Ramit asked for then) and §5's read-pages list, which has Stocks as a
+page of its own (it was also a nav tab). The tile style itself stays; only the order changes. No earlier entry gave a reason for
 name-first, for a fee slider or for the Stocks tab, so nothing recorded here is contradicted beyond those two
 descriptions. §5's fee facts (0.25–1%, Bankr keeps 40%) are unchanged.
 
@@ -557,7 +557,7 @@ descriptions. §5's fee facts (0.25–1%, Bankr keeps 40%) are unchanged.
 
 | Option | For | Against |
 |---|---|---|
-| Name first (as built on 12 Nov) | Matches Bankr's own form; ticker availability is checked early | Asks for a name before there is anything to name; the interesting part (stocks) is a step away; Feed and Stocks deep links arrived with a basket but opened on the name |
+| Name first (as built on 12 Nov) | Ticker availability is checked early; nothing to rebuild | Asks for a name before there is anything to name; the interesting part (stocks) is a step away; Feed and Stocks deep links arrived with a basket but opened on the name |
 | **Basket first: Basket → Name & rules → Review & create** | Starts with the reason people came; the name follows from the basket (presets and the Feed already suggest one); everything permanent (name, ticker, fee) sits together in step 2; step 3 is one read-only check before signing | A taken ticker is found one step later; Bankr's Strength and first-buy checks still only run on the last step (the quote needs a wallet, a name and a ticker) |
 
 **Chosen (Ramit): basket first.** Validations are the same and each gates its own step: basket (2–20 stocks, total
