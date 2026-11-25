@@ -125,7 +125,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 
 ## Open items
 
-- [ ] Recurring buys (DECISIONS §25): Ramit deploys `RecurringBuy` (`contracts/script/DeployRecurringBuy.s.sol`, his go and signature), sets `RECURRING_KEEPER_KEY` (Sensitive, a fresh key with a little ETH), `VITE_RECURRING_ADDRESS` and `RECURRING_ADDRESS` on staging, and tests both flows with a real Coinbase Smart Wallet and one other wallet
+- [ ] Recurring buys (DECISIONS §25): Ramit deploys `RecurringBuy` (`contracts/script/DeployRecurringBuy.s.sol`, his go and signature), sets `RECURRING_KEEPER_KEY` (Sensitive, a fresh key with a little ETH), `VITE_RECURRING_ADDRESS` and `RECURRING_ADDRESS` as Preview variables for the branch `preview/recurring-buys` only, and tests both flows there with a real Coinbase Smart Wallet and one other wallet before PR #33 goes to staging (Vercel Cron doesn't run on previews: call `/api/cron/recurring` by hand)
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
 - [ ] Confirm whether MAG7 (`0x4a2f…591f`, creator `0xf762…0abb`) is Ramit's
