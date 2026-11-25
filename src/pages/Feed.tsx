@@ -153,16 +153,9 @@ export function Feed() {
 
   return (
     <>
+      <div className="eyebrow">02 / feed</div>
       <h2 className="title">Feed</h2>
       <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
-      <div className="mock" data-testid="feed-banner">
-        {real
-          ? <>Stories from SEC filings and company newsrooms, summarised and tagged by AI models through Bankr; summaries can be wrong, so check the source. On each card an AI picks one move from the options that keep your rules; your never-hold list and cap are enforced by code, whatever the AI says.</>
-          : <><span className="stamp">Mock-up</span> Sample stories, not real news. Tags are hand-written.</>}
-        {' '}Indexes and matches are live from Base. Not advice; no company or issuer endorses Inphinity.
-        {' '}Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
-      </div>
-
       {fresh && (
         <div className={fresh.stale ? 'alert' : 'small'} data-testid="feed-freshness">
           {fresh.text}.{fresh.stale && <> The news may be out of date: new stories haven’t arrived for over a day.</>}
@@ -214,6 +207,15 @@ export function Feed() {
           ))}
         </div>
       )}
+
+      {/* The disclaimer sits under the feed (design/DESIGN.md); its wording is unchanged. */}
+      <div className="mock" data-testid="feed-banner">
+        {real
+          ? <>Stories from SEC filings and company newsrooms, summarised and tagged by AI models through Bankr; summaries can be wrong, so check the source. On each card an AI picks one move from the options that keep your rules; your never-hold list and cap are enforced by code, whatever the AI says.</>
+          : <><span className="stamp">Mock-up</span> Sample stories, not real news. Tags are hand-written.</>}
+        {' '}Indexes and matches are live from Base. Not advice; no company or issuer endorses Inphinity.
+        {' '}Not available to US persons or in the US, the UK or sanctioned regions. <Link to="/disclosures">Disclosures</Link>
+      </div>
     </>
   )
 }
@@ -342,9 +344,10 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
               <div className="big">{p.title}</div>
               <div className="small">{p.reason}</div>
               <div className="cta">
-                {p.fixes.map((f, i) => <button key={f.label} className={`btn block ${i === 0 ? 'solid' : ''}`} onClick={() => onFix(f.patch)}>{f.label}</button>)}
+                {p.fixes.map((f, i) => <button key={f.label} className={`btn block ${i === 0 ? 'signal' : ''}`} onClick={() => onFix(f.patch)}>{f.label}</button>)}
                 {p.fixes.length === 0 && <div className="small">No rule change makes this fit.</div>}
                 {!blocked && <BuildAround signal={item.signal} m={m} theme={p.theme} />}
+                <button className="btn block" onClick={onSkip}>Keep my rules, skip this one</button>
               </div>
             </>
           )}
@@ -461,7 +464,7 @@ function BuyAction({ p, cta, m, signal, blocked }: { p: Extract<Proposal, { kind
       <WhyStocks weights={p.index.weights} signal={signal} m={m} mode="buy" indexSymbol={p.index.symbol} ai={p.ai} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
-          <button className="btn solid block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
+          <button className="btn signal block" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
           <div className="small">One signature · no $100 creation minimum</div>
           <BuildAround signal={signal} m={m} theme={p.theme} />
         </>}
@@ -496,7 +499,7 @@ function CreateAction({ p, cta, m, signal, seedUsd, blocked }: {
       <WhyStocks weights={p.weights} signal={signal} m={m} mode="create" ai={p.ai} />
       <div className="cta">
         {blocked ? <Unavailable where={blocked} /> : <>
-          <button className="btn solid block" onClick={() => navigate(`/create?${q}`)}>Create with ${first}</button>
+          <button className="btn signal block" onClick={() => navigate(`/create?${q}`)}>Create with ${first}</button>
           <div className="small" data-testid="feed-seed-note"
             title={`Bankr requires a first buy of at least $${seedUsd} for a new index; the extra 5% covers fees. You can change it on the next page.`}>
             {m.amountUsd < seedUsd ? <>Bankr’s minimum for a new index is ${seedUsd} (your bet: ${m.amountUsd})</> : <>First buy at least ${seedUsd}</>}

@@ -1091,3 +1091,55 @@ building, `api/`, `middleware.ts`, `contracts/`, CSS and class names (the restyl
 **Open:** the three changes were written in a session that could not install packages, so they were not compiled or
 run there; see the draft PR's "How tested". Possible follow-ups: show Bankr's Strength check on the basket step (needs
 a quote that doesn't depend on the name), and decide whether the Stocks page should get a footer link.
+
+**Revised 26 Nov (Ramit):** the Stocks tab stays in the top nav. Only the nav change is reverted; depth on the picker tiles and the link to `/stocks` stay. Restored with the visual restyle (PR #31), since PR #30 merged before the revert.
+
+## 24. Visual direction: the ledger look (25 Nov 2026; decided by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** approved the design canvas "custom index — mood board" (mood board plus seven flow screens) and
+asked for it as a draft PR, with the nav tabs kept prominent like the current build. The spec is
+[`design/DESIGN.md`](../design/DESIGN.md); the screens are in `design/screens/` (reference markup, they do not run on
+their own).
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the VT323 newspaper look (ticker tape, double rules, pixel text everywhere) | Distinct; already live and in the launch video | VT323 is hard to read at body sizes (needed a system-font patch for Feed text); the tape moves constantly; red/green carries meaning by colour alone; no clear "next action" on a screen |
+| **B. Ledger look: white paper, black ink, one signal colour** | Readable prose and numbers; one obvious action per screen; direction shown by chip style and arrow, not colour; the dot-matrix face is kept for the one hero number | A full restyle to review; the launch video shows the old look |
+
+**Chosen (Ramit): B.** The rules, as built in `src/index.css`:
+1. White paper, black ink, 1px ink rules; zero radius, zero shadow (scoped to the app sheet, so the wallet modal and
+   toasts keep their own look).
+2. One signal colour (`--signal`, default `#1A1AFF`, with `--on-signal`). It is a fill, never text, and marks the single
+   next action on a screen: Build your own, the Buy/Sell/Redeem submit, Next / Create onchain, the suggested move on a
+   Feed card. Portfolio has none.
+3. Selected and current states are ink, never the signal colour (nav tab, Buy/Sell/Redeem tab, picked stock tile, chip).
+4. No red or green. A fall is an ink chip with ▼; a rise is an outlined chip with ▲. Warnings and blocked states are
+   ink (a heavy left rule); price flashes are ink in both directions.
+5. Passive fills (weight bars, tracks) are black dot dither with a solid ink fill for the value.
+6. Numbers are mono and tabular (JetBrains Mono); Doto is for the one hero number per screen; Space Grotesk for
+   headings and prose.
+7. Rows are numbered like a ledger; spec lists are dashed-rule rows, label left, value right.
+8. Anything irreversible gets a full-width ink bar with a ■ prefix (today: "The fee can never be changed later").
+
+**Header:** the ticker tape is removed. Row 1: INPHINITY as an inverted label, market status and wallet. Row 2: a
+full-width tab bar of 56px cells, mono 15px bold uppercase, with a small 01–0N index before each name (Ramit: keep the
+tabs prominent).
+
+**Split into two PRs:** this entry covers the visual restyle (`design/visual-restyle`). The behaviour changes in
+DESIGN.md (wizard order Basket → Name & rules → Review, Stocks out of the nav, four fixed fee choices) were a separate
+PR (`design/flow-changes`, §23, merged first), so each could be reviewed on its own.
+
+**Left as it was on purpose:** the eligibility attestation (stored once per browser), its key, the location block and
+all legal wording. The only additions are styling and a one-line "eligibility confirmed in this browser" status on the
+trade ticket once it is confirmed.
+
+**Not built from the design (needs data or behaviour the app does not have yet):** the Feed's Moves / Maybe / News
+tabs, Portfolio's creator block and ledger, the 24h column and Buy / Sell / Redeem row buttons on Portfolio, quick
+amounts ($25 / $50 / $100 / Max) on the ticket, option cards for rebalancing, depth on the stock tiles (it moves there
+with the flow PR), the Create term sheet.
+
+**Open (Ramit):** the final signal colour (alternates `#C8F031`, `#FF5A1F`, both with black text); a one-line
+definition of "Strength"; states not designed yet (wallet connect, signing, failed transaction, created receipt, Sell
+and Redeem tabs).

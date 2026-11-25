@@ -256,12 +256,17 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
             {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !flow.failed && (
               <TxButton
                 phase={flow.phase}
-                className={`block ${side === 'sell' ? 'sell on' : 'solid'}`}
+                className="block signal"
                 testId="trade-submit"
                 disabled={!address || amt === 0n || tooMuch || belowMin || !!blocked || noNav || tooCostly || funding.blocks || (side !== 'redeem' && !quote.data)}
                 onClick={submit}
                 label={!address ? 'Connect wallet' : label}
               />
+            )}
+            {side === 'buy' && gate.ok && (
+              <div className="elig-line" data-testid="eligibility-status">
+                ■ Eligibility confirmed in this browser · <Link to="/disclosures">disclosures</Link>
+              </div>
             )}
             <div className="note">
               {side === 'buy' && (tx.batching

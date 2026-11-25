@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { pct } from '../lib/format'
 import type { TxPhase } from '../lib/txlock'
 
-/** A figure in the app's one number style (the same plain VT323 digits as "Shares out"). `big` is the hero size. */
+/** A figure in the app's one number style (mono, tabular). `big` is the one dot-matrix hero number on a screen. */
 export function Num({ value, big, className = '' }: { value: string; big?: boolean; className?: string }) {
   return <span className={`num ${big ? 'big' : ''} ${className}`}>{value}</span>
 }
 
-/** Flashes green/red briefly when `value` moves up/down. */
+/** Flashes ink briefly when `value` moves; the direction is not coloured (design/DESIGN.md rule 4). */
 export function Flash({ value, children, as: Tag = 'span', className = '' }: { value: number | undefined; children: ReactNode; as?: 'span' | 'td' | 'div'; className?: string }) {
   const prev = useRef(value)
   const [state, setState] = useState<{ dir: '' | 'flash-up' | 'flash-down'; n: number }>({ dir: '', n: 0 })
@@ -22,7 +22,7 @@ export function Flash({ value, children, as: Tag = 'span', className = '' }: { v
 
 export function Change({ v }: { v: number | undefined }) {
   if (v === undefined || !Number.isFinite(v)) return <span className="chg flat">—</span>
-  // Unchanged counts as up, so every badge is green or red.
+  // Unchanged counts as up. A fall is an ink-filled chip, a rise an outlined one; the arrow says which.
   const up = v > -0.005
   return <span className={`chg ${up ? 'up' : 'down'}`}>{up ? '▲' : '▼'} {pct(up ? Math.abs(v) : v)}</span>
 }
