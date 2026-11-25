@@ -49,7 +49,7 @@ function Wallet() {
   )
 }
 
-const NAV = [['/', 'Indexes'], ['/feed', 'Feed'], ['/create', 'Create'], ['/portfolio', 'Portfolio']] as const
+const NAV = [['/', 'Indexes'], ['/feed', 'Feed'], ['/create', 'Create'], ['/portfolio', 'Portfolio'], ['/stocks', 'Stocks']] as const
 
 export function Header() {
   const path = usePath()

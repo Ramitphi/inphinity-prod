@@ -1091,3 +1091,5 @@ building, `api/`, `middleware.ts`, `contracts/`, CSS and class names (the restyl
 **Open:** the three changes were written in a session that could not install packages, so they were not compiled or
 run there; see the draft PR's "How tested". Possible follow-ups: show Bankr's Strength check on the basket step (needs
 a quote that doesn't depend on the name), and decide whether the Stocks page should get a footer link.
+
+**Revised 26 Nov (Ramit):** the Stocks tab stays in the top nav. Only the nav change is reverted; depth on the picker tiles and the link to `/stocks` stay.
