@@ -4,6 +4,7 @@ import { EXPLORER, ago, bps, short, ticker, units, usdK, usdN } from '../lib/for
 import { useIndex, useIndexes, useShareBalance } from '../hooks/bankr'
 import { Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
+import { RecurringBox } from '../components/Recurring'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
 import { BankrApiError, isStockOnly, type IndexDetail } from '../lib/bankr'
 
@@ -199,6 +200,7 @@ export function IndexPage({ address }: { address: string }) {
         </div>
         <div className="aside">
           {tradable ? <TradeBox detail={d} /> : <RedeemBox index={d.address} symbol={d.symbol} decimals={18} />}
+          {tradable && <RecurringBox detail={d} />}
           <div className="box">
             <h3>Your position</h3>
             <div className="in">

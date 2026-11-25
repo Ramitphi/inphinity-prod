@@ -1143,3 +1143,38 @@ with the flow PR), the Create term sheet.
 **Open (Ramit):** the final signal colour (alternates `#C8F031`, `#FF5A1F`, both with black text); a one-line
 definition of "Strength"; states not designed yet (wallet connect, signing, failed transaction, created receipt, Sell
 and Redeem tabs).
+
+## 25. Recurring buys: an approval plan for every wallet, a spend permission for Coinbase Smart Wallet (26 Nov 2026; decided by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** recurring buys of an index (daily, weekly, monthly), like a SIP, working with any browser wallet;
+for Coinbase Smart Wallet use what that wallet offers (spend permissions), and show that flow in the launch video.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Spend permissions only (Coinbase's Spend Permission Manager) | The wallet itself enforces "this much per period, until I revoke" and shows it clearly; Base's own docs build scheduled charges on it; no transaction to set up | Only Coinbase Smart Wallet / Base Account: the manager works by being an owner of the smart wallet, so MetaMask, Rabby and other wallets can't use it |
+| B. A capped USDC approval to our contract plus a plan saved in it | Works with every wallet, including Coinbase Smart Wallet | The wallet only shows "approve up to N USDC"; the per-period rule lives in our contract, so users trust our code |
+| **C. Both, one contract** | Every wallet works (B); Coinbase Smart Wallet gets the wallet-enforced flow (A) for the video | Two setup flows to test |
+| D. Validity Transactions alone | New Base feature (Cobalt, live 30 Sep) | Each one lives at most 60 seconds and needs a raw signed transaction, so it can't hold a weekly schedule or come from a browser wallet; useful later as a guard in the scheduler only |
+| E. Our server pulls USDC and buys | Simplest | Custody of user funds; a leaked key drains everyone |
+
+**Chosen (Ramit): C.** As built:
+1. `contracts/RecurringBuy.sol`, no owner, admin, fee or upgrade. Anyone may trigger a due buy; it can only buy what
+   the user set up, for the amount they set, into their own wallet. Price floor: the index's onchain NAV (IndexLens)
+   less the plan's cost cap (default: the index fee plus 1.5%, as on Buy). It never keeps funds between calls.
+2. **Approval plans (any wallet):** approve USDC for the next 30 daily, 12 weekly or 6 monthly buys, then
+   `createPlan`. The contract allows one buy per period; missed periods are skipped, never doubled; cancel any time.
+3. **Spend permissions (Coinbase Smart Wallet, detected as the Coinbase connector plus EIP-5792 batching):** the
+   user signs one permission (no transaction) whose `extraData` carries the index and the cost cap, so neither can be
+   changed by whoever triggers the buy. `/api/recurring` checks location, terms, smart wallet and signature and stores
+   it; the wallet's manager enforces the amount, the period, the end and a revoke.
+4. **Scheduler:** `/api/cron/recurring` every 15 minutes simulates each due buy for free and sends the ones that pass
+   from a key that only pays gas, with the Builder Code. A paused stock or a stale price makes the simulation fail, so
+   nothing is sent and the next run retries.
+5. Both flows offer "first buy now" from the user's wallet, so the setup ends with a real buy.
+
+**Limits and follow-ups:** the stored permissions are one Blob document (fine at this size; per-item keys if it
+grows). Validity Transactions as a last guard in the scheduler (Base predicates on the B20 pause flag) are a
+follow-up. The first-time signature from a real Coinbase Smart Wallet, especially one not deployed yet (ERC-6492), is
+tested with a real wallet on staging before production. Deploy needs Ramit's go and signature.

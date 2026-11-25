@@ -3,6 +3,7 @@ import { units, usdN } from '../lib/format'
 import { portfolioTotals, type ResolvedNav } from '../lib/portfolio'
 import { useIndexList, usePositions, useUsdcBalance } from '../hooks/bankr'
 import { Num } from '../components/ui'
+import { RecurringPlans } from '../components/Recurring'
 
 /** A value, or why there isn't one. Never "$0.00" for a non-zero holding. */
 function Value({ usd, nav, pending }: { usd: number | undefined; nav: ResolvedNav; pending: boolean }) {
@@ -74,6 +75,7 @@ export function Portfolio() {
           </tbody>
         </table>
       </div>
+      <RecurringPlans symbolOf={(a) => list.find((i) => i.address.toLowerCase() === a.toLowerCase())?.symbol ?? `${a.slice(0, 8)}…`} />
       <div className="note">Values are index tokens at NAV (onchain, from Bankr's IndexLens; while basket prices refresh, the last known NAV). Selling pays the index fee and pool costs; redeeming for the basket is free.</div>
     </>
   )

@@ -29,7 +29,8 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
 | **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
 | **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100). Presets: **Mag 7 at live market-cap weights**, Mag 7 equal, equal weights | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet. Live weights = Chainlink price on Base × shares outstanding from SEC filings (`src/lib/mag7.ts`) |
-| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC | `balanceOf` + `IndexLens.navUsdE18` |
+| **Recurring buy** (index page) | Buy an index daily, weekly or monthly. Any wallet: approve USDC for the next buys and save a plan. Coinbase Smart Wallet: sign a spend permission instead. Cancel any time from Portfolio | `contracts/RecurringBuy.sol` (no owner; NAV price floor), run by `/api/cron/recurring` every 15 minutes (DECISIONS §25) |
+| **Portfolio** (`/portfolio`) | Your index tokens at NAV, USDC, and your recurring buys | `balanceOf` + `IndexLens.navUsdE18`; plans from RecurringBuy and `/api/recurring` |
 | **Stocks** (`/stocks`) | The tokenized stocks an index can hold, their price source and pool depth | Bankr component registry |
 
 Every transaction carries the Inphinity **Builder Code** as an ERC-8021 suffix when `VITE_BUILDER_CODE` is set, so
@@ -73,6 +74,14 @@ bun scripts/bankr-simulate.ts
 
 Runs the app's buy, sell and redeem calldata through `eth_call` on Base mainnet from a fresh address, using state
 overrides for its balances and approvals (no key, no funds), and checks that a too-high minimum output reverts.
+
+```bash
+forge build && bun scripts/recurring-simulate.ts
+```
+
+Runs one recurring buy through `RecurringBuy` against live Base state (`eth_call` with state overrides) and checks
+its price floor and index check. The schedule, cap and spend-permission rules are in `forge test --match-contract
+RecurringBuyTest`.
 
 ```bash
 bun scripts/mag7-weights.ts

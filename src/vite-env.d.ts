@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_WALLETCONNECT_PROJECT_ID?: string
   /** Coinbase Developer Platform Onramp app id. Optional: without it the funding panel links to Coinbase's guide. */
   readonly VITE_ONRAMP_APP_ID?: string
+  /** RecurringBuy contract address, to try recurring buys before its address is in src/lib/recurring.ts. Public. */
+  readonly VITE_RECURRING_ADDRESS?: string
 }

@@ -17,11 +17,11 @@ const perm = (over: Partial<Parameters<typeof newPermission>[0]> = {}) =>
 /** A client stub: smart-wallet code, a signature check and the reads the scheduler makes. */
 function client(over: Partial<Record<string, unknown>> = {}): PublicClient {
   return {
-    getCode: async () => '0x6001',
-    verifyTypedData: async () => true,
-    readContract: async () => 0n,
-    multicall: async () => [],
-    simulateContract: async () => ({ request: {} }),
+    getCode: () => Promise.resolve('0x6001'),
+    verifyTypedData: () => Promise.resolve(true),
+    readContract: () => Promise.resolve(0n),
+    multicall: () => Promise.resolve([]),
+    simulateContract: () => Promise.resolve({ request: {} }),
     ...over,
   } as unknown as PublicClient
 }
@@ -67,13 +67,13 @@ describe('savePermission', () => {
   test('refuses blocked locations, plain wallets and bad signatures', async () => {
     const store = memoryStore()
     expect(await savePermission({ store, client: client(), spender: RB, body: body(), now: NOW, country: 'US' })).toMatchObject({ ok: false, status: 403 })
-    expect(await savePermission({ store, client: client({ getCode: async () => undefined }), spender: RB, body: body(), now: NOW })).toMatchObject({ ok: false, status: 400 })
-    expect(await savePermission({ store, client: client({ verifyTypedData: async () => false }), spender: RB, body: body(), now: NOW })).toMatchObject({ ok: false, status: 400 })
+    expect(await savePermission({ store, client: client({ getCode: () => Promise.resolve(undefined) }), spender: RB, body: body(), now: NOW })).toMatchObject({ ok: false, status: 400 })
+    expect(await savePermission({ store, client: client({ verifyTypedData: () => Promise.resolve(false) }), spender: RB, body: body(), now: NOW })).toMatchObject({ ok: false, status: 400 })
     expect(store.data[PERMISSIONS_KEY]).toBeUndefined()
   })
   test('accepts an undeployed smart wallet with an ERC-6492 signature', async () => {
     const sig = `0x00${'6492'.repeat(16)}` as Hex
-    const r = await savePermission({ store: memoryStore(), client: client({ getCode: async () => undefined }), spender: RB, body: { ...body(), signature: sig }, now: NOW })
+    const r = await savePermission({ store: memoryStore(), client: client({ getCode: () => Promise.resolve(undefined) }), spender: RB, body: { ...body(), signature: sig }, now: NOW })
     expect(r).toEqual({ ok: true })
   })
   test('caps plans per wallet', async () => {
@@ -90,28 +90,27 @@ describe('runRecurring', () => {
     const store = memoryStore({ [PERMISSIONS_KEY]: { items: [live, revoked].map((p) => ({ permission: permissionToJson(p), signature: '0x12', createdAt: '' })) } })
     const sent: unknown[] = []
     const c = client({
-      readContract: async () => 2n, // planCount
-      multicall: async ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => contracts.map((x) => {
+      readContract: () => Promise.resolve(2n), // planCount
+      multicall: ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => Promise.resolve(contracts.map((x) => {
         if (x.functionName === 'isDue') return { status: 'success', result: x.args[0] === 1n }
         if (x.functionName === 'isRevoked') return { status: 'success', result: (x.args[0] as { salt: bigint }).salt === 2n }
         return { status: 'success', result: { start: NOW, end: NOW + 604_800, spend: 0n } }
-      }),
-      simulateContract: async ({ functionName }: { functionName: string }) => {
-        if (functionName === 'buyPlan') throw Object.assign(new Error('x'), { shortMessage: 'NavUnavailable' })
-        return { request: { functionName } }
-      },
+      })),
+      simulateContract: ({ functionName }: { functionName: string }) => functionName === 'buyPlan'
+        ? Promise.reject(Object.assign(new Error('x'), { shortMessage: 'NavUnavailable' }))
+        : Promise.resolve({ request: { functionName } }),
     })
-    const wallet = { account: { address: WALLET }, chain: undefined, writeContract: async (r: unknown) => { sent.push(r); return '0xabc' as Hex } }
+    const wallet = { account: { address: WALLET }, chain: undefined, writeContract: (r: unknown) => { sent.push(r); return Promise.resolve('0xabc' as Hex) } }
     const report = await runRecurring({ client: c, wallet: wallet as never, store, spender: RB, now: NOW + 10 })
     expect(report.due).toBe(2) // plan 1 and the live permission
     expect(report.pruned).toBe(1)
-    expect(report.sent).toEqual([{ kind: 'permission', id: expect.any(String), hash: '0xabc' }])
+    expect(report.sent.map((x) => [x.kind, x.hash])).toEqual([['permission', '0xabc']])
     expect(report.skipped).toEqual([{ kind: 'plan', id: '1', why: 'NavUnavailable' }])
     expect((store.data[PERMISSIONS_KEY] as { items: unknown[] }).items).toHaveLength(1)
   })
   test('a dry run sends nothing', async () => {
     const report = await runRecurring({
-      client: client({ readContract: async () => 1n, multicall: async () => [{ status: 'success', result: true }] }),
+      client: client({ readContract: () => Promise.resolve(1n), multicall: () => Promise.resolve([{ status: 'success', result: true }]) }),
       wallet: null, store: null, spender: RB, now: NOW,
     })
     expect(report.sent).toEqual([])

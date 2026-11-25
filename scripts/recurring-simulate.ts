@@ -17,7 +17,8 @@ import { BANKR, bankrApi } from '../src/lib/bankr'
 import { RECURRING_ABI } from '../src/lib/recurring'
 
 const client = createPublicClient({ chain: base, transport: http(process.env.RPC_URL || 'https://mainnet.base.org') })
-const code = JSON.parse(readFileSync('contracts/out/RecurringBuy.sol/RecurringBuy.json', 'utf8')).deployedBytecode.object as Hex
+const artifact = JSON.parse(readFileSync('contracts/out/RecurringBuy.sol/RecurringBuy.json', 'utf8')) as { deployedBytecode: { object: Hex } }
+const code = artifact.deployedBytecode.object
 
 const X = '0x00000000000000000000000000000000000c0de1' as Address // where the simulation puts RecurringBuy
 const user = '0x00000000000000000000000000000000000a11ce' as Address
@@ -44,7 +45,7 @@ function planOverride(maxCostBps: number, amount: bigint) {
 const allowanceSlot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }],
   [X, keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [user, 10n]))]))
 const overrides = (maxCostBps: number, amount: bigint) => [
-  { address: X, code, stateDiff: Object.entries(planOverride(maxCostBps, amount)).map(([slot, value]) => ({ slot: slot as Hex, value: value as Hex })) },
+  { address: X, code, stateDiff: Object.entries(planOverride(maxCostBps, amount)).map(([slot, value]) => ({ slot: slot as Hex, value })) },
   { address: BANKR.usdc, stateDiff: [{ slot: usdcSlot(user), value: word(amount) }, { slot: allowanceSlot, value: word(amount) }] },
 ]
 
