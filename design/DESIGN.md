@@ -71,7 +71,7 @@ one line under the feed.
 ## Behaviour changes (separate PR)
 
 1. Create wizard order: Basket → Name & rules → Review & create (was Name → Stocks → Settings).
-2. Stocks leaves the top nav; its depth figure moves onto the stock tiles in the Create picker. The route stays.
+2. Stocks stays in the top nav (Ramit, 26 Nov). Its depth figure is also shown on the stock tiles in the Create picker.
 3. Index fee is four fixed choices (0.25 / 0.50 / 0.75 / 1.00%) instead of a slider.
 
 ## Open questions for Ramit
