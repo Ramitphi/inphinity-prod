@@ -232,9 +232,9 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; marg
 .wrow .pctin { display: flex; align-items: center; border: var(--rule); background: var(--paper); height: 44px; width: 96px; }
 .wrow .pctin input { width: 100%; min-width: 0; border: 0; outline: 0; padding: 4px 4px 4px 8px; font: 700 13px var(--mono); text-align: right; background: transparent; }
 .wrow .pctin span { padding-right: 8px; font: 700 13px var(--mono); }
-.stepper { display: flex; }
-.stepper .btn { width: 44px; padding: 0; font-size: 16px; }
-.stepper .pctin { border-left: 0; border-right: 0; }
+.wstep { display: flex; }
+.wstep .btn { width: 44px; padding: 0; font-size: 16px; }
+.wstep .pctin { border-left: 0; border-right: 0; }
 .total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: var(--rule); font: 700 13px var(--mono); }
 .total .mono { font-size: 15px; }
 .row-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
