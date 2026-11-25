@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
-import { bankrApi, describeBlocker, type CreateBody } from '../lib/bankr'
+import { bankrApi, describeBlocker, validateBuildCreate, type CreateBody } from '../lib/bankr'
 import { useTx } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
@@ -133,12 +133,18 @@ export function Create() {
     if (!address) return
     let built
     try { built = await bankrApi.buildCreate(address, body) } catch (e) { toast.error(friendlyError(e)); return }
-    for (const t of built.transactions) {
-      const r = await tx.sendRaw(t.description.length > 60 ? `Create ${sym}` : t.description, { to: t.to, data: t.data, value: BigInt(t.value) })
+    // Bankr's API wrote these transactions. Check them before the wallet is asked to sign anything; labels are ours.
+    const checked = validateBuildCreate(built, body.firstBuy)
+    if (!checked.ok) {
+      toast.error(`Stopped: Bankr's answer was not the approval and create call we expect, so nothing was sent to your wallet. ${checked.reason}`, { duration: 15000 })
+      return
+    }
+    for (const [label, t] of [['Approve USDC for the first buy', checked.approve], [`Create ${sym}`, checked.create]] as const) {
+      const r = await tx.sendRaw(label, t)
       if (!r) return
     }
     toast.success(`${sym} is live. Your own ${sym} is locked for 24 hours.`)
-    navigate(`/index/${built.indexAddress}`)
+    navigate(`/index/${checked.indexAddress}`)
   }
 
   const fees = config.data?.bounds.feeBps ?? { min: 25, max: 100, step: 5 }

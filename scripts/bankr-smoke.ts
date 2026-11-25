@@ -4,10 +4,15 @@
  * Lists indexes from the Bankr API, reads the index's pools and NAV onchain, quotes a 100 USDC buy and the sell of
  * the quoted shares through Uniswap's V4Quoter (which runs Bankr's hook), and builds the Universal Router calldata.
  * Then checks that a too-small buy decodes to Bankr's BuyTooSmall and prints the minimum buy of every index.
+ * Last, asks build-create for the unsigned transactions of a probe index (USDC and WETH first buys) and checks they
+ * pass validateBuildCreate, so a change in what Bankr returns shows up here before it blocks the Create page.
  */
 import { createPublicClient, formatUnits, http, type Address } from 'viem'
 import { base } from 'viem/chains'
-import { BANKR, bankrApi, bankrRevert, encodeSwap, estimateMinBuy, findMinBuy, hookAbi, lensAbi, otherCurrency, quoterAbi, withSlippage, zeroForOne } from '../src/lib/bankr'
+import {
+  BANKR, BankrApiError, bankrApi, bankrRevert, encodeSwap, estimateMinBuy, findMinBuy, hookAbi, lensAbi, maxApprovalExtra, otherCurrency,
+  quoterAbi, validateBuildCreate, withSlippage, zeroForOne, type Blocker, type CreateBody,
+} from '../src/lib/bankr'
 
 const client = createPublicClient({ chain: base, transport: http(process.env.RPC_URL || undefined) })
 
@@ -57,4 +62,37 @@ for (const i of list) {
   const min = await findMinBuy((a) => quote(BANKR.usdc, a, key), d.components.length, d.feeBps)
   const est = formatUnits(estimateMinBuy(d.components.length, d.feeBps), 6)
   console.log(`  ${i.symbol.padEnd(8)} ${String(d.components.length).padStart(2)} tokens, fee ${String(d.feeBps).padStart(3)} bps: ${min === null ? 'n/a (quote fails for another reason)' : `${formatUnits(min, 6)} USDC`} (estimate ${est})`)
+}
+
+// build-create only builds: nothing is signed or sent. It refuses accounts that can't pay, so the `account` is a public
+// contract that holds the pay token (Aave v3's aBasUSDC and aBasWETH reserves); no one can sign for it.
+console.log('\nbuild-create answers checked by validateBuildCreate:')
+const stocks = (await bankrApi.components('stocks')).filter((c) => c.eligible).slice(0, 2)
+const probes: { account: Address; firstBuy: CreateBody['firstBuy']; decimals: number; unit: string }[] = [
+  { account: '0x4e65fE4DbA92790696d040ac24Aa414708F5c0AB', firstBuy: { token: 'stable', amountRaw: '105000000' }, decimals: 6, unit: 'USDC' },
+  { account: '0xD4a0e0b9149BCee3C920d2E00b5dE09138fd8bb7', firstBuy: { token: 'weth', amountRaw: '70000000000000000' }, decimals: 18, unit: 'WETH' },
+]
+for (const p of probes) {
+  const build = (firstBuy: CreateBody['firstBuy']) => bankrApi.buildCreate(p.account, {
+    name: 'Validation Probe', symbol: 'ZQPROBE1', components: stocks.map((c) => ({ address: c.address, weightBps: 5000 })),
+    rebalance: { mode: 'manual', rule: 'none', driftBps: 0 }, firstBuy, fees: { feeBps: 50, holderShareBps: 0 },
+  }).then((res) => ({ res, firstBuy }))
+  const blockers = (e: unknown) => (e instanceof BankrApiError && e.status === 409 ? (e.body as { blockers?: Blocker[] }).blockers ?? [] : null)
+  // If the amount is under the $100 floor at today's price, retry once a little above the minimum the API names.
+  const built = await build(p.firstBuy).catch((e: unknown) => {
+    const min = blockers(e)?.find((b) => b.code === 'SEED_BELOW_FLOOR')?.minBuyRaw
+    if (!min) throw e
+    return build({ ...p.firstBuy, amountRaw: ((BigInt(min) * 105n) / 100n).toString() })
+  }).catch((e: unknown) => {
+    const b = blockers(e)
+    if (!b) throw e
+    console.log(`  ${p.unit}: skipped, the API would not build (${b.map((x) => x.code).join(', ')})`)
+    return null
+  })
+  if (!built) continue
+  const checked = validateBuildCreate(built.res, built.firstBuy)
+  if (!checked.ok) throw new Error(`validateBuildCreate rejected Bankr's ${p.unit} answer: ${checked.reason}`)
+  const want = BigInt(built.firstBuy.amountRaw)
+  const extra = BigInt(`0x${checked.approve.data.slice(74)}`) - want
+  console.log(`  ${p.unit}: ok. First buy ${formatUnits(want, p.decimals)}, approval +${formatUnits(extra, p.decimals)} ${p.unit} (allowed up to +${formatUnits(maxApprovalExtra(built.firstBuy.token, want), p.decimals)}), create ${checked.create.data.slice(0, 10)} on the factory`)
 }

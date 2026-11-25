@@ -4,7 +4,7 @@
  *
  * No browser-only code here (no import.meta.env), so scripts can import it too.
  */
-import { BaseError, decodeErrorResult, encodeAbiParameters, encodeFunctionData, parseAbi, type Address, type Hex } from 'viem'
+import { BaseError, decodeErrorResult, encodeAbiParameters, encodeFunctionData, formatUnits, parseAbi, type Address, type Hex } from 'viem'
 
 // ── Base mainnet addresses (docs.bankr.bot "Index token contracts" and Uniswap v4 on Base) ──────────────────────
 export const BANKR = {
@@ -16,10 +16,12 @@ export const BANKR = {
   v4Quoter: '0x0d5e0F971ED27FBfF6c2837bf31316121532048D',
   permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
   usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  weth: '0x4200000000000000000000000000000000000006',
 } as const satisfies Record<string, Address>
 
 export const API = 'https://api.bankr.bot'
 export const CHAIN = 'base'
+export const CHAIN_ID = 8453
 /** Index shares have 18 decimals; USDC has 6; Coinbase B20 stocks have 8. */
 export const SHARE_DECIMALS = 18
 export const USDC_DECIMALS = 6
@@ -186,7 +188,7 @@ export type CreateBody = {
   fees: { feeBps: number; holderShareBps: number }
 }
 
-export type Blocker = { code: string; floorUsd?: number; seedUsd?: number; symbol?: string }
+export type Blocker = { code: string; floorUsd?: number; seedUsd?: number; symbol?: string; minBuyRaw?: string; neededRaw?: string }
 export type QuoteCreate = { sharesOut: string; blockers: Blocker[]; warnings: unknown[]; fees: IndexDetail['fees'] }
 export type BuiltTx = { to: Address; data: Hex; value: Hex; chainId: number; description: string }
 export type BuildCreate = { transactions: BuiltTx[]; indexAddress: Address; sharesOut: string }
@@ -236,7 +238,10 @@ export const bankrApi = {
     (await call<{ available: boolean }>(`/indexes/ticker?chain=${CHAIN}&ticker=${encodeURIComponent(ticker)}`)).available,
   /** Free check: shares the first buy mints, fees, and `blockers` that must be empty before building. */
   quoteCreate: (account: Address, body: CreateBody) => call<QuoteCreate>('/indexes/quote-create', { chain: CHAIN, account, ...body }),
-  /** Unsigned transactions (approval + create) for `account` to sign and send in order. Never signs. */
+  /**
+   * Unsigned transactions (approval + create) for `account` to sign and send in order. Never signs. The response is
+   * whatever the API sent: pass it through `validateBuildCreate` before any of it reaches a wallet.
+   */
   buildCreate: (account: Address, body: CreateBody) => call<BuildCreate>('/indexes/build-create', { chain: CHAIN, account, ...body }),
 }
 
@@ -246,6 +251,96 @@ export function describeBlocker(b: Blocker): string {
     case 'SEED_BELOW_FLOOR': return `The first buy must be worth at least $${b.floorUsd ?? 100} (it is $${(b.seedUsd ?? 0).toFixed(2)}).`
     default: return b.code.replace(/_/g, ' ').toLowerCase() + (b.symbol ? ` (${b.symbol})` : '')
   }
+}
+
+// ── build-create: check what the API returned before a wallet is asked to sign it ───────────────────────────────
+const APPROVE_SELECTOR = '0x095ea7b3' // ERC-20 approve(address spender, uint256 amount)
+/** `IndexFactory.createIndex(CreateParams)`, from https://docs.bankr.bot/index-tokens/abis/IndexFactory.json. */
+export const CREATE_INDEX_SELECTOR = '0x0051b3e7'
+
+/**
+ * How far above the first buy a create approval may go, in the pay token's base units. The factory pulls the first
+ * buy plus `deadMintAmount` ("the $1 every new index buys and burns") in the same token, and build-create approves
+ * exactly that sum. Observed on 25 Nov 2026: +1.200151 USDC on both a 105 and a 1,000 USDC first buy (the docs
+ * example has +1.200259), and +0.000712 WETH (about $1.20) on 0.05 and 0.07 WETH first buys.
+ * - USDC: a flat 2 USDC.
+ * - WETH: there is no ETH price here, so 2% of the first buy (Bankr refuses a first buy under $100, so about $1.20
+ *   is at most 1.2% of it), and never more than 0.01 WETH.
+ */
+export function maxApprovalExtra(token: CreateBody['firstBuy']['token'], firstBuyRaw: bigint): bigint {
+  if (token !== 'weth') return 2_000_000n
+  const relative = firstBuyRaw / 50n
+  return relative < 10n ** 16n ? relative : 10n ** 16n
+}
+
+/** A transaction that passed `validateBuildCreate`: only the fields a wallet is given, and no ETH attached. */
+export type CheckedTx = { to: Address; data: Hex; value: 0n }
+export type CheckedCreate =
+  | { ok: true; approve: CheckedTx; create: CheckedTx; indexAddress: Address }
+  | { ok: false; reason: string }
+
+const isAddress = (v: unknown): v is Address => typeof v === 'string' && /^0x[0-9a-f]{40}$/i.test(v)
+const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+const isCalldata = (v: unknown): v is Hex => typeof v === 'string' && /^0x([0-9a-f]{2}){4,}$/i.test(v)
+const isZero = (v: unknown) => typeof v === 'string' && /^(0x[0-9a-f]+|\d+)$/i.test(v) && BigInt(v) === 0n
+
+/**
+ * Checks a build-create response against the shape Bankr documents, so a wrong or tampered answer never reaches the
+ * wallet. Exactly two transactions, both on Base with no ETH attached:
+ * 1. `approve(factory, amount)` on the pay token (USDC for a `stable` first buy, WETH for `weth`), with the first buy
+ *    ≤ amount ≤ first buy + `maxApprovalExtra`;
+ * 2. `createIndex(…)` on Bankr's index factory.
+ * Anything else (more or fewer transactions, another target, spender or function, ETH value, another chain, an
+ * `indexAddress` that is not an address) fails with a `reason` a person can read. Pure: no network, no wallet.
+ * It does not decode the create call: the basket, fees and amounts in it are bounded by the approval, not compared.
+ */
+export function validateBuildCreate(res: unknown, firstBuy: CreateBody['firstBuy']): CheckedCreate {
+  const bad = (reason: string): CheckedCreate => ({ ok: false, reason })
+  const pay = firstBuy.token === 'weth'
+    ? { address: BANKR.weth, symbol: 'WETH', decimals: 18 }
+    : { address: BANKR.usdc, symbol: 'USDC', decimals: USDC_DECIMALS }
+  if (!/^\d+$/.test(firstBuy.amountRaw) || BigInt(firstBuy.amountRaw) === 0n) return bad('The first buy amount is not a positive whole number of base units.')
+  const want = BigInt(firstBuy.amountRaw)
+
+  const r = (typeof res === 'object' && res !== null ? res : {}) as { transactions?: unknown; indexAddress?: unknown }
+  const txs: unknown = r.transactions
+  if (!Array.isArray(txs)) return bad('The response has no list of transactions.')
+  if (txs.length !== 2) return bad(`Expected 2 transactions (an approval, then the create call) but got ${txs.length}.`)
+
+  const checked: CheckedTx[] = []
+  for (const [i, name] of (['The approval', 'The create call'] as const).entries()) {
+    const t = (typeof txs[i] === 'object' && txs[i] !== null ? txs[i] : {}) as Record<string, unknown>
+    if (!isAddress(t.to)) return bad(`${name} has no valid target address.`)
+    if (!isCalldata(t.data)) return bad(`${name} has no valid calldata.`)
+    if (t.chainId !== CHAIN_ID) return bad(`${name} is for chain ${String(t.chainId)}, not Base (${CHAIN_ID}).`)
+    if (!isZero(t.value)) return bad(`${name} would send ETH (value ${String(t.value)}); it must send none.`)
+    checked.push({ to: t.to, data: t.data, value: 0n })
+  }
+  const [approve, create] = checked
+
+  if (!sameAddress(approve.to, pay.address)) return bad(`The approval is on ${approve.to}, not ${pay.symbol}.`)
+  // approve(address,uint256) is exactly the selector and two 32-byte words: 0x + 8 + 64 + 64 hex characters.
+  if (approve.data.slice(0, 10).toLowerCase() !== APPROVE_SELECTOR || approve.data.length !== 138) {
+    return bad(`The first transaction is not a plain ${pay.symbol} approval.`)
+  }
+  const spender = `0x${approve.data.slice(34, 74)}`
+  if (!/^0{24}$/.test(approve.data.slice(10, 34)) || !sameAddress(spender, BANKR.factory)) {
+    return bad(`The approval is for ${/^0{24}$/.test(approve.data.slice(10, 34)) ? spender : 'an unreadable spender'}, not Bankr's index factory.`)
+  }
+  const amount = BigInt(`0x${approve.data.slice(74)}`)
+  const max = want + maxApprovalExtra(firstBuy.token, want)
+  if (amount < want || amount > max) {
+    const f = (v: bigint) => formatUnits(v, pay.decimals)
+    const shown = amount > max * 1000n ? 'an unlimited amount of' : f(amount)
+    return bad(`The approval is for ${shown} ${pay.symbol}; expected ${f(want)} to ${f(max)} for a first buy of ${f(want)}.`)
+  }
+
+  if (!sameAddress(create.to, BANKR.factory)) return bad(`The create call goes to ${create.to}, not Bankr's index factory.`)
+  if (create.data.slice(0, 10).toLowerCase() !== CREATE_INDEX_SELECTOR) {
+    return bad(`The second transaction calls ${create.data.slice(0, 10)}, not the factory's createIndex.`)
+  }
+  if (!isAddress(r.indexAddress)) return bad('The response has no valid address for the new index.')
+  return { ok: true, approve, create, indexAddress: r.indexAddress }
 }
 
 // ── Reverts: unwrap Uniswap v4's wrappers down to Bankr's own error ─────────────────────────────────────────────
