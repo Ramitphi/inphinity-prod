@@ -252,12 +252,15 @@ function Rules({ m, editing, setEditing, update, universe }: {
             ))}
           </div>
           <div className="rules-row">
-            <label>
-              <span className="lbl">Max per company</span>
-              <select className="sel" value={m.maxWeightBps} onChange={(e) => update({ maxWeightBps: Number(e.target.value) })}>
-                {[...new Set([...CAPS, m.maxWeightBps])].sort((a, b) => a - b).map((c) => <option key={c} value={c}>{pct(c)}</option>)}
-              </select>
-            </label>
+            <div>
+              <span className="lbl" id="cap-label">Max per company</span>
+              <div className="chips tight" role="radiogroup" aria-labelledby="cap-label">
+                {[...new Set([...CAPS, m.maxWeightBps])].sort((x, y) => x - y).map((c) => (
+                  <button key={c} type="button" role="radio" aria-checked={m.maxWeightBps === c} data-testid={`cap-${c}`}
+                    className={`chip ${m.maxWeightBps === c ? 'on' : ''}`} onClick={() => update({ maxWeightBps: c })}>{pct(c)}</button>
+                ))}
+              </div>
+            </div>
             <label>
               <span className="lbl">Per bet (USDC)</span>
               <input className="sel" inputMode="decimal" value={m.amountUsd}
