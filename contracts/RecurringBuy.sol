@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+
+/// @notice Coinbase's Spend Permission Manager on Base (0xf852…67Ad).
+interface ISpendPermissionManager {
+    struct SpendPermission {
+        address account;
+        address spender;
+        address token;
+        uint160 allowance;
+        uint48 period;
+        uint48 start;
+        uint48 end;
+        uint256 salt;
+        bytes extraData;
+    }
+
+    function approveWithSignature(SpendPermission calldata p, bytes calldata signature) external returns (bool);
+    function spend(SpendPermission calldata p, uint160 value) external;
+    function isApproved(SpendPermission calldata p) external view returns (bool);
+}
+
+struct PoolKey {
+    address currency0;
+    address currency1;
+    uint24 fee;
+    int24 tickSpacing;
+    address hooks;
+}
+
+interface IIndexHook {
+    function poolsOf(address vault) external view returns (PoolKey memory stableKey, PoolKey memory wethKey);
+}
+
+interface IIndexLens {
+    function navUsdE18(address vault)
+        external
+        view
+        returns (uint256 nav, uint256 circulating, uint256 navPerShareE18, bool complete);
+}
+
+interface IPermit2 {
+    function approve(address token, address spender, uint160 amount, uint48 expiration) external;
+}
+
+interface IUniversalRouter {
+    function execute(bytes calldata commands, bytes[] calldata inputs, uint256 deadline) external payable;
+}
+
+/// @title RecurringBuy
+/// @notice Recurring USDC buys of Bankr index tokens on Base, delivered straight to the buyer's wallet.
+///
+/// Two ways to fund a plan:
+/// - **Spend permission** (Coinbase Smart Wallet / Base Account): the user signs a spend permission whose spender is
+///   this contract, `allowance` USDC per `period`. `extraData` is `abi.encode(index, maxCostBps)`, so the index and the
+///   cost cap are part of what the user signed. The wallet's Spend Permission Manager enforces the amount, the period,
+///   the end date and the user's revoke. This contract stores nothing for these plans.
+/// - **Approval** (any wallet): the user approves USDC to this contract and calls `createPlan`. This contract
+///   enforces one buy per period, the end date and `cancelPlan`.
+///
+/// Anyone may trigger a due buy: there is no owner, no admin, no upgrade and no fee. Whoever calls can only start a buy
+/// the user already set up, for the amount the user set, into the user's own wallet. The price floor comes from the
+/// index's onchain NAV (Bankr's IndexLens) and the user's `maxCostBps`, so a caller can't make a buy fill badly. The
+/// contract holds USDC and index tokens only inside a single call.
+contract RecurringBuy {
+    using SafeERC20 for IERC20;
+
+    ISpendPermissionManager public constant SPEND_PERMISSIONS =
+        ISpendPermissionManager(0xf85210B21cC50302F477BA56686d2019dC9b67Ad);
+    IIndexHook public constant HOOK = IIndexHook(0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888);
+    IIndexLens public constant LENS = IIndexLens(0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b);
+    IPermit2 public constant PERMIT2 = IPermit2(0x000000000022D473030F116dDEE9F6B43aC78BA3);
+    IUniversalRouter public constant ROUTER = IUniversalRouter(0x6fF5693b99212Da76ad316178A184AB56D299b43);
+    address public constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
+
+    /// @notice The highest cost a plan may accept: index fee plus price impact, against NAV. 10%.
+    uint16 public constant MAX_COST_BPS = 1_000;
+    /// @notice Shortest period: one day.
+    uint32 public constant MIN_PERIOD = 1 days;
+    /// @notice Smallest buy, 1 USDC (6 decimals). Bankr's pools refuse smaller trades.
+    uint256 public constant MIN_AMOUNT = 1e6;
+
+    // Universal Router: V4_SWAP with SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL (same encoding as src/lib/bankr.ts).
+    bytes private constant V4_SWAP = hex"10";
+    bytes private constant ACTIONS = hex"0b060f";
+
+    struct ExactInputSingleParams {
+        PoolKey poolKey;
+        bool zeroForOne;
+        uint128 amountIn;
+        uint128 amountOutMinimum;
+        bytes hookData;
+    }
+
+    struct Plan {
+        address owner;
+        uint40 start;
+        uint40 end;
+        uint16 maxCostBps;
+        address index;
+        uint32 period;
+        uint32 nextWindow; // the first period number that may still buy
+        bool cancelled;
+        uint256 amount;
+    }
+
+    /// @notice Approval plans by id (ids start at 1).
+    mapping(uint256 => Plan) public plans;
+    uint256 public planCount;
+
+    event PlanCreated(
+        uint256 indexed id,
+        address indexed owner,
+        address indexed index,
+        uint256 amount,
+        uint32 period,
+        uint40 start,
+        uint40 end,
+        uint16 maxCostBps
+    );
+    event PlanCancelled(uint256 indexed id, address indexed owner);
+    /// @notice One recurring buy. `planId` is 0 for spend-permission plans; `permissionHash` is 0 for approval plans.
+    event RecurringBought(
+        address indexed account,
+        address indexed index,
+        uint256 indexed planId,
+        bytes32 permissionHash,
+        uint256 usdcIn,
+        uint256 sharesOut
+    );
+
+    error NotIndex();
+    error BadPlan();
+    error NotOwner();
+    error NotDue();
+    error PlanEnded();
+    error NavUnavailable();
+    error TooLittleOut(uint256 got, uint256 floor);
+    error Reentered();
+
+    bool private transient locked;
+
+    modifier nonReentrant() {
+        if (locked) revert Reentered();
+        locked = true;
+        _;
+        locked = false;
+    }
+
+    // ── Approval plans ────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// @notice Buys `amount` USDC of `index` every `period` seconds from `start` until `end` (exclusive), pulling USDC
+    /// from the caller's approval to this contract. The first buy may happen from `start`.
+    function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps)
+        external
+        returns (uint256 id)
+    {
+        if (amount < MIN_AMOUNT || amount > type(uint128).max || period < MIN_PERIOD || maxCostBps > MAX_COST_BPS) {
+            revert BadPlan();
+        }
+        if (start < block.timestamp) start = uint40(block.timestamp);
+        if (end <= start) revert BadPlan();
+        _poolKey(index); // reverts with NotIndex unless `index` is a Bankr index with a USDC pool
+        id = ++planCount;
+        plans[id] = Plan({
+            owner: msg.sender,
+            start: start,
+            end: end,
+            maxCostBps: maxCostBps,
+            index: index,
+            period: period,
+            nextWindow: 0,
+            cancelled: false,
+            amount: amount
+        });
+        emit PlanCreated(id, msg.sender, index, amount, period, start, end, maxCostBps);
+    }
+
+    function cancelPlan(uint256 id) external {
+        Plan storage p = plans[id];
+        if (p.owner != msg.sender) revert NotOwner();
+        p.cancelled = true;
+        emit PlanCancelled(id, msg.sender);
+    }
+
+    /// @notice True when the plan can buy now (it may still fail on price, balance or a paused market).
+    function isDue(uint256 id) public view returns (bool) {
+        Plan storage p = plans[id];
+        if (p.owner == address(0) || p.cancelled || block.timestamp < p.start || block.timestamp >= p.end) return false;
+        return (block.timestamp - p.start) / p.period >= p.nextWindow;
+    }
+
+    /// @notice Runs this period's buy for an approval plan. `minShares` is an extra floor on top of the NAV floor.
+    function buyPlan(uint256 id, uint256 minShares) external nonReentrant returns (uint256 shares) {
+        Plan storage p = plans[id];
+        if (p.owner == address(0) || p.cancelled) revert BadPlan();
+        if (block.timestamp >= p.end) revert PlanEnded();
+        if (block.timestamp < p.start) revert NotDue();
+        uint256 window = (block.timestamp - p.start) / p.period;
+        if (window < p.nextWindow) revert NotDue();
+        p.nextWindow = uint32(window + 1); // missed periods are skipped, never bought twice
+
+        IERC20(USDC).safeTransferFrom(p.owner, address(this), p.amount);
+        shares = _buyAndSend(p.owner, p.index, p.amount, p.maxCostBps, minShares);
+        emit RecurringBought(p.owner, p.index, id, bytes32(0), p.amount, shares);
+    }
+
+    // ── Spend-permission plans ────────────────────────────────────────────────────────────────────────────────────
+
+    /// @notice Runs this period's buy for a spend permission. `signature` is only used the first time (it approves the
+    /// permission in the Spend Permission Manager); afterwards pass empty bytes.
+    function buyWithPermission(
+        ISpendPermissionManager.SpendPermission calldata p,
+        bytes calldata signature,
+        uint256 minShares
+    ) external nonReentrant returns (uint256 shares) {
+        if (p.spender != address(this) || p.token != USDC || p.allowance < MIN_AMOUNT || p.allowance > type(uint128).max) {
+            revert BadPlan();
+        }
+        (address index, uint16 maxCostBps) = abi.decode(p.extraData, (address, uint16));
+        if (maxCostBps > MAX_COST_BPS || p.period < MIN_PERIOD) revert BadPlan();
+
+        if (!SPEND_PERMISSIONS.isApproved(p)) SPEND_PERMISSIONS.approveWithSignature(p, signature);
+        // The manager enforces once per period, the end date and a revoke. The full allowance is one period's buy.
+        SPEND_PERMISSIONS.spend(p, p.allowance);
+        shares = _buyAndSend(p.account, index, p.allowance, maxCostBps, minShares);
+        emit RecurringBought(p.account, index, 0, keccak256(abi.encode(p)), p.allowance, shares);
+    }
+
+    // ── Buy ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// @notice The index's USDC pool. Reverts unless `index` is a Bankr index (hook pool with the index on one side).
+    function _poolKey(address index) internal view returns (PoolKey memory key) {
+        (key,) = HOOK.poolsOf(index);
+        bool usdcIndex = (key.currency0 == USDC && key.currency1 == index) || (key.currency1 == USDC && key.currency0 == index);
+        if (key.hooks != address(HOOK) || !usdcIndex) revert NotIndex();
+    }
+
+    /// @notice The fewest shares `usdcIn` may buy: NAV value less `maxCostBps`.
+    function navFloor(address index, uint256 usdcIn, uint16 maxCostBps) public view returns (uint256) {
+        (,, uint256 navPerShareE18, bool complete) = LENS.navUsdE18(index);
+        if (!complete || navPerShareE18 == 0) revert NavUnavailable();
+        // usdcIn has 6 decimals; shares and NAV have 18. shares = usd / navPerShare.
+        return (usdcIn * 1e12 * 1e18 / navPerShareE18) * (10_000 - maxCostBps) / 10_000;
+    }
+
+    function _buyAndSend(address to, address index, uint256 usdcIn, uint16 maxCostBps, uint256 minShares)
+        internal
+        returns (uint256 shares)
+    {
+        PoolKey memory key = _poolKey(index);
+        uint256 floor = navFloor(index, usdcIn, maxCostBps);
+        if (minShares > floor) floor = minShares;
+        if (floor > type(uint128).max) revert BadPlan();
+
+        IERC20(USDC).forceApprove(address(PERMIT2), usdcIn);
+        PERMIT2.approve(USDC, address(ROUTER), uint160(usdcIn), uint48(block.timestamp));
+
+        bool zeroForOne = key.currency0 == USDC;
+        bytes[] memory params = new bytes[](3);
+        params[0] = abi.encode(USDC, usdcIn, true); // SETTLE, paid by this contract through Permit2
+        params[1] = abi.encode(
+            ExactInputSingleParams({
+                poolKey: key,
+                zeroForOne: zeroForOne,
+                // forge-lint: disable-next-line(unsafe-typecast)
+                amountIn: uint128(usdcIn), // both entry points cap amounts at uint128 max
+                // forge-lint: disable-next-line(unsafe-typecast)
+                amountOutMinimum: uint128(floor), // checked just above
+                hookData: ""
+            })
+        );
+        params[2] = abi.encode(index, floor); // TAKE_ALL to this contract
+        bytes[] memory inputs = new bytes[](1);
+        inputs[0] = abi.encode(ACTIONS, params);
+
+        uint256 before = IERC20(index).balanceOf(address(this));
+        ROUTER.execute(V4_SWAP, inputs, block.timestamp);
+        shares = IERC20(index).balanceOf(address(this)) - before;
+        if (shares < floor) revert TooLittleOut(shares, floor);
+        IERC20(index).safeTransfer(to, shares);
+    }
+}
