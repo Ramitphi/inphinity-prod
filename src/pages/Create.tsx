@@ -1,16 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
-import { bankrApi, describeBlocker, type CreateBody } from '../lib/bankr'
-import { useTx } from '../lib/tx'
+import { BANKR, bankrApi, describeBlocker, lensAbi, vaultAbi, type CreateBody } from '../lib/bankr'
+import { useFlow, useTx, WHY, type Done, type StepDef } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
-import { navigate, Link } from '../lib/router'
-import { bps, parse, ticker, units, usdK } from '../lib/format'
+import { Link } from '../lib/router'
+import { bps, parse, ticker, toNum, units, usdK, usdN } from '../lib/format'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
+import { received } from '../lib/funding'
+import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
 import { MAG7 } from '../lib/mag7'
-import { AmountInput, KV, useDebounced } from '../components/ui'
+import { AmountInput, KV, TxButton, useDebounced } from '../components/ui'
+import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
+import { FundingPanel, useFunding } from '../components/Funding'
 
 type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
 type Pick = { address: string; bps: number }
@@ -49,6 +53,12 @@ export function Create() {
   const usdc = useUsdcBalance()
   const mag7 = useMag7Weights()
   const tx = useTx()
+  const flow = useFlow()
+  const [success, setSuccess] = useState<SuccessInfo | null>(null)
+  // The index build-create is making, for the success screen.
+  const made = useRef<{ indexAddress: `0x${string}`; sharesOut: string } | null>(null)
+  // Why Inphinity refused Bankr's build-create answer (H-1), shown until the next try.
+  const [refusal, setRefusal] = useState<string | null>(null)
   const elig = useEligibility()
 
   const eligible = useMemo(() => (comps.data ?? []).filter((c) => c.eligible), [comps.data])
@@ -128,26 +138,76 @@ export function Create() {
     firstBuy: { token: 'stable', amountRaw: firstBuyRaw.toString() },
     fees: { feeBps, holderShareBps: holderPct * 100 },
   }
-  const key = useDebounced(JSON.stringify(body), 600)
+  const bodyJson = JSON.stringify(body)
+  const key = useDebounced(bodyJson, 600)
+  // Quote only the settled request: the checks above are for the current form, `key` lags it by 600 ms (a prefilled
+  // basket used to be quoted once as an empty one, a 400 from Bankr).
   const quote = useQuery({
-    queryKey: ['quote-create', address, key], enabled: !!address && basketOk && nameOk && firstBuyRaw > 0n, retry: false,
+    queryKey: ['quote-create', address, key], enabled: !!address && basketOk && nameOk && firstBuyRaw > 0n && key === bodyJson, retry: false,
     queryFn: () => bankrApi.quoteCreate(address!, JSON.parse(key) as CreateBody),
   })
 
   const lowUsdc = usdc.data !== undefined && firstBuyRaw > usdc.data
-  const ready = !!address && basketOk && nameOk && !!quote.data && quote.data.blockers.length === 0 && !lowUsdc
+  const funding = useFunding({ kind: 'create', components: picks.length, approvals: 1, usdc: usdc.data, usdcNeeded: firstBuyRaw })
+  const ready = !!address && basketOk && nameOk && !!quote.data && quote.data.blockers.length === 0 && !lowUsdc && !funding.blocks
 
-  async function create() {
-    if (!address) return
-    let built
-    try { built = await bankrApi.buildCreate(address, body) } catch (e) { toast.error(friendlyError(e)); return }
-    for (const t of built.transactions) {
-      const r = await tx.sendRaw(t.description.length > 60 ? `Create ${sym}` : t.description, { to: t.to, data: t.data, value: BigInt(t.value) })
-      if (!r) return
+  /** One step per transaction Bankr's build-create returns (usually approve USDC, then create), or one batch. */
+  /**
+   * The wallet steps for build-create's answer, after `checkBuildCreate` has decoded every transaction and compared it
+   * with the request (H-1, DECISIONS §19): one step per checked transaction, or one batch. Titles are the app's own.
+   */
+  function plan(steps: CheckedStep[]): StepDef[] {
+    const txs = steps.map((s) => s.tx)
+    if (tx.batching && txs.length > 1) {
+      return [{ id: 'batch', title: `Approve USDC and create ${sym}, in one confirmation`, why: WHY.batch, pending: `Creating ${sym}`, run: (phase) => tx.writeBatch(txs, phase) }]
     }
-    toast.success(`${sym} is live. Your own ${sym} is locked for 24 hours.`)
-    navigate(`/index/${built.indexAddress}`)
+    return steps.map((s, i) => s.kind === 'create'
+      ? { id: `create-${i}`, title: s.title, why: 'Deploys your index token on Base, opens its pools and makes your first buy, minted to you and locked for 24 hours.', pending: `Creating ${sym}`, run: (phase) => tx.writeRaw(s.tx, phase) }
+      : { id: `${s.kind}-${i}`, title: s.title, why: `Lets Bankr's index factory take your first buy (${firstBuy} USDC) plus Bankr's small setup amount from your wallet. Only this amount.`, pending: 'Approving USDC', run: (phase) => tx.writeRaw(s.tx, phase) })
   }
+
+  async function done(apiIndex: `0x${string}`, sharesOut: string, results: Done[]) {
+    const me = address!
+    // The new vault from the factory's own event in the receipt; the API's address only if the event can't be read.
+    const indexAddress = createdVault(results.flatMap((r) => r.logs), me) ?? apiIndex
+    const got = received(results.flatMap((r) => r.logs), indexAddress, me) || BigInt(sharesOut)
+    // A node a block behind the receipt can still read 0; the position is at least what the receipt paid out.
+    const read = await tx.client!.readContract({ address: indexAddress, abi: vaultAbi, functionName: 'balanceOf', args: [me] }).catch(() => got)
+    const held = read < got ? got : read
+    const nav = await tx.client!.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [indexAddress] }).catch(() => undefined)
+    setSuccess({
+      kind: 'create', title: `${sym} is live on Base`, hash: results[results.length - 1].hash, index: indexAddress, symbol: sym, stocks: picked.length,
+      rows: [
+        { k: 'You received', v: `${units(got, 18)} ${sym}` },
+        { k: 'Your position', v: nav ? `${units(held, 18)} ${sym} · ${usdN(toNum(held, 18) * (Number(nav[2]) / 1e18))} at NAV` : `${units(held, 18)} ${sym}` },
+      ],
+      note: <>Your own {sym} is locked for 24 hours. Rebalances are announced 48 hours ahead. You can add an icon and a description on{' '}
+        <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</>,
+    })
+    void usdc.refetch(); void funding.refetchEth()
+  }
+
+  /** One click = one flow: locked through build-create and every transaction it returns (DECISIONS §14). */
+  const create = () => {
+    if (!address) return
+    setSuccess(null)
+    setRefusal(null)
+    // The exact request sent to build-create, and the quote's shares, for the check.
+    const req = body
+    const quoted = quote.data ? BigInt(quote.data.sharesOut) : undefined
+    void flow.go(async () => {
+      const built = await bankrApi.buildCreate(address, req)
+      const checked = checkBuildCreate(built, req, address, quoted)
+      if (!checked.ok) {
+        console.warn('build-create refused', checked.reason, built)
+        setRefusal(checked.reason)
+        return null
+      }
+      made.current = { indexAddress: built.indexAddress, sharesOut: built.sharesOut }
+      return plan(checked.steps)
+    }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r))
+  }
+  const inFlow = flow.steps.length > 0
 
   const fees = config.data?.bounds.feeBps ?? { min: 25, max: 100, step: 5 }
   const seed = config.data?.seedFloorUsd.stocks ?? 100
@@ -295,23 +355,31 @@ export function Create() {
                 </tbody>
               </table>
               <div className="row-actions">
-                <button className="btn" data-testid="edit-basket" onClick={() => setStep(1)}>Edit basket</button>
-                <button className="btn" data-testid="edit-rules" onClick={() => setStep(2)}>Edit name & rules</button>
+                <button className="btn" data-testid="edit-basket" disabled={inFlow} onClick={() => setStep(1)}>Edit basket</button>
+                <button className="btn" data-testid="edit-rules" disabled={inFlow} onClick={() => setStep(2)}>Edit name & rules</button>
               </div>
               <label className="lbl" style={{ marginTop: 12 }}><span>First buy (at least ${seed})</span>{usdc.data !== undefined && <span>Balance {units(usdc.data, 6)}</span>}</label>
-              <AmountInput value={firstBuy} onChange={setFirstBuy} unit="USDC" decimals={2} bad={lowUsdc} />
+              <AmountInput value={firstBuy} onChange={(v) => { if (!inFlow) setFirstBuy(v) }} unit="USDC" decimals={2} bad={lowUsdc} />
+              {lowUsdc && <div className="hint bad" data-testid="amount-error">Not enough USDC: you have {units(usdc.data, 6)}.</div>}
 
               {quote.data?.blockers.map((b) => <div key={b.code} className="alert">{describeBlocker(b)}</div>)}
               {quote.error && <div className="alert">{friendlyError(quote.error)}</div>}
-              {lowUsdc && <div className="alert">Not enough USDC on Base for the first buy.</div>}
               {!address && <div className="info">Connect a wallet to create the index.</div>}
-              {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
-              <div className="row-actions">
-                <button className="btn" onClick={() => setStep(2)}>Back</button>
-                <button className="btn solid" data-testid="create-submit" disabled={!ready || !elig.ok || !!tx.busy} onClick={() => void create()}>
-                  {tx.busy ? `${tx.busy}…` : `Create ${sym || 'index'} onchain`}
-                </button>
-              </div>
+              {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
+              {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
+              {(elig.buy.blocked || (address && !elig.buy.ok)) && <EligibilityBox gate={elig.buy} onConfirm={elig.confirm} />}
+              {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
+                <>
+                  <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
+                  <div className="row-actions">
+                    <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
+                    {!flow.failed && (
+                      <TxButton phase={flow.phase} className="solid" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
+                        label={`Create ${sym || 'index'} onchain`} />
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

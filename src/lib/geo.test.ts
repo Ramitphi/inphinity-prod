@@ -1,7 +1,30 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
 import middleware, { config } from '../../middleware'
-import { GEO_COOKIE, parseGeo, restriction } from './geo'
+import { GEO_COOKIE, gates, parseGeo, restriction } from './geo'
+
+describe('gates (M-5): exits from everywhere, entries only where allowed', () => {
+  test('a restricted place: Buy and Create blocked, Sell and Redeem allowed, no attestation asked', () => {
+    for (const attested of [false, true]) {
+      const g = gates({ country: 'US', region: 'CA' }, attested)
+      expect(g.entry).toEqual({ ok: false, blocked: 'the US', unknown: false, needsAttestation: false })
+      expect(g.exit.ok).toBe(true)
+      expect(g.exit.needsAttestation).toBe(false)
+    }
+    expect(gates({ country: 'UA', region: '43' }, true).entry.ok).toBe(false)
+    expect(gates({ country: 'UA', region: '43' }, false).exit.ok).toBe(true)
+  })
+  test('an allowed place: entry after the attestation; exit always', () => {
+    expect(gates({ country: 'IN', region: 'MH' }, false).entry).toEqual({ ok: false, blocked: null, unknown: false, needsAttestation: true })
+    expect(gates({ country: 'IN', region: 'MH' }, true).entry.ok).toBe(true)
+    expect(gates({ country: 'IN' }, false).exit.ok).toBe(true)
+  })
+  test('an unknown location still needs the attestation for entry, and says so', () => {
+    expect(gates({}, false).entry).toEqual({ ok: false, blocked: null, unknown: true, needsAttestation: true })
+    expect(gates({ country: ' ' }, true).entry).toEqual({ ok: true, blocked: null, unknown: true, needsAttestation: false })
+    expect(gates({}, false).exit.ok).toBe(true)
+  })
+})
 
 describe('restriction', () => {
   test('blocks the US, its territories, the UK and sanctioned countries', () => {

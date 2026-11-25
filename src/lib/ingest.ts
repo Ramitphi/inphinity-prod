@@ -13,7 +13,7 @@
 import { DEFAULT_MANDATE, THEME_THRESHOLD, propose, type Basket, type Proposal, type Signal } from './mandate.js'
 import { TAG_VERSION, tagStoryMetered, type NewsItem } from './news.js'
 import { nearDuplicate } from './dedupe.js'
-import { fetchPricing, costOf, scrub, type CallMetric, type Pricing } from './gateway.js'
+import { fetchPricing, costOf, isTransient, scrub, type CallMetric, type Pricing } from './gateway.js'
 import { filingCard, summarize, topicFor, type Card } from './summarize.js'
 import { KEYS, type Store } from './store.js'
 import {
@@ -28,7 +28,7 @@ export const WINDOW_DAYS = 7
 export const WINDOW_MAX = 300
 /** New items processed per run (newest first); the rest wait for the next run. */
 export const MAX_NEW_PER_RUN = 20
-/** A source item that fails this many runs in a row is given up on. */
+/** A source item that fails permanently this many runs is given up on (transient failures don't count). */
 export const MAX_ATTEMPTS = 3
 /** Stored stories re-tagged per run after TAG_VERSION changes. */
 export const MAX_RETAG_PER_RUN = 15
@@ -62,6 +62,8 @@ export type StoryMetric = {
   proposalKind?: Proposal['kind']
   duplicateOf?: string
   error?: string
+  /** The failure was transient (429, 5xx, timeout): the item is retried without counting an attempt. */
+  transient?: boolean
 }
 
 export type RunRecord = {
@@ -268,9 +270,17 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
       finish('stored')
     } catch (e) {
       m.error = scrub(e instanceof Error ? e.message : String(e), key)
-      const n = (state.attempts[raw.id] ?? 0) + 1
-      state.attempts[raw.id] = n
-      finish('failed', n >= MAX_ATTEMPTS)
+      // Rate limits (429), server errors, timeouts and network failures say nothing about the item: retry it next
+      // run without counting. Only permanent failures count toward MAX_ATTEMPTS. An item that keeps failing
+      // transiently stops being retried when it leaves the LOOKBACK_HOURS window.
+      if (isTransient(e)) {
+        m.transient = true
+        finish('failed', false)
+      } else {
+        const n = (state.attempts[raw.id] ?? 0) + 1
+        state.attempts[raw.id] = n
+        finish('failed', n >= MAX_ATTEMPTS)
+      }
       err(`item ${raw.id}`, e)
     }
   }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Header, Footer } from './components/Header'
+import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
 import { Indices, IndexPage } from './pages/Indices'
 import { Create } from './pages/Create'
@@ -31,7 +32,7 @@ export default function App() {
   return (
     <div className="sheet">
       <Header />
-      <main className="body"><Route path={path} /></main>
+      <main className="body"><PageBoundary key={path}><Route path={path} /></PageBoundary></main>
       <Footer />
     </div>
   )
