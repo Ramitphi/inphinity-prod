@@ -162,7 +162,17 @@ export function Feed() {
         </div>
       )}
 
-      <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} />
+      <div className="stick">
+        <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} />
+        {baskets && stories.data && (
+          <div className="seg feed-tabs" role="tablist" data-testid="feed-tabs">
+            {FEED_TABS.map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} data-testid={`feed-tab-${t}`}
+                onClick={() => { setTab(t); setShowMore(false) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
       {(!baskets || !stories.data) && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
@@ -171,12 +181,6 @@ export function Feed() {
 
       {baskets && stories.data && (
         <>
-          <div className="seg feed-tabs" role="tablist" data-testid="feed-tabs">
-            {FEED_TABS.map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} data-testid={`feed-tab-${t}`}
-                onClick={() => { setTab(t); setShowMore(false) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
-            ))}
-          </div>
           <div className="small" data-testid="feed-tab-note">{TAB_NOTE[tab]}</div>
           {counts[tab] === 0 && <div className="empty" data-testid="feed-tab-empty">{TAB_EMPTY[tab]}</div>}
         </>

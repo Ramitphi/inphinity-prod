@@ -68,7 +68,14 @@ export function Create() {
   const elig = useEligibility()
 
   const eligible = useMemo(() => (comps.data ?? []).filter((c) => c.eligible), [comps.data])
-  const [step, setStep] = useState(1)
+  const [step, setStepRaw] = useState(1)
+  // The step's column scrolls on its own (app shell), so a new step starts at its top.
+  const paneRef = useRef<HTMLDivElement>(null)
+  const setStep = (n: number) => {
+    setStepRaw(n)
+    paneRef.current?.scrollTo(0, 0)
+    if (window.scrollY > 0) window.scrollTo(0, 0)
+  }
   // /create?basket=MUc:4000,SNDKc:3500&name=…&symbol=… (from a Feed proposal) pre-fills the form.
   const [params] = useState(() => new URLSearchParams(window.location.search))
   const [name, setName] = useState(() => params.get('name')?.slice(0, 64) ?? '')
@@ -225,19 +232,22 @@ export function Create() {
   const rebalanceText = rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]
 
   return (
-    <>
-      <div className="eyebrow">03 / create — step {step} of 3</div>
-      <h2 className="title">Build an index</h2>
-      <div className="sub">Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.</div>
-      {config.data && config.data.creation.status !== 'open' && <div className="alert">Bankr has paused index creation for now.</div>}
-      <div className="steps">
-        {steps.map((s, i) => (
-          <button key={s} className={step === i + 1 ? 'on' : step > i + 1 ? 'done' : ''}
-            disabled={(i >= 1 && !basketOk) || (i >= 2 && !nameOk)} onClick={() => setStep(i + 1)}>{s}</button>
-        ))}
-      </div>
-      <div className="split">
-        <div>
+    <div className="panes">
+      <div className="pane" ref={paneRef}>
+        <div className="pane-head">
+          <div className="pane-title">
+            <h2 className="title">Build an index</h2>
+            <span className="eyebrow">03 / create — step {step} of 3</span>
+          </div>
+          <div className="steps">
+            {steps.map((s, i) => (
+              <button key={s} className={step === i + 1 ? 'on' : step > i + 1 ? 'done' : ''}
+                disabled={(i >= 1 && !basketOk) || (i >= 2 && !nameOk)} onClick={() => setStep(i + 1)}>{s}</button>
+            ))}
+          </div>
+        </div>
+        {config.data && config.data.creation.status !== 'open' && <div className="alert">Bankr has paused index creation for now.</div>}
+        {step === 1 && <div className="sub">Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.</div>}
           {step === 1 && (
             <>
               <div className="lbl" style={{ marginBottom: 6 }}>
@@ -291,7 +301,7 @@ export function Create() {
                 </div>
               )}
               <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000. <Link to="/stocks" data-testid="all-stocks-link">All eligible stocks →</Link></div>
-              <div className="row-actions">
+              <div className="row-actions pin">
                 <button className="btn" disabled={picks.length === 0} onClick={() => { setPreset(null); setPicks(splitEqually(picked.map((c) => c.address))) }}>Split equally</button>
                 <button className="btn signal" data-testid="next-rules" disabled={!basketOk} onClick={() => setStep(2)}>Next: name & rules →</button>
               </div>
@@ -343,7 +353,7 @@ export function Create() {
               </div>
               <div className="note">Bankr keeps 40% of the fee; you split the rest with holders.</div>
               <div className="permanent">The fee can never be changed later.</div>
-              <div className="row-actions">
+              <div className="row-actions pin">
                 <button className="btn" onClick={() => setStep(1)}>Back</button>
                 <button className="btn signal" data-testid="next-review" disabled={!nameOk} onClick={() => setStep(3)}>Next: review & create →</button>
               </div>
@@ -385,7 +395,7 @@ export function Create() {
               {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
                 <>
                   <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
-                  <div className="row-actions">
+                  <div className="row-actions pin">
                     <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
                     {!flow.failed && (
                       <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
@@ -396,9 +406,9 @@ export function Create() {
               )}
             </>
           )}
-        </div>
+      </div>
 
-        <div className="aside">
+        <div className="pane side aside">
           <div className="aside-head"><span className="eyebrow">Your index, so far</span><span className="tag ink">{ready ? 'READY' : 'DRAFT'}</span></div>
           <div className="in">
             {picked.length > 0 && (
@@ -420,8 +430,7 @@ export function Create() {
             </div>
           </div>
         </div>
-      </div>
-    </>
+    </div>
   )
 }
 

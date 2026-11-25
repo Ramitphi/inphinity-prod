@@ -111,7 +111,8 @@ export function IndexPage({ address }: { address: string }) {
   const active = d.components.filter((c) => c.lifecycle === 'active')
   const position = shares.data !== undefined && d.navPerShareUsd !== null ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
   return (
-    <>
+    <div className="panes">
+      <div className="pane">
       <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>
       <div className="hero">
         <div>
@@ -157,8 +158,6 @@ export function IndexPage({ address }: { address: string }) {
       {!d.status.marketOpen && d.stockBearing && !d.status.navStale && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
       )}
-      <div className="split">
-        <div>
           <div className="eyebrow sect">A / what one token holds</div>
           <table className="board">
             <thead><tr><th className="no hide-sm">No.</th><th>Token</th><th className="r">Target</th><th className="r">Now</th><th className="hide-sm">Share of basket</th><th className="r hide-sm">Price</th><th className="r">Value</th></tr></thead>
@@ -196,8 +195,8 @@ export function IndexPage({ address }: { address: string }) {
               </div>
             </div>
           </div>
-        </div>
-        <div className="aside">
+      </div>
+        <div className="pane side aside">
           {tradable ? <TradeBox detail={d} /> : <RedeemBox index={d.address} symbol={d.symbol} decimals={18} />}
           <div className="box">
             <h3>Your position</h3>
@@ -207,7 +206,6 @@ export function IndexPage({ address }: { address: string }) {
             </div>
           </div>
         </div>
-      </div>
-    </>
+    </div>
   )
 }

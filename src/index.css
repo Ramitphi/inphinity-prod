@@ -402,3 +402,66 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
 .success .kv { border-bottom-color: var(--ink); }
 .success .row-actions .btn { flex: 1 1 auto; }
 .success .note a { text-decoration: underline; }
+
+/* ===== APP SHELL (DECISIONS §25) =====
+   On a desktop window the app is one fixed frame: brand row, tab bar and the legal line never move; only the
+   content regions scroll. Pages with a side panel (index page, Create) scroll their two columns separately.
+   On phones and short windows the page scrolls as a document and the tab bar stays in view. */
+.nav { position: sticky; top: 0; z-index: 20; background: var(--paper); }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr); }
+.pane { min-width: 0; }
+.pane.aside { margin: 32px calc(-1 * var(--pad)) -40px; border-left: 0; border-top: var(--rule); padding: 24px var(--pad) 32px; }
+@media (max-width: 760px) { .pane.aside { margin-bottom: -24px; } }
+.pane-head { margin-bottom: 20px; }
+.pane-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+.pane-title h2.title { margin: 0; font-size: clamp(1.75rem, 2.6vw, 2.25rem); line-height: 1.05; letter-spacing: -.025em; }
+.pane-head .steps { margin-bottom: 0; }
+.stick .feed-tabs { margin-bottom: 0; }
+
+@media (min-width: 961px) and (min-height: 600px) {
+  html, body { height: 100%; overflow: hidden; }
+  .sheet { height: 100dvh; min-height: 0; overflow: hidden; }
+  .mast { flex: none; padding: 8px var(--pad); }
+  .nav { flex: none; position: static; }
+  .nav a { height: 48px; }
+  .foot { flex: none; padding: 7px var(--pad); font-size: 10px; letter-spacing: .02em; line-height: 1.5; gap: 2px 24px; }
+
+  /* One-column pages: the page area scrolls under the fixed frame. */
+  /* Scrolling regions carry no top or bottom padding: a sticky child would otherwise stop short of the edge.
+     The first child's margin and an ::after spacer give the same breathing room. */
+  main.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad); }
+  main.body > :first-child { margin-top: 28px; }
+  main.body::after { content: ''; display: block; height: 40px; }
+  h2.title { font-size: clamp(2rem, 3.4vw, 3rem); }
+  .page-head h2.title { font-size: clamp(2.25rem, 4vw, 3.5rem); }
+  .page-head { margin-bottom: 24px; }
+  /* Table headers stay in view while their rows scroll. */
+  .scroll-x { overflow: visible; }
+  table.board { border-collapse: separate; border-spacing: 0; }
+  .board thead th { position: sticky; top: 0; z-index: 2; background: var(--paper); }
+
+  /* Two-column pages: no page scroll at all; each column scrolls on its own. */
+  main.body:has(.panes) { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  main.body:has(.panes)::after { display: none; }
+  main.body > .panes { margin-top: 0; }
+  .panes { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr); }
+  .pane { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad); }
+  .pane > :first-child { margin-top: 24px; }
+  .pane::after { content: ''; display: block; height: 32px; }
+  .pane:has(> .row-actions.pin)::after { display: none; }
+  .pane.aside { margin: 0; border-top: 0; border-left: var(--rule); padding: 0 24px; }
+  .pane .hero { margin-bottom: 20px; }
+  .pane .navbig { margin-bottom: 20px; }
+  /* Create: the title and step tabs stay at the top of the column, the Back / Next row at its bottom. */
+  .pane-head { position: sticky; top: 0; z-index: 3; background: var(--paper); margin: 0 calc(-1 * var(--pad)) 20px; padding: 14px var(--pad); border-bottom: var(--rule); }
+  .pane > .pane-head:first-child { margin-top: 0; }
+  .pane-title { margin-bottom: 10px; }
+  .pane .sub { margin-bottom: 16px; font-size: 1rem; }
+  .row-actions.pin { position: sticky; bottom: 0; z-index: 3; background: var(--paper); border-top: var(--rule); margin: 24px calc(-1 * var(--pad)) 0; padding: 12px var(--pad); }
+  .row-actions.pin .btn { min-height: 44px; }
+
+  /* Feed: your rules and the Moves / Maybe / News tabs stay in view; the stories scroll under them. */
+  .stick { position: sticky; top: 0; z-index: 4; background: var(--paper); margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad); border-bottom: var(--rule); }
+  .stick .feed-tabs { margin-top: 12px; }
+  .stick .rules-edit { max-height: 44vh; overflow-y: auto; }
+}
