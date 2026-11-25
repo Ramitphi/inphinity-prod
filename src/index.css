@@ -496,6 +496,9 @@ main.body:focus, main.body:focus-visible { outline: none; }
   .pane.aside { margin: 0; border-top: 0; border-left: var(--rule); padding: 0 24px; }
   .pane .hero { margin-bottom: 20px; }
   .pane .navbig { margin-bottom: 20px; }
+  /* A narrower column (small laptops): the NAV figure scales so it stays beside the title, and four stats fit a row. */
+  .pane .hero .num.big { font-size: clamp(56px, 6vw, 88px); }
+  .pane .navbig .stat { flex-basis: 110px; }
   /* Create: the title and step tabs stay at the top of the column, the Back / Next row at its bottom. */
   .pane-head { position: sticky; top: 0; z-index: 3; background: var(--paper); margin: 0 calc(-1 * var(--pad)) 20px; padding: 14px var(--pad); border-bottom: var(--rule); }
   .pane > .pane-head:first-child { margin-top: 0; }
