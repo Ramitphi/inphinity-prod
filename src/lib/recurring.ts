@@ -9,7 +9,7 @@
  * - Any other wallet: a USDC **approval** to RecurringBuy plus `createPlan`; the contract enforces one buy per period.
  */
 import { encodeAbiParameters, decodeAbiParameters, parseAbi, type Address, type Hex } from 'viem'
-import { BANKR } from './bankr'
+import { BANKR } from './bankr.js'
 
 export const SPEND_PERMISSION_MANAGER: Address = '0xf85210B21cC50302F477BA56686d2019dC9b67Ad'
 
@@ -22,6 +22,9 @@ export type Frequency = keyof typeof FREQUENCIES
 
 /** Default cost cap: the index fee plus 1.5%, the same rule the Trade panel uses, rounded up to 50 bps. */
 export const defaultMaxCostBps = (feeBps: number) => Math.min(1_000, Math.ceil((feeBps + 150) / 50) * 50)
+/** The app's limits on one buy (the contract only requires at least 1 USDC). */
+export const MIN_PLAN_USDC = 1_000_000n
+export const MAX_PLAN_USDC = 10_000_000_000n // 10,000 USDC
 /** How many buys an approval covers by default before the user tops it up. */
 export const APPROVAL_PERIODS: Record<Frequency, number> = { daily: 30, weekly: 12, monthly: 6 }
 
@@ -74,6 +77,12 @@ export const permissionFromJson = (j: ReturnType<typeof permissionToJson>): Spen
   ({ ...j, allowance: BigInt(j.allowance), salt: BigInt(j.salt) })
 
 const PERMISSION = '(address account, address spender, address token, uint160 allowance, uint48 period, uint48 start, uint48 end, uint256 salt, bytes extraData)'
+
+/**
+ * The RecurringBuy deployment on Base. Null until Ramit deploys it (contracts/script/DeployRecurringBuy.s.sol); the
+ * browser can override it with VITE_RECURRING_ADDRESS and the server with RECURRING_ADDRESS, for staging.
+ */
+export const RECURRING_BUY: Address | null = null
 
 export const RECURRING_ABI = parseAbi([
   'function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps) returns (uint256 id)',

@@ -1,0 +1,44 @@
+/**
+ * GET /api/cron/recurring: runs every due recurring buy (src/lib/recurring-server.ts), from Vercel Cron every 15
+ * minutes (vercel.json). Protected by CRON_SECRET like the ingest job.
+ *
+ * Needs, server-only: CRON_SECRET; RECURRING_KEEPER_KEY (a key that only pays gas, kept as a Sensitive variable, with
+ * a little ETH on Base); RECURRING_ADDRESS until the deployed address is in src/lib/recurring.ts; a Blob store for the
+ * Coinbase Smart Wallet permissions; RPC_URL (optional). Without the key it does a dry run and reports what it would
+ * buy. VITE_BUILDER_CODE, when set, attributes the buys to Inphinity onchain.
+ */
+import { createPublicClient, createWalletClient, http, type Hex } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { base } from 'viem/chains'
+import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
+import { recurringAddress, runRecurring } from '../../src/lib/recurring-server.js'
+import { storeFromEnv } from '../../src/lib/store.js'
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+
+export async function GET(request: Request): Promise<Response> {
+  if (!authorized(request, process.env.CRON_SECRET)) return unauthorized()
+  const spender = recurringAddress(process.env)
+  if (!spender) return json({ ok: true, skipped: 'RecurringBuy is not deployed yet' })
+  const transport = http(process.env.RPC_URL || undefined)
+  const client = createPublicClient({ chain: base, transport })
+  const key = process.env.RECURRING_KEEPER_KEY?.trim()
+  const wallet = key && /^0x[0-9a-fA-F]{64}$/.test(key)
+    ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key as Hex) })
+    : null
+  try {
+    const report = await runRecurring({
+      client: client as never, wallet, store: storeFromEnv(process.env, request), spender,
+      now: Math.floor(Date.now() / 1000), builderCode: process.env.VITE_BUILDER_CODE?.trim() || undefined,
+    })
+    console.log(`recurring ${JSON.stringify({ dryRun: !wallet, plans: report.plans, permissions: report.permissions, due: report.due, sent: report.sent.length, skipped: report.skipped.length, pruned: report.pruned })}`)
+    for (const s of report.skipped) console.warn(`recurring skip ${s.kind} ${s.id}: ${s.why}`)
+    return json({ ok: true, dryRun: !wallet, report })
+  } catch (e) {
+    const msg = (e instanceof Error ? e.message : String(e)).split('\n')[0]
+    const safe = (key ? msg.split(key).join('[key]') : msg).slice(0, 300)
+    console.error(`recurring failed: ${safe}`)
+    return json({ ok: false, error: safe }, 500)
+  }
+}
