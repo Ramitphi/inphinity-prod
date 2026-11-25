@@ -17,6 +17,12 @@ import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
 import { FundingPanel, useFunding } from '../components/Funding'
 
 type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
+const REBALANCE_OPTIONS: { value: Rebalance; title: string; note: string }[] = [
+  { value: 'auto-monthly', title: 'Auto, monthly', note: 'Back to these weights' },
+  { value: 'auto-drift', title: 'Auto, when a weight drifts', note: 'Only when a stock moves away from its target' },
+  { value: 'manual', title: 'Manual', note: 'I propose new weights' },
+  { value: 'off', title: 'Off', note: 'Weights drift with prices' },
+]
 type Pick = { address: string; bps: number }
 const MAG7_SYMBOLS = MAG7.map((s) => s.symbol)
 const REBALANCE_LABEL: Record<Rebalance, string> = {
@@ -303,14 +309,14 @@ export function Create() {
               </div>
               {tickerFree.data === false && <div className="alert">{sym} is taken on Bankr. Pick another ticker.</div>}
               <div className="note">You can add an icon and a description afterwards on <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</div>
-              <label className="lbl" htmlFor="c-reb" style={{ marginTop: 12 }}><span>Rebalancing</span></label>
-              <div className="field">
-                <select id="c-reb" className="txt" value={rebalance} onChange={(e) => setRebalance(e.target.value as Rebalance)}>
-                  <option value="auto-monthly">Auto, monthly (back to these weights)</option>
-                  <option value="auto-drift">Auto, when a weight drifts</option>
-                  <option value="manual">Manual (I propose new weights)</option>
-                  <option value="off">Off (weights drift with prices)</option>
-                </select>
+              <div className="lbl" id="c-reb-label" style={{ marginTop: 12 }}><span>Rebalancing</span></div>
+              <div className="opts" id="c-reb" role="radiogroup" aria-labelledby="c-reb-label">
+                {REBALANCE_OPTIONS.map((o) => (
+                  <button key={o.value} type="button" role="radio" aria-checked={rebalance === o.value} data-testid={`rebalance-${o.value}`}
+                    className={`opt ${rebalance === o.value ? 'on' : ''}`} onClick={() => setRebalance(o.value)}>
+                    <b>{o.title}</b><span>{o.note}</span>
+                  </button>
+                ))}
               </div>
               {rebalance === 'auto-drift' && (
                 <div className="wrow" style={{ gridTemplateColumns: '1fr 140px' }}>
