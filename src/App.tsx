@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Header, Footer } from './components/Header'
 import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
@@ -29,10 +29,14 @@ function Route({ path }: { path: string }) {
 
 export default function App() {
   const path = usePath()
+  // In the app shell the window does not scroll; the page area does. Give it focus on each page so the keyboard
+  // (space, arrows, Page Up/Down) scrolls it without a click first.
+  const main = useRef<HTMLElement>(null)
+  useEffect(() => { main.current?.focus({ preventScroll: true }) }, [path])
   return (
     <div className="sheet">
       <Header />
-      <main className="body"><PageBoundary key={path}><Route path={path} /></PageBoundary></main>
+      <main className="body" ref={main} tabIndex={-1}><PageBoundary key={path}><Route path={path} /></PageBoundary></main>
       <Footer />
     </div>
   )

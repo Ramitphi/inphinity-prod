@@ -15,7 +15,7 @@ export function Indices() {
       <div className="page-head">
         <div>
           <div className="eyebrow">01 / indexes{data ? ` — ${shown.length} live on Base` : ''}</div>
-          <h2 className="title">One token,<br />a whole basket.</h2>
+          <h2 className="title">One token,{' '}<br />a whole basket.</h2>
           <div className="sub">
             Each index holds Coinbase-issued tokenized stocks on Base, mints and burns against its basket, and can always be
             redeemed for the tokenized stocks it holds.
@@ -195,8 +195,10 @@ export function IndexPage({ address }: { address: string }) {
               </div>
             </div>
           </div>
+        {/* Phones: the ticket sits below the holdings, so a bar that stays in view jumps to it. */}
+        <a href="#trade" className="btn signal jump" data-testid="jump-to-trade">{tradable ? `Buy or sell ${d.symbol}` : `Redeem ${d.symbol}`} ↓</a>
       </div>
-        <div className="pane side aside">
+        <div className="pane side aside" id="trade">
           {tradable ? <TradeBox detail={d} /> : <RedeemBox index={d.address} symbol={d.symbol} decimals={18} />}
           <div className="box">
             <h3>Your position</h3>

@@ -153,9 +153,10 @@ export function Feed() {
 
   return (
     <>
-      <div className="eyebrow">02 / feed</div>
-      <h2 className="title">Feed</h2>
-      <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
+      <div className="page-top">
+        <h2 className="title">Feed</h2>
+        <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
+      </div>
       {fresh && (
         <div className={fresh.stale ? 'alert' : 'small'} data-testid="feed-freshness">
           {fresh.text}.{fresh.stale && <> The news may be out of date: new stories haven’t arrived for over a day.</>}

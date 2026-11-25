@@ -12,7 +12,7 @@ function Section({ title, children }: { title: string, children: ReactNode }) {
 /** Who can use Inphinity, what the tokens are and are not, the risks, and who Inphinity is not affiliated with. */
 export function Disclosures() {
   return (
-    <>
+    <div className="narrow">
       <h2 className="title">Disclosures</h2>
       <div className="sub">Read this before you trade or create an index. Last updated 16 November 2026.</div>
 
@@ -98,6 +98,6 @@ export function Disclosures() {
       </Section>
 
       <div className="note"><Link to="/">← Back to indexes</Link></div>
-    </>
+    </div>
   )
 }

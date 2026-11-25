@@ -12,7 +12,7 @@ import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } f
 import { received } from '../lib/funding'
 import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
 import { MAG7 } from '../lib/mag7'
-import { AmountInput, KV, TxButton, useDebounced } from '../components/ui'
+import { AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
 import { FundingPanel, useFunding } from '../components/Funding'
 
@@ -382,7 +382,7 @@ export function Create() {
                 <button className="btn" data-testid="edit-basket" disabled={inFlow} onClick={() => setStep(1)}>Edit basket</button>
                 <button className="btn" data-testid="edit-rules" disabled={inFlow} onClick={() => setStep(2)}>Edit name & rules</button>
               </div>
-              <label className="lbl" style={{ marginTop: 12 }}><span>First buy (at least ${seed})</span>{usdc.data !== undefined && <span>Balance {units(usdc.data, 6)}</span>}</label>
+              <label className="lbl" style={{ marginTop: 28 }}><span>First buy (at least ${seed})</span>{usdc.data !== undefined && <span>Balance {units(usdc.data, 6)}</span>}</label>
               <AmountInput value={firstBuy} onChange={(v) => { if (!inFlow) setFirstBuy(v) }} unit="USDC" decimals={2} bad={lowUsdc} />
               {lowUsdc && <div className="hint bad" data-testid="amount-error">Not enough USDC: you have {units(usdc.data, 6)}.</div>}
 
@@ -397,7 +397,7 @@ export function Create() {
                   <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
                   <div className="row-actions pin">
                     <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
-                    {!flow.failed && (
+                    {!address ? <ConnectButton className="signal block" testId="create-connect" /> : !flow.failed && (
                       <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
                         label={`Create ${sym || 'index'} onchain`} />
                     )}
