@@ -6,7 +6,12 @@ export type ErrorContext = {
   symbolOf?: (token: Address) => string | undefined
   /** Smallest buy that fills right now, in USDC (e.g. "1.76"). */
   minBuyUsdc?: string
+  /** Bankr's `status.marketOpen` for the index, so a stale price can be explained by the US market being closed. */
+  marketOpen?: boolean
 }
+
+/** True when the error is a stale component price (`PriceStale`): trading waits for prices; redeeming works. */
+export const isPriceStale = (err: unknown) => bankrRevert(err)?.name === 'PriceStale'
 
 /** A short, readable reason for a failed quote, simulation or transaction. Never shows raw selectors. */
 export function friendlyError(err: unknown, ctx: ErrorContext = {}): string {
@@ -26,7 +31,8 @@ export function friendlyError(err: unknown, ctx: ErrorContext = {}): string {
 
 /** Plain-language text for an error from Bankr's IndexHook or IndexVault. */
 export function describeRevert({ name, args }: BankrRevert, ctx: ErrorContext = {}): string {
-  const token = typeof args[0] === 'string' ? (ctx.symbolOf?.(args[0] as Address) ?? 'one basket token') : 'one basket token'
+  const named = typeof args[0] === 'string' ? ctx.symbolOf?.(args[0] as Address) : undefined
+  const token = named ?? 'one basket token'
   switch (name) {
     case 'BuyTooSmall':
       return `This amount is too small for every stock in the basket to fill. ${ctx.minBuyUsdc ? `Try at least $${ctx.minBuyUsdc}.` : 'Try a larger amount.'}`
@@ -54,6 +60,9 @@ export function describeRevert({ name, args }: BankrRevert, ctx: ErrorContext = 
     case 'LegacyMaterial':
     case 'LegacyUnpriced':
       return 'This index still holds a retired token, so this trade is blocked. You can redeem for the basket instead.'
+    case 'PriceStale':
+      return `${named ?? 'One basket stock'}'s price hasn't updated yet${ctx.marketOpen === false ? ' (the US market is closed)' : ''}. `
+        + 'Buying and selling resume when prices refresh; you can redeem for the basket now.'
     case 'ComponentListChanged': return 'The basket changed while quoting. Try again.'
     case 'ZeroShares': return 'Enter an amount above zero.'
     default:

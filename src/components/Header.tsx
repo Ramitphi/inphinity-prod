@@ -2,9 +2,9 @@ import { ConnectKitButton } from 'connectkit'
 import { useAccount, useSwitchChain } from 'wagmi'
 import { appChain } from '../config'
 import { Link, usePath } from '../lib/router'
-import { nyseStatus } from '../lib/market'
+import { marketLine, nyseStatus } from '../lib/market'
 import { short, units } from '../lib/format'
-import { useUsdcBalance } from '../hooks/bankr'
+import { useIndexes, useUsdcBalance } from '../hooks/bankr'
 import { useNow } from './ui'
 
 function Wallet() {
@@ -36,13 +36,15 @@ export function Header() {
   const path = usePath()
   const now = useNow(30_000)
   const nyse = nyseStatus(new Date(now))
+  const { data: list } = useIndexes()
+  const paused = list ? { paused: list.filter((i) => i.tradingPaused).length, total: list.length } : undefined
   const active = (to: string) => (to === '/' ? path === '/' || path === '/indices' || path.startsWith('/index/') : path.startsWith(to))
   return (
     <header>
       <div className="mast">
         <Link to="/" className="brand">INPHINITY</Link>
         <div className="right">
-          <span className="status">{nyse.open ? '■' : '□'} {nyse.label}<span className="hide-sm"> · indexes trade 24/7</span> · Base</span>
+          <span className="status" data-testid="market-status">{nyse.open ? '■' : '□'} {marketLine(nyse.open, paused)} · Base</span>
           <Wallet />
         </div>
       </div>

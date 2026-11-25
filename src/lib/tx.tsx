@@ -1,15 +1,17 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Attribution } from 'ox/erc8021'
-import { usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain } from 'wagmi'
-import { concat, erc20Abi, type Abi, type Address, type Hex, type TransactionReceipt } from 'viem'
+import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useCapabilities, useSendCalls } from 'wagmi'
+import { waitForCallsStatus } from 'wagmi/actions'
+import { concat, encodeFunctionData, erc20Abi, type Abi, type Address, type Hex, type Log } from 'viem'
 import { appChain } from '../config'
 import { BANKR, permit2Abi } from './bankr'
-import { EXPLORER } from './format'
-import { friendlyError } from './errors'
+import { friendlyError, type ErrorContext } from './errors'
+import { approvalsNeeded, canBatch, PERMIT2_LIFETIME } from './funding'
+import { createTxLock, IDLE, type TxPhase } from './txlock'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
-type Raw = { to: Address; data: Hex; value?: bigint }
+export type Raw = { to: Address; data: Hex; value?: bigint }
 
 /** ERC-8021 Builder Code suffix (attributes the transaction to Inphinity on Base), or undefined when unset. */
 export const BUILDER_SUFFIX: Hex | undefined = (() => {
@@ -17,93 +19,195 @@ export const BUILDER_SUFFIX: Hex | undefined = (() => {
   return code ? Attribution.toDataSuffix({ codes: [code] }) : undefined
 })()
 
-const TxLink = ({ hash, text }: { hash: string; text: string }) => (
-  <span>
-    {text}{' '}
-    <a href={`${EXPLORER}/tx/${hash}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Basescan ↗</a>
-  </span>
-)
+/** What a finished step leaves behind: its transaction hash and the logs it emitted. */
+export type Done = { hash: Hex; logs: readonly Log[] }
+/** Step progress: the wallet must switch to Base, the wallet is open, or the transaction is sent and waiting. */
+export type Phase = (p: 'switching' | 'wallet' | 'confirming', hash?: Hex) => void
 
 /**
  * Sends transactions from the connected wallet on Base: switch chain if needed, simulate (for readable errors), send
- * with the Builder Code suffix, wait for the receipt, and toast every step.
+ * with the Builder Code suffix and wait for the receipt. Every write throws on rejection, a revert or a failed
+ * simulation; `useFlow` turns that into a step's error. Run every user action through `useFlow`, which holds the
+ * one-click lock (DECISIONS §14) and shows the steps (DECISIONS §16).
  */
 export function useTx() {
+  const config = useConfig()
   const client = usePublicClient({ chainId: appChain.id })
   const { writeContractAsync } = useWriteContract()
   const { sendTransactionAsync } = useSendTransaction()
+  const { sendCallsAsync } = useSendCalls()
   const { address, chainId } = useAccount()
   const { switchChainAsync } = useSwitchChain()
-  const [busy, setBusy] = useState<string | null>(null)
+  // wallet_getCapabilities; wallets without EIP-5792 throw, which reads as "no batching".
+  const caps = useCapabilities({ query: { enabled: !!address, retry: false, staleTime: 5 * 60_000 } })
+  const batching = canBatch(caps.data, appChain.id)
 
-  async function run(label: string, go: () => Promise<Hex>): Promise<TransactionReceipt | null> {
-    if (!client || !address) {
-      toast.error('Connect your wallet first.')
-      return null
+  async function onBase(phase: Phase) {
+    if (!client || !address) throw new Error('Connect your wallet first.')
+    if (chainId !== appChain.id) {
+      phase('switching')
+      await switchChainAsync({ chainId: appChain.id })
     }
-    const id = toast.loading(`${label}: confirm in your wallet…`)
-    setBusy(label)
-    try {
-      if (chainId !== appChain.id) {
-        toast.loading(`${label}: switch your wallet to Base…`, { id })
-        await switchChainAsync({ chainId: appChain.id })
-        toast.loading(`${label}: confirm in your wallet…`, { id })
-      }
-      const hash = await go()
-      toast.loading(<TxLink hash={hash} text={`${label}: pending…`} />, { id })
-      const receipt = await client.waitForTransactionReceipt({ hash })
-      if (receipt.status !== 'success') throw new Error(`${label} reverted onchain.`)
-      toast.success(<TxLink hash={hash} text={`${label}: done.`} />, { id, duration: 8000 })
-      return receipt
-    } catch (e) {
-      console.error(e)
-      const msg = friendlyError(e)
-      if (msg.startsWith('Cancelled')) toast.message(`${label}: cancelled in your wallet.`, { id })
-      else toast.error(`${label} failed. ${msg}`, { id, duration: 10000 })
-      return null
-    } finally {
-      setBusy(null)
-    }
+  }
+
+  async function exec(go: () => Promise<Hex>, phase: Phase): Promise<Done> {
+    await onBase(phase)
+    phase('wallet')
+    const hash = await go()
+    phase('confirming', hash)
+    const receipt = await client!.waitForTransactionReceipt({ hash })
+    if (receipt.status !== 'success') throw new Error('The transaction reverted onchain.')
+    return { hash, logs: receipt.logs }
   }
 
   /** A contract call, simulated at the latest block first. */
-  const send = (label: string, call: Call) => run(label, async () => {
+  const write = (call: Call, phase: Phase) => exec(async () => {
     const { request } = await client!.simulateContract({ ...call, account: address, blockTag: 'latest' } as never)
     return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX } as never)
-  })
+  }, phase)
 
-  /** A prepared transaction (e.g. from Bankr's build-create), simulated with eth_call first. */
-  const sendRaw = (label: string, tx: Raw) => run(label, async () => {
+  /** A prepared transaction (a swap, or a checked Bankr build-create transaction), simulated with eth_call first. */
+  const writeRaw = (tx: Raw, phase: Phase) => exec(async () => {
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
     await client!.call({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })
     return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id })
-  })
+  }, phase)
 
   /**
-   * Makes sure the Universal Router can pull `amount` of `token` from the wallet through Permit2:
-   * an ERC-20 approval of exactly `amount` to Permit2 if it is lower, then a Permit2 allowance for the router
-   * (expires in 30 minutes). Returns false if a step failed or was cancelled.
+   * Several calls as one atomic EIP-5792 batch (one wallet prompt). Not simulated here: later calls depend on the
+   * approvals earlier in the batch, and the wallet simulates the whole batch itself. The Builder Code goes in the
+   * `dataSuffix` capability, which the wallet appends to the batch's own calldata (Base Builder Codes docs).
    */
-  async function ensurePermit2(token: Address, amount: bigint, symbol: string): Promise<boolean> {
-    if (!client || !address) return false
-    const erc20 = await client.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [address, BANKR.permit2] })
-    if (erc20 < amount) {
-      const r = await send(`Approve ${symbol}`, { address: token, abi: erc20Abi, functionName: 'approve', args: [BANKR.permit2, amount] })
-      if (!r) return false
-    }
-    const [p2, expiration] = await client.readContract({
-      address: BANKR.permit2, abi: permit2Abi, functionName: 'allowance', args: [address, token, BANKR.universalRouter],
+  async function writeBatch(calls: Raw[], phase: Phase): Promise<Done> {
+    await onBase(phase)
+    phase('wallet')
+    const { id } = await sendCallsAsync({
+      calls: calls.map((c) => ({ to: c.to, data: c.data, value: c.value })),
+      chainId: appChain.id,
+      forceAtomic: true,
+      capabilities: BUILDER_SUFFIX ? { dataSuffix: { value: BUILDER_SUFFIX, optional: true } } : undefined,
     })
+    phase('confirming')
+    const res = await waitForCallsStatus(config, { id, timeout: 180_000 })
+    const receipts = res.receipts ?? []
+    if (res.status !== 'success' || receipts.some((r) => r.status !== 'success')) throw new Error('The batch reverted onchain.')
+    return { hash: receipts[receipts.length - 1]?.transactionHash ?? (id as Hex), logs: receipts.flatMap((r) => r.logs as unknown as Log[]) }
+  }
+
+  /**
+   * Which approvals a Universal Router trade of `amount` of `token` still needs, as calls: an ERC-20 approval of
+   * exactly `amount` to Permit2, then a Permit2 allowance for the router (30 minutes). Empty when both are in place.
+   */
+  async function permit2Calls(token: Address, amount: bigint): Promise<{ approve?: Raw; permit2?: Raw }> {
+    if (!client || !address) throw new Error('Connect your wallet first.')
+    const [erc20, [p2, expiration]] = await Promise.all([
+      client.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [address, BANKR.permit2] }),
+      client.readContract({ address: BANKR.permit2, abi: permit2Abi, functionName: 'allowance', args: [address, token, BANKR.universalRouter] }),
+    ])
     const now = Math.floor(Date.now() / 1000)
-    if (p2 < amount || expiration < now + 120) {
-      const r = await send(`Allow the router to use ${symbol}`, {
-        address: BANKR.permit2, abi: permit2Abi, functionName: 'approve',
-        args: [token, BANKR.universalRouter, amount, now + 1800],
-      })
-      if (!r) return false
+    const need = approvalsNeeded({ erc20Allowance: erc20, permit2Amount: p2, permit2Expiration: expiration, amount, now })
+    return {
+      approve: need.approve ? { to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [BANKR.permit2, amount] }) } : undefined,
+      permit2: need.permit2 ? {
+        to: BANKR.permit2,
+        data: encodeFunctionData({ abi: permit2Abi, functionName: 'approve', args: [token, BANKR.universalRouter, amount, now + PERMIT2_LIFETIME] }),
+      } : undefined,
     }
+  }
+
+  return { write, writeRaw, writeBatch, permit2Calls, batching, client, address }
+}
+
+// ── Steps ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export type StepStatus = 'todo' | 'wallet' | 'confirming' | 'done' | 'failed'
+/** One wallet step. `pending` is the button text while it confirms, e.g. "Buying" ("Buying… waiting for Base"). */
+export type StepDef = { id: string; title: string; why: string; pending: string; run: (phase: Phase) => Promise<Done> }
+export type Step = Omit<StepDef, 'run' | 'pending'> & { status: StepStatus; error?: string; hash?: Hex }
+
+/**
+ * Runs a user action's wallet steps in order with live status, stops at the first failure (that step shows its error
+ * and can be retried on its own), and holds the one-click lock (`createTxLock`, DECISIONS §14) from the first click:
+ * through the allowance reads or Bankr's build call that work the steps out, and through every step, until the action
+ * is confirmed, rejected or failed. `phase` drives `<TxButton>` (step text, progress line, aria).
+ */
+export function useFlow() {
+  const [steps, setSteps] = useState<Step[]>([])
+  const [phase, setPhase] = useState<TxPhase>(IDLE)
+  // One lock per component, created once (setPhase is stable). Anything a flow throws is shown as a toast.
+  const [lock] = useState(() => createTxLock({
+    onPhase: setPhase,
+    onError: (e) => { console.error(e); toast.error(friendlyError(e), { duration: 10000 }) },
+  }))
+  // The running action's steps, results, error context and finish, shared by go and retry.
+  type Running = { defs: StepDef[]; results: Done[]; ctx: ErrorContext; finish: (r: Done[]) => void | Promise<void> }
+  const ref = useRef<Running>({ defs: [], results: [], ctx: {}, finish: () => {} })
+
+  const patch = (i: number, p: Partial<Step>) => setSteps((s) => s.map((x, k) => (k === i ? { ...x, ...p } : x)))
+
+  /** Runs the steps from `start`; true when every step and the finish succeeded. */
+  async function runFrom(start: number, count: (n: number) => void): Promise<boolean> {
+    const run = ref.current
+    count(run.defs.length)
+    // Already-done steps count towards "(2 of 3)" on a retry.
+    for (let i = 0; i < start; i++) lock.next()
+    for (let i = start; i < run.defs.length; i++) {
+      const def = run.defs[i]
+      try {
+        patch(i, { status: 'wallet', error: undefined, hash: undefined })
+        lock.next()
+        run.results[i] = await def.run((p, hash) => {
+          if (p === 'switching') { lock.switching(); return }
+          if (p === 'wallet') lock.confirm()
+          else lock.pending(def.pending)
+          patch(i, { status: p, ...(hash ? { hash } : {}) })
+        })
+        patch(i, { status: 'done', hash: run.results[i].hash })
+      } catch (e) {
+        console.error(e)
+        patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
+        return false
+      }
+    }
+    await run.finish(run.results)
     return true
   }
 
-  return { send, sendRaw, ensurePermit2, busy, client, address }
+  /**
+   * Runs a whole user action under the lock, taken synchronously on the click (before any await), so a second click
+   * does nothing: work out the steps with `plan` (reads only; null stops quietly, a thrown error stops with a toast),
+   * show them and run them. `onDone` gets every step's result once the last one succeeds.
+   */
+  const go = (plan: () => Promise<StepDef[] | null>, onDone: (r: Done[]) => void | Promise<void>, errCtx: ErrorContext = {}) =>
+    lock.flow(async ({ steps: count }) => {
+      let list: StepDef[] | null
+      try { list = await plan() } catch (e) { console.error(e); toast.error(friendlyError(e, errCtx), { duration: 10000 }); return false }
+      if (!list || list.length === 0) return false
+      ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx }
+      setSteps(list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
+      return runFrom(0, count)
+    })
+
+  /** Retries the failed step and continues from there, under the lock again. */
+  const retry = () => lock.flow(async ({ steps: count }) => {
+    const i = steps.findIndex((s) => s.status === 'failed')
+    return i >= 0 ? runFrom(i, count) : false
+  })
+
+  const reset = () => { if (!lock.locked) setSteps([]) }
+  const failed = steps.some((s) => s.status === 'failed')
+
+  return {
+    steps, failed, phase, go, retry, reset,
+    /** True from the first click until the action has ended (and its short success flash is over). */
+    busy: phase.state !== 'idle',
+    /** Shows an in-between step on the button, e.g. "Getting a fresh quote…". */
+    say: lock.say,
+  }
+}
+
+/** Plain text for why each kind of step is needed. */
+export const WHY = {
+  approve: (sym: string) => `Lets Permit2, Uniswap's approval contract, move exactly this much ${sym} from your wallet. Once per amount.`,
+  permit2: (sym: string) => `Lets the Uniswap router use that ${sym} through Permit2 for the next 30 minutes. Nothing moves yet.`,
+  batch: 'Your wallet can run every step as one batch: one confirmation, and if any part fails, none of it happens.',
 }
