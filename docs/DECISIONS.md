@@ -1143,3 +1143,68 @@ with the flow PR), the Create term sheet.
 **Open (Ramit):** the final signal colour (alternates `#C8F031`, `#FF5A1F`, both with black text); a one-line
 definition of "Strength"; states not designed yet (wallet connect, signing, failed transaction, created receipt, Sell
 and Redeem tabs).
+
+## 25. App shell: a fixed frame, with regions that scroll (26 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Prompt (Ramit, from a screen recording of staging):** the app "feels loose": everything needs a page scroll, the
+nav bar scrolls away, and it reads as a web page that keeps moving rather than a confined product. Some parts should
+stay put and some should move; Feed and Create in particular should scroll less, or at least not move the whole page.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the document scroll, make the header sticky | Smallest change | The page still moves as one sheet; the side panel (ticket, "your index, so far") still scrolls away; the main action in Create is still below the fold |
+| **B. App shell on desktop: fixed frame, scrolling regions** | Brand row, tab bar and the legal line never move; the ticket and the Create preview are always in view; each column scrolls on its own; the action row can be pinned | Nested scroll areas need care (scroll resets, keyboard scrolling starts after a click inside a region); less room on short windows |
+| C. Fit every screen to the window with no scroll at all | Tightest feel | Not possible with real content (a 20-stock basket, 18 stories, the disclosures) without hiding things behind more clicks |
+
+**Chosen (Ramit asked for the behaviour; B is how it is built).** On a window at least 961px wide and 600px tall:
+
+1. **Frame:** the brand row, the tab bar and the legal line are fixed. The legal line is one compact row at the bottom,
+   so the non-US notice is in view on every screen instead of only after scrolling. Its wording is unchanged.
+2. **One-column pages** (Indexes, Portfolio, Stocks, Feed, Disclosures): only the page area scrolls. Table headers
+   stay in view while their rows scroll.
+3. **Two-column pages** (an index page, Create): the page does not scroll at all. The left column scrolls; the side
+   panel (trade ticket and position, or "your index, so far") has its own column from the tab bar to the legal line.
+   On the index page the title, NAV and stat strip moved into the left column so the ticket starts at the top.
+4. **Create:** the title and the three step tabs stay at the top of the left column, and the Back / Next / Create row
+   stays at its bottom, so the next action is always on screen. The title is one compact line; the intro sentence shows
+   on step 1 only. Changing step starts the column at its top.
+5. **Feed:** your rules and the Moves / Maybe / News tabs stay in view; stories scroll under them. An open rules editor
+   scrolls inside itself rather than pushing the stories off screen.
+6. Headings are smaller inside the shell (the Indexes headline stays the largest), and the brand row and tabs are a
+   little shorter (48px tabs), to give the content the height.
+
+**Phones and short windows:** unchanged document scroll, with one addition: the tab bar stays in view. The two columns
+stack as before.
+
+**Built as:** CSS (`src/index.css`, "APP SHELL") plus wrappers: `.panes` / `.pane` on the index page and Create,
+`.pane-head` and `.row-actions.pin` in Create, `.stick` in the Feed; the tab bar is now a sibling of the header so it
+can stay in view on its own; `navigate()` and Create's step change reset the scrolling region. Scrolling regions carry
+no top or bottom padding (a sticky child would otherwise stop short of the edge); the first child's margin and an
+`::after` spacer give the breathing room.
+
+**Open:** keyboard scrolling (space, arrows) only works after a click or Tab into a region, since the window itself
+no longer scrolls; a focus rule on navigation would fix it. Safari and Firefox were not checked.
+
+**Polish pass (26 Nov, same PR; Ramit asked for the unchecked states and a finished UI).** Checked on the PR's
+preview build at 1440×800, 1024×700 and 390×844, then fixed:
+
+- **A dead end removed:** where the next action needs a wallet (trade ticket, onchain redeem, Create step 3,
+  Portfolio), the disabled "Connect wallet" button is now a button that opens the wallet picker.
+- **Phones:** brand and wallet share a row with the market status under them; all five tabs fit without scrolling
+  (no index numbers at that size); the step action row stays at the bottom of the view; an index page has a
+  "Buy or sell" bar that stays in view and jumps to the ticket, since the ticket sits below the holdings.
+- **Rules that line up:** table row rules are drawn on the row so dashes run unbroken across columns; the stat strip
+  and the Feed rules strip keep a single-weight grid however they wrap; the stock picker is a closed grid, six across
+  on a desktop column (two rows for today's twelve stocks).
+- **Controls in the theme:** checkbox (ink square, ■ when checked) and range slider (dither track, ink handle).
+- **Less above the content:** Feed, Stocks and Portfolio put the title and its one line of description on one row
+  and drop the eyebrow that repeated the tab name; the Indexes headline is one line where there is room;
+  Disclosures has a readable line length. The Feed rules editor does not stick while it is open.
+- **Keyboard:** the page area takes focus on each page, so space and the arrow keys scroll it without a click first
+  (one-column pages; on the two-column pages a click or Tab into a column is still needed).
+
+**Still open:** a connected wallet and a real transaction were not walked (the agent does not sign transactions);
+Safari and Firefox were not checked.
+

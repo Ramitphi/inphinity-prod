@@ -153,16 +153,27 @@ export function Feed() {
 
   return (
     <>
-      <div className="eyebrow">02 / feed</div>
-      <h2 className="title">Feed</h2>
-      <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
+      <div className="page-top">
+        <h2 className="title">Feed</h2>
+        <div className="sub">News on what you follow. Every story ends in one move that keeps to your rules.</div>
+      </div>
       {fresh && (
         <div className={fresh.stale ? 'alert' : 'small'} data-testid="feed-freshness">
           {fresh.text}.{fresh.stale && <> The news may be out of date: new stories haven’t arrived for over a day.</>}
         </div>
       )}
 
-      <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} />
+      <div className="stick">
+        <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} />
+        {baskets && stories.data && (
+          <div className="seg feed-tabs" role="tablist" data-testid="feed-tabs">
+            {FEED_TABS.map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} data-testid={`feed-tab-${t}`}
+                onClick={() => { setTab(t); setShowMore(false) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {error && <div className="alert">Could not load indexes from Bankr: {error.message}</div>}
       {(!baskets || !stories.data) && !error && <div className="empty">Matching stories against live indexes on Base…</div>}
@@ -171,12 +182,6 @@ export function Feed() {
 
       {baskets && stories.data && (
         <>
-          <div className="seg feed-tabs" role="tablist" data-testid="feed-tabs">
-            {FEED_TABS.map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} data-testid={`feed-tab-${t}`}
-                onClick={() => { setTab(t); setShowMore(false) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
-            ))}
-          </div>
           <div className="small" data-testid="feed-tab-note">{TAB_NOTE[tab]}</div>
           {counts[tab] === 0 && <div className="empty" data-testid="feed-tab-empty">{TAB_EMPTY[tab]}</div>}
         </>
@@ -252,12 +257,15 @@ function Rules({ m, editing, setEditing, update, universe }: {
             ))}
           </div>
           <div className="rules-row">
-            <label>
-              <span className="lbl">Max per company</span>
-              <select className="sel" value={m.maxWeightBps} onChange={(e) => update({ maxWeightBps: Number(e.target.value) })}>
-                {[...new Set([...CAPS, m.maxWeightBps])].sort((a, b) => a - b).map((c) => <option key={c} value={c}>{pct(c)}</option>)}
-              </select>
-            </label>
+            <div>
+              <span className="lbl" id="cap-label">Max per company</span>
+              <div className="chips tight" role="radiogroup" aria-labelledby="cap-label">
+                {[...new Set([...CAPS, m.maxWeightBps])].sort((x, y) => x - y).map((c) => (
+                  <button key={c} type="button" role="radio" aria-checked={m.maxWeightBps === c} data-testid={`cap-${c}`}
+                    className={`chip ${m.maxWeightBps === c ? 'on' : ''}`} onClick={() => update({ maxWeightBps: c })}>{pct(c)}</button>
+                ))}
+              </div>
+            </div>
             <label>
               <span className="lbl">Per bet (USDC)</span>
               <input className="sel" inputMode="decimal" value={m.amountUsd}

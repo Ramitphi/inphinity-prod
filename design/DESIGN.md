@@ -48,6 +48,18 @@ Page titles: Space Grotesk 500, clamp(2.25rem, 4.4vw, 4rem), letter-spacing -.03
 - **Stepper input.** `− value +` with 44px buttons, replacing range sliders.
 - **Side panel.** Wash background, left ink rule. Trade ticket on the index page; "your index, so far" on Create.
 
+## App shell (desktop)
+
+The app is one fixed frame, not a page that scrolls. At 961px wide and 600px tall or more:
+
+- Brand row, tab bar and the one-line legal bar never move.
+- One-column pages scroll inside the frame; table headers stay in view.
+- Pages with a side panel (index page, Create) do not scroll as a page. The left column scrolls; the side panel is its
+  own column from the tab bar down. Create pins its title and step tabs at the top of the column and its Back / Next
+  row at the bottom.
+- The Feed pins your rules and the Moves / Maybe / News tabs; stories scroll under them.
+- Phones and short windows scroll as a document; only the tab bar stays in view.
+
 ## Screen decisions
 
 **Indexes** — the list is the page; one headline, then the table. Column `NAV` is renamed `Total NAV` (the

@@ -40,20 +40,20 @@ export function Header() {
   const paused = list ? { paused: list.filter((i) => i.tradingPaused).length, total: list.length } : undefined
   const active = (to: string) => (to === '/' ? path === '/' || path === '/indices' || path.startsWith('/index/') : path.startsWith(to))
   return (
-    <header>
-      <div className="mast">
+    <>
+      <header className="mast">
         <Link to="/" className="brand">INPHINITY</Link>
         <div className="right">
           <span className="status" data-testid="market-status">{nyse.open ? '■' : '□'} {marketLine(nyse.open, paused)} · Base</span>
           <Wallet />
         </div>
-      </div>
+      </header>
       <nav className="nav" aria-label="Main">
         {NAV.map(([to, label], i) => (
           <Link key={to} to={to} className={active(to) ? 'on' : ''}><span className="idx">0{i + 1}</span>{label}</Link>
         ))}
       </nav>
-    </header>
+    </>
   )
 }
 

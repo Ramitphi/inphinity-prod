@@ -10,7 +10,7 @@ import { ExitNotice, useEligibility } from '../lib/compliance'
 import { EXPLORER, parse, short, ticker, units } from '../lib/format'
 import { Link } from '../lib/router'
 import { useIsBankrVault, useShareBalance } from '../hooks/bankr'
-import { AmountInput, KV, TxButton, useDebounced } from './ui'
+import { AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper } from './Flow'
 
 const chainId = appChain.id
@@ -150,7 +150,7 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
         {/* Redeem is an exit: open from every location (M-5). */}
         <ExitNotice gate={elig.exit} />
         <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
-        {!flow.failed && (
+        {!tx.address ? <ConnectButton testId="redeem-connect" /> : !flow.failed && (
           <TxButton
             phase={flow.phase}
             testId="redeem-submit"

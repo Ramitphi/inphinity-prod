@@ -2,7 +2,7 @@ import { Link } from '../lib/router'
 import { units, usdN } from '../lib/format'
 import { portfolioTotals, type ResolvedNav } from '../lib/portfolio'
 import { useIndexList, usePositions, useUsdcBalance } from '../hooks/bankr'
-import { Num } from '../components/ui'
+import { ConnectButton, Num } from '../components/ui'
 
 /** A value, or why there isn't one. Never "$0.00" for a non-zero holding. */
 function Value({ usd, nav, pending }: { usd: number | undefined; nav: ResolvedNav; pending: boolean }) {
@@ -21,9 +21,11 @@ export function Portfolio() {
   const usdc = useUsdcBalance()
   if (!connected) return (
     <>
-      <div className="eyebrow">04 / portfolio</div>
-      <h2 className="title">Portfolio</h2>
-      <div className="empty">Connect a wallet to see your index tokens and USDC on Base.</div>
+      <div className="page-top"><h2 className="title">Portfolio</h2></div>
+      <div className="empty cta" data-testid="portfolio-connect">
+        <div>Connect a wallet to see your index tokens and USDC on Base.</div>
+        <ConnectButton className="solid" />
+      </div>
     </>
   )
   const { investedUsd, lastKnown, updating, estimated } = portfolioTotals(positions)
@@ -31,8 +33,7 @@ export function Portfolio() {
   const loading = listLoading || isLoading
   return (
     <>
-      <div className="eyebrow">04 / portfolio — on Base</div>
-      <h2 className="title" style={{ marginBottom: 28 }}>Portfolio</h2>
+      <div className="page-top"><h2 className="title">Portfolio</h2><div className="sub">Your index tokens and USDC on Base.</div></div>
       {fallback && <div className="alert" data-testid="portfolio-fallback">Couldn't load indexes from Bankr; showing known ones. Balances are read onchain, and each holding links to an onchain Redeem.</div>}
       <div className="navbig">
         <div className="stat wide">Total<b><Num big value={usdN(investedUsd + cash)} /></b></div>
