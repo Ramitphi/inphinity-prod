@@ -69,9 +69,12 @@ h2.title { margin: 8px 0 12px; font-family: var(--sans); font-weight: 500; font-
 /* Tables: ink rule above and below the header row, dashed rules between rows */
 .scroll-x { overflow-x: auto; }
 table.board { width: 100%; border-collapse: collapse; }
-.board th { font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); text-align: left; border-top: var(--rule); border-bottom: var(--rule); padding: 10px 8px; white-space: nowrap; }
-.board td { padding: 14px 8px; border-bottom: var(--rule-dash); font-size: 15px; vertical-align: middle; }
-.board tbody tr:last-child > td { border-bottom: var(--rule); }
+/* Row rules sit on the row, not the cells, so a dashed line runs unbroken across the columns. The header's two ink
+   lines are drawn as backgrounds so they travel with a sticky header (collapsed borders stay behind). */
+.board th { font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); text-align: left; padding: 10px 8px; white-space: nowrap; background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)); background-size: 100% 1px; background-position: left top, left bottom; background-repeat: no-repeat; }
+.board td { padding: 14px 8px; font-size: 15px; vertical-align: middle; }
+.board tbody tr { border-bottom: var(--rule-dash); }
+.board tbody tr:last-child { border-bottom: var(--rule); }
 .board th:first-child, .board td:first-child { padding-left: 0; }
 .board th:last-child, .board td:last-child { padding-right: 0; }
 .board th.r, .board td.r { text-align: right; }
@@ -170,7 +173,17 @@ table.board { width: 100%; border-collapse: collapse; }
 .field:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 textarea.txt { width: 100%; border: var(--rule); outline: 0; padding: 12px; font: 400 14px var(--mono); resize: vertical; min-height: 80px; }
 input::placeholder, textarea::placeholder { color: #767676; opacity: 1; }
-input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; margin-top: 2px; flex: none; }
+/* Checkbox: an ink-ruled square; checked is the ■ used everywhere else for "picked". */
+input[type=checkbox] { -webkit-appearance: none; appearance: none; display: inline-grid; place-content: center; width: 20px; height: 20px; margin: 1px 0 0; flex: none; border: var(--rule); border-radius: 0; background: var(--paper); cursor: pointer; }
+input[type=checkbox]::after { content: ''; width: 10px; height: 10px; background: transparent; }
+input[type=checkbox]:checked::after { background: var(--ink); }
+/* Range slider: the same dither track as the weight bars, with an ink block for the handle. */
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 14px; border: var(--rule); border-radius: 0; background-color: var(--paper); background-image: radial-gradient(var(--ink) 1px, transparent 1.2px); background-size: 5px 5px; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 28px; margin-top: -8px; border: 0; border-radius: 0; background: var(--ink); }
+input[type=range]::-moz-range-track { height: 12px; border: var(--rule); border-radius: 0; background-color: var(--paper); background-image: radial-gradient(var(--ink) 1px, transparent 1.2px); background-size: 5px 5px; }
+input[type=range]::-moz-range-progress { height: 12px; background: var(--ink); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 28px; border: 0; border-radius: 0; background: var(--ink); }
 /* Spec rows: label left, value right, dashed rules between, ink rules around the group */
 .kv { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; font: 400 13px var(--mono); line-height: 1.45; border-top: var(--rule); }
 .kv + .kv { border-top: var(--rule-dash); }
@@ -193,9 +206,10 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; marg
 .hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .hero h2.title { margin-bottom: 12px; }
 .hero-fig { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.navbig { display: flex; flex-wrap: wrap; border: var(--rule); margin: 0 0 28px; }
-.navbig .stat { flex: 1 1 150px; padding: 14px 16px; border-right: var(--rule); }
-.navbig .stat:last-child { border-right: 0; }
+/* Each cell draws its right and bottom rule and overlaps its neighbour by 1px; the strip clips the outer ones, so
+   the grid of rules is single-weight however the cells wrap. */
+.navbig { display: flex; flex-wrap: wrap; border: var(--rule); margin: 0 0 28px; overflow: hidden; }
+.navbig .stat { flex: 1 1 150px; padding: 14px 16px; border-right: var(--rule); border-bottom: var(--rule); margin: 0 -1px -1px 0; }
 .navbig .stat.wide { flex: 2 1 320px; padding: 20px 24px; }
 .stat b { display: block; color: var(--ink); font: 700 20px var(--mono); letter-spacing: 0; text-transform: none; margin-top: 6px; }
 .stat b .num.big { font-size: 72px; margin-top: 4px; }
@@ -217,24 +231,27 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; marg
 .steps button.on { background: var(--ink); color: #fff; }
 .steps button.done::before { content: '■ '; }
 .steps button:disabled { color: var(--muted); cursor: not-allowed; }
-.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); border-top: var(--rule); border-left: var(--rule); margin-bottom: 24px; }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); border: var(--rule); overflow: hidden; margin-bottom: 24px; }
 /* Every tile the same size: content pinned to the top, one-line names (full name in the title tooltip). */
-.picker button { position: relative; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; min-width: 0; min-height: 84px; text-align: left; padding: 12px 34px 12px 14px; background: var(--paper); color: var(--ink); border: 0; border-right: var(--rule); border-bottom: var(--rule); cursor: pointer; }
-.picker button::after { content: '+'; position: absolute; top: 12px; right: 14px; font: 700 16px var(--mono); line-height: 1.2; }
+.picker button { position: relative; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; min-width: 0; min-height: 80px; text-align: left; padding: 12px; background: var(--paper); color: var(--ink); border: 0; border-right: var(--rule); border-bottom: var(--rule); margin: 0 -1px -1px 0; cursor: pointer; }
+.picker button::after { content: '+'; position: absolute; top: 12px; right: 12px; font: 700 16px var(--mono); line-height: 1.2; }
+.picker button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .picker button.on::after { content: '■'; }
 .picker button .sym, .picker button .name { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.picker button .sym { font-size: 16px; }
+.picker button .sym { font-size: 16px; padding-right: 22px; }
+.picker button .name { font-size: 12px; }
 .picker button:not(.on):hover { background: var(--wash); }
 .picker button.on { background: var(--ink); color: #fff; }
 .picker button.on .name { color: var(--on-ink-muted); }
 .wrow { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 8px 0; border-bottom: var(--rule-dash); }
-.wrow input[type=range] { width: 100%; accent-color: var(--ink); min-height: 44px; }
+.wrow input[type=range] { width: 100%; }
 .wrow .pctin { display: flex; align-items: center; border: var(--rule); background: var(--paper); height: 44px; width: 96px; }
 .wrow .pctin input { width: 100%; min-width: 0; border: 0; outline: 0; padding: 4px 4px 4px 8px; font: 700 13px var(--mono); text-align: right; background: transparent; }
 .wrow .pctin span { padding-right: 8px; font: 700 13px var(--mono); }
 .wstep { display: flex; }
 .wstep .btn { width: 44px; padding: 0; font-size: 16px; }
 .wstep .pctin { border-left: 0; border-right: 0; }
+.wstep .btn:disabled { border-style: solid; }
 .total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: var(--rule); font: 700 13px var(--mono); }
 .total .mono { font-size: 15px; }
 .row-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
@@ -245,14 +262,21 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; marg
 .foot { border-top: var(--rule); padding: 16px var(--pad) 64px; display: flex; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; line-height: 1.7; color: var(--muted); }
 .foot a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .empty { border: var(--rule-dash); padding: 32px 16px; text-align: center; font: 400 13px var(--mono); }
+.empty.cta { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 64px 16px; }
+/* Working pages: the title and its one-line description share a row, so the content starts higher. */
+.page-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; margin-bottom: 20px; }
+.page-top h2.title { margin: 0; font-size: clamp(2rem, 3vw, 2.5rem); line-height: 1.05; letter-spacing: -.03em; }
+.page-top .sub { margin: 0; flex: 1 1 22rem; max-width: 46rem; font-size: .9375rem; color: var(--muted); }
+.narrow { max-width: 62rem; }
+.jump { display: none; }
 .skel { display: inline-block; min-width: 60px; height: 1em; background: var(--wash); }
 
 /* ===== FEED: rules strip, then story left, one move right ===== */
 .mock { font: 400 11px var(--mono); letter-spacing: .04em; line-height: 1.7; color: var(--muted); margin: 16px 0 0; max-width: 60rem; }
 .stamp { display: inline-block; border: var(--rule); background: var(--paper); padding: 0 6px; color: var(--ink); text-transform: uppercase; letter-spacing: .06em; font: 700 11px var(--mono); }
 .rules { border: var(--rule); background: var(--paper); }
-.rules-sum { display: flex; flex-wrap: wrap; align-items: stretch; font: 700 13px var(--mono); }
-.rules-sum > span { flex: 1 1 130px; padding: 12px 16px; border-right: var(--rule); }
+.rules-sum { display: flex; flex-wrap: wrap; align-items: stretch; font: 700 13px var(--mono); overflow: hidden; }
+.rules-sum > span { flex: 1 1 130px; padding: 12px 16px; border-right: var(--rule); border-bottom: var(--rule); margin: 0 -1px -1px 0; }
 .rules-sum > span:first-child { flex: 2 1 260px; }
 .rules-sum .k { display: block; margin-bottom: 4px; font-weight: 400; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .rules-sum .btn { align-self: center; margin: 8px 16px; min-height: 44px; }
@@ -262,8 +286,20 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; marg
 .chip { min-height: 36px; border: var(--rule); background: var(--paper); padding: 0 12px; font: 700 12px var(--mono); letter-spacing: .04em; cursor: pointer; }
 .chip.on { background: var(--ink); color: #fff; }
 .chip.on.no { text-decoration: line-through; }
+/* Option list: one choice per row, picked row in ink (replaces native selects) */
+.opts { display: flex; flex-direction: column; margin: 6px 0 14px; }
+.opt { display: flex; flex-direction: column; gap: 2px; min-height: 56px; justify-content: center; text-align: left; padding: 10px 14px; border: var(--rule); border-radius: 0; background: var(--paper); color: var(--ink); cursor: pointer; }
+.opt + .opt { margin-top: -1px; }
+.opt b { font: 700 13px var(--mono); }
+.opt b::before { content: '□ '; }
+.opt span { font-size: 13px; color: var(--muted); }
+.opt:hover:not(.on) { background: var(--wash); }
+.opt.on { background: var(--ink); color: #fff; }
+.opt.on b::before { content: '■ '; }
+.opt.on span { color: var(--on-ink-muted); }
 .rules-row { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; }
-.rules-row label { display: flex; flex-direction: column; gap: 6px; }
+.rules-row label, .rules-row > div { display: flex; flex-direction: column; gap: 6px; }
+.rules-row .chips.tight { margin: 0; }
 .sel { border: var(--rule); background: var(--paper); font: 700 13px var(--mono); height: 44px; padding: 0 10px; width: 130px; }
 
 .feed { display: grid; gap: 24px; margin-top: 24px; counter-reset: story; }
@@ -328,10 +364,15 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
 .hide-sm {}
 @media (max-width: 760px) {
   :root { --pad: 16px; }
-  .mast { padding: 12px var(--pad); }
+  .mast { padding: 10px var(--pad); gap: 8px 12px; }
+  .mast .right { display: contents; }
+  .brand { order: 1; margin-right: auto; }
+  .wallet { order: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .status { order: 3; flex: 1 1 100%; line-height: 1.5; }
   .status .hide-sm { display: none; }
-  .nav a { flex: 0 0 auto; height: 52px; padding: 0 18px; font-size: 14px; letter-spacing: .12em; }
-  .nav a:last-child { border-right: var(--rule); }
+  /* All five tabs fit a phone: no index numbers, tighter type. */
+  .nav a { flex: 1 1 auto; justify-content: center; height: 48px; padding: 0 6px; gap: 0; font-size: 11px; letter-spacing: .04em; }
+  .nav a .idx { display: none; }
   main.body { padding: 24px var(--pad); }
   .split { grid-template-columns: minmax(0, 1fr); }
   .aside { border-left: 0; margin: 0 calc(-1 * var(--pad)) -24px; padding: 24px var(--pad) 32px; }
@@ -342,7 +383,7 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   .num.big { font-size: 56px; }
   .stat b .num.big { font-size: 48px; }
   .hero-fig { align-items: flex-start; }
-  .navbig .stat { flex-basis: 50%; border-bottom: var(--rule); margin-bottom: -1px; }
+  .navbig .stat { flex-basis: 50%; }
   .field input.num-input { font-size: 36px; height: 64px; }
   .picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wrow { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; }
@@ -354,8 +395,8 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   .action { border-left: 0; border-top: var(--rule); }
   .story { padding: 16px; }
   .headline { font-size: 1.5rem; }
-  .rules-sum > span { flex-basis: 50%; border-bottom: var(--rule); }
-  .rules-sum > span:first-child { flex-basis: 100%; border-right: 0; }
+  .rules-sum > span { flex-basis: 40%; }
+  .rules-sum > span:first-child { flex-basis: 100%; }
 }
 
 /* First trade: funding panel, wallet steps, success screen (DECISIONS §16) */
@@ -390,3 +431,84 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
 .success .kv { border-bottom-color: var(--ink); }
 .success .row-actions .btn { flex: 1 1 auto; }
 .success .note a { text-decoration: underline; }
+
+/* ===== APP SHELL (DECISIONS §25) =====
+   On a desktop window the app is one fixed frame: brand row, tab bar and the legal line never move; only the
+   content regions scroll. Pages with a side panel (index page, Create) scroll their two columns separately.
+   On phones and short windows the page scrolls as a document and the tab bar stays in view. */
+.nav { position: sticky; top: 0; z-index: 20; background: var(--paper); }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr); }
+.pane { min-width: 0; }
+.pane.aside { margin: 32px calc(-1 * var(--pad)) -40px; border-left: 0; border-top: var(--rule); padding: 24px var(--pad) 32px; }
+@media (max-width: 760px) { .pane.aside { margin-bottom: -24px; } }
+.pane-head { margin-bottom: 20px; }
+.pane-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+.pane-title h2.title { margin: 0; font-size: clamp(1.75rem, 2.6vw, 2.25rem); line-height: 1.05; letter-spacing: -.025em; }
+.pane-head .steps { margin-bottom: 0; }
+.stick .feed-tabs { margin-bottom: 0; }
+.stick ~ .small { margin-top: 12px; }
+main.body:focus, main.body:focus-visible { outline: none; }
+/* The step's Back / Next row stays at the bottom of the view at every size, so the next action is always on screen. */
+.row-actions.pin { position: sticky; bottom: 0; z-index: 3; background: var(--paper); border-top: var(--rule); margin: 24px calc(-1 * var(--pad)) 0; padding: 12px var(--pad); }
+#trade { scroll-margin-top: 60px; }
+@media (max-width: 960px) {
+  /* Stacked layout: the ticket is below the holdings, so a bar that stays in view jumps to it. */
+  .btn.signal.jump { display: flex; position: sticky; bottom: 12px; z-index: 3; width: 100%; margin-top: 24px; }
+}
+@media (max-width: 760px) {
+  .row-actions.pin { flex-wrap: nowrap; gap: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .row-actions.pin .btn { min-height: 48px; padding: 0 14px; white-space: normal; text-align: center; line-height: 1.2; }
+  .row-actions.pin .btn.signal, .row-actions.pin .btn.block { flex: 1 1 auto; margin-left: 0; font-size: 12px; }
+}
+
+@media (min-width: 961px) and (min-height: 600px) {
+  html, body { height: 100%; overflow: hidden; }
+  .sheet { height: 100dvh; min-height: 0; overflow: hidden; }
+  .mast { flex: none; padding: 8px var(--pad); }
+  .nav { flex: none; position: static; }
+  .nav a { height: 48px; }
+  .foot { flex: none; padding: 7px var(--pad); font-size: 10px; letter-spacing: .02em; line-height: 1.5; gap: 2px 24px; }
+
+  /* One-column pages: the page area scrolls under the fixed frame. */
+  /* Scrolling regions carry no top or bottom padding: a sticky child would otherwise stop short of the edge.
+     The first child's margin and an ::after spacer give the same breathing room. */
+  main.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad); }
+  main.body > :first-child { margin-top: 28px; }
+  main.body::after { content: ''; display: block; height: 40px; }
+  h2.title { font-size: clamp(2rem, 3.4vw, 3rem); }
+  .page-head h2.title { font-size: clamp(2.25rem, 4vw, 3.5rem); }
+  .page-head h2.title br { display: none; }
+  .page-head { margin-bottom: 24px; }
+  .page-top h2.title { font-size: 2rem; }
+  /* Table headers stay in view while their rows scroll. */
+  .scroll-x { overflow: visible; }
+  .board thead th { position: sticky; top: 0; z-index: 2; background-color: var(--paper); }
+
+  /* Two-column pages: no page scroll at all; each column scrolls on its own. */
+  main.body:has(.panes) { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  main.body:has(.panes)::after { display: none; }
+  main.body > .panes { margin-top: 0; }
+  .panes { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr); }
+  .pane { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad); }
+  .pane > :first-child { margin-top: 24px; }
+  .pane::after { content: ''; display: block; height: 32px; }
+  .pane:has(> .row-actions.pin)::after { display: none; }
+  .pane.aside { margin: 0; border-top: 0; border-left: var(--rule); padding: 0 24px; }
+  .pane .hero { margin-bottom: 20px; }
+  .pane .navbig { margin-bottom: 20px; }
+  /* A narrower column (small laptops): the NAV figure scales so it stays beside the title, and four stats fit a row. */
+  .pane .hero .num.big { font-size: clamp(56px, 6vw, 88px); }
+  .pane .navbig .stat { flex-basis: 110px; }
+  /* Create: the title and step tabs stay at the top of the column, the Back / Next row at its bottom. */
+  .pane-head { position: sticky; top: 0; z-index: 3; background: var(--paper); margin: 0 calc(-1 * var(--pad)) 20px; padding: 14px var(--pad); border-bottom: var(--rule); }
+  .pane > .pane-head:first-child { margin-top: 0; }
+  .pane-title { margin-bottom: 10px; }
+  .pane .sub { margin-bottom: 16px; font-size: 1rem; }
+  .row-actions.pin .btn { min-height: 44px; }
+
+  /* Feed: your rules and the Moves / Maybe / News tabs stay in view; the stories scroll under them. */
+  .stick { position: sticky; top: 0; z-index: 4; background: var(--paper); margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad); border-bottom: var(--rule); }
+  .stick .feed-tabs { margin-top: 12px; }
+  /* While the rules are being edited the block is tall, so it scrolls with the page instead of covering the stories. */
+  .stick:has(.rules-edit) { position: static; }
+}

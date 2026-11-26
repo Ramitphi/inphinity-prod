@@ -16,6 +16,8 @@ export function navigate(path: string) {
   if (path === currentPath()) return
   window.history.pushState(null, '', BASE + path)
   window.scrollTo(0, 0)
+  // In the app shell the page area scrolls, not the window.
+  document.querySelector('main.body')?.scrollTo(0, 0)
   emit()
 }
 

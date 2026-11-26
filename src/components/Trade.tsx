@@ -11,7 +11,7 @@ import { Link } from '../lib/router'
 import { EXPLORER, parse, pct, ticker, toNum, units, usdN } from '../lib/format'
 import { received } from '../lib/funding'
 import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
-import { AmountInput, KV, TxButton, useDebounced } from './ui'
+import { AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from './Flow'
 import { FundingPanel, useFunding } from './Funding'
 
@@ -253,7 +253,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
 
             <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={close} />
             {side !== 'buy' && <ExitNotice gate={gate} />}
-            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !flow.failed && (
+            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !address ? <ConnectButton testId="trade-connect" /> : !flow.failed && (
               <TxButton
                 phase={flow.phase}
                 className="block signal"

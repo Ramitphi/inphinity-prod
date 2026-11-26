@@ -16,7 +16,7 @@ export function Indices() {
       <div className="page-head">
         <div>
           <div className="eyebrow">01 / indexes{data ? ` — ${shown.length} live on Base` : ''}</div>
-          <h2 className="title">One token,<br />a whole basket.</h2>
+          <h2 className="title">One token,{' '}<br />a whole basket.</h2>
           <div className="sub">
             Each index holds Coinbase-issued tokenized stocks on Base, mints and burns against its basket, and can always be
             redeemed for the tokenized stocks it holds.
@@ -112,7 +112,8 @@ export function IndexPage({ address }: { address: string }) {
   const active = d.components.filter((c) => c.lifecycle === 'active')
   const position = shares.data !== undefined && d.navPerShareUsd !== null ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
   return (
-    <>
+    <div className="panes">
+      <div className="pane">
       <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>
       <div className="hero">
         <div>
@@ -158,8 +159,6 @@ export function IndexPage({ address }: { address: string }) {
       {!d.status.marketOpen && d.stockBearing && !d.status.navStale && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
       )}
-      <div className="split">
-        <div>
           <div className="eyebrow sect">A / what one token holds</div>
           <table className="board">
             <thead><tr><th className="no hide-sm">No.</th><th>Token</th><th className="r">Target</th><th className="r">Now</th><th className="hide-sm">Share of basket</th><th className="r hide-sm">Price</th><th className="r">Value</th></tr></thead>
@@ -197,8 +196,10 @@ export function IndexPage({ address }: { address: string }) {
               </div>
             </div>
           </div>
-        </div>
-        <div className="aside">
+        {/* Phones: the ticket sits below the holdings, so a bar that stays in view jumps to it. */}
+        <a href="#trade" className="btn signal jump" data-testid="jump-to-trade">{tradable ? `Buy or sell ${d.symbol}` : `Redeem ${d.symbol}`} ↓</a>
+      </div>
+        <div className="pane side aside" id="trade">
           {tradable ? <TradeBox detail={d} /> : <RedeemBox index={d.address} symbol={d.symbol} decimals={18} />}
           {tradable && <RecurringBox detail={d} />}
           <div className="box">
@@ -209,7 +210,6 @@ export function IndexPage({ address }: { address: string }) {
             </div>
           </div>
         </div>
-      </div>
-    </>
+    </div>
   )
 }

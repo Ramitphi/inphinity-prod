@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ConnectKitButton } from 'connectkit'
 import { pct } from '../lib/format'
 import type { TxPhase } from '../lib/txlock'
+
+/** Opens the wallet picker. Shown where the next action needs a wallet, in place of a disabled submit button. */
+export function ConnectButton({ className = 'block signal', testId }: { className?: string; testId?: string }) {
+  return (
+    <ConnectKitButton.Custom>
+      {({ show }) => <button type="button" className={`btn ${className}`} data-testid={testId} onClick={show}>Connect wallet</button>}
+    </ConnectKitButton.Custom>
+  )
+}
 
 /** A figure in the app's one number style (mono, tabular). `big` is the one dot-matrix hero number on a screen. */
 export function Num({ value, big, className = '' }: { value: string; big?: boolean; className?: string }) {

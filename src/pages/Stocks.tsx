@@ -11,8 +11,10 @@ export function Stocks() {
   for (const i of idx.data ?? []) for (const c of i.componentsPreview) inIndexes.set(c.symbol, (inIndexes.get(c.symbol) ?? 0) + 1)
   return (
     <>
-      <h2 className="title">Stocks</h2>
-      <div className="sub">Coinbase tokenized stocks on Base (B20 tokens, 8 decimals) that an index can hold today. Build an index from any of them.</div>
+      <div className="page-top">
+        <h2 className="title">Stocks</h2>
+        <div className="sub">Coinbase tokenized stocks on Base (B20 tokens, 8 decimals) that an index can hold today. Build an index from any of them.</div>
+      </div>
       {error && <div className="alert">Could not load stocks: {error.message}</div>}
       <table className="board">
         <thead>
