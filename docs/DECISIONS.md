@@ -324,7 +324,891 @@ name.
 - Deploy to Vercel with the Builder Code.
 - A first real trade from Ramit's wallet.
 
-## 8. Profit and loss from onchain data, indexed into Vercel Postgres (17 Nov 2026; decided)
+## 8. Compliance pass for the live product: location block, disclosures, wording (17 Nov 2026; built, awaiting Ramit's review)
+
+**Why:** an audit of the Stocks Maxxing rules (Ramit asked, 16 Nov) found that the only US control was a checkbox,
+against the FAQ's *"projects that enable trading for US users are not eligible"*. It also found wording that could
+imply endorsement or shareholder rights, against Rules §6: *"not misrepresent any relationship with, or endorsement by,
+Sponsor, any Partner, any issuer… Submissions must not claim to give rights in an underlying public company"*.
+
+**US and restricted locations: options weighed**
+
+| Option | For | Against |
+|---|---|---|
+| Checkbox only (before) | No infrastructure | Weakest; a judge could read it as "enables trading for US users" |
+| Block the whole site by IP | Strongest | Base's judges are likely US-based and couldn't open the live product |
+| **Block writes by IP, keep pages readable** (chosen) | Judges can browse; no US trading; checkbox stays as layer 2 | VPNs get around it; needs Vercel middleware (checked only on a deploy) |
+| Coinbase Verified Country attestation | Onchain proof | Coinbase says not for compliance use; adds friction |
+
+Restricted: the US and territories, the UK, Cuba, Iran, North Korea, Syria (kept conservatively), and Crimea,
+Sevastopol, Donetsk and Luhansk (`src/lib/geo.ts`). Ramit should review the list, ideally with counsel.
+
+**Wording**
+
+| Before | After | Why |
+|---|---|---|
+| Masthead: "Index tokens from any tokenized stock" | "Build your own index of tokenized stocks" | "Any" overclaims (Bankr allows about 12) |
+| Page title: "Index funds… Testnet" | "Build your own index of tokenized stocks" | "Fund" suggests a collective investment scheme; not testnet |
+| "real Coinbase tokenized stocks", "redeemed for the stocks themselves" | "Coinbase-issued tokenized stocks", "the tokenized stocks it holds" | Not shares |
+| Footer: "Not affiliated with Coinbase, Bankr or the companies" | Adds Base and "or endorsed by", plus a Disclosures link | Base is the sponsor |
+| Video: "Real stocks. Real prices." | "Tokenized stocks. Live prices." | No implied ownership |
+| Video: "US today. Indian next." | "US stocks today. More markets as they come onchain." | Read as "available in the US"; Indian tokenized stocks don't exist on Base |
+| Video: "Built on Base · Stocks Maxxing Season" | "Built on Base · An entry in Base's Stocks Maxxing Season" | States participation, not affiliation (Rules §11) |
+| Creator descriptions shown as page copy | Labelled "From the index's creator, not Inphinity" | Third-party claims aren't ours |
+
+Also: a `/disclosures` page (eligibility, what Inphinity is, what the tokens are and are not, risks, not an offer, no
+affiliation, data), and an original ∞ favicon (no Base or Coinbase marks).
+
+## 9. A news Feed that ends in an action, tagged by Bankr's LLM Gateway (17 Nov 2026; brainstorm, bare bones built)
+
+**Prompt (Ramit):** about ten other projects build custom indexes; how do we stand out? Considered a research agent
+for the Agentic Stock Finance brief ("turn a user's preferences into a researched stock portfolio … including a
+constraint the agent refuses to break"). Then: an Inshorts-style feed. The user sets interests; each story on them
+proposes investing in an existing index that fits, or creating one that doesn't exist yet. Asked whether Bankr's
+inference makes this easier.
+
+**Options weighed for the product:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Builder only (today) | Shipped, simple | Same as the other index builders |
+| B. Research agent: brief → sourced proposal → approve | Matches the Agentic brief word for word | A blank prompt box; users must know what to ask |
+| **C. News Feed with B's rules behind each card** | A reason to come back daily; every story ends in one action; the refusal is visible on real stories | Needs a news source and a server job; only 12 stocks on Base, so many stories end in "nothing to buy" |
+
+**Chosen for the bare bones: C**, keeping B's pieces: a mandate (interests, never-hold list, cap per company,
+amount per bet), Fact/Opinion labels, and plain-code weights and refusals.
+
+**Rules that make it honest:**
+- Order of actions: buy an existing index that fits (≥ 50% shared weight with the story's stocks, and it breaks
+  none of the user's rules) → create one (weights by relevance, water-filled under the cap, 1% floor, 2–20 names) →
+  refuse with the rule that blocks it and one-click fixes. An index that overlaps but breaks a rule is shown as
+  "not offered" with the reason.
+- A model tags; code decides. The model can explain a refusal, never override it.
+- A story that names no stock on Base says "nothing to buy" instead of stretching to related names. Related names
+  are shown only as a labelled assumption.
+
+**Bankr LLM Gateway (`llm.bankr.bot`):** OpenAI- and Anthropic-compatible, many models, paid from LLM credits
+topped up in USDC on Base, with a daily spend budget. Its **decision models** (`/v1/systemone`, e.g.
+`gemini-decision-1` at $0.10 per 1M input tokens, output free) answer typed yes/no, choice and score questions with
+probabilities, which fits tagging stories by theme and stock. It does **not** fetch news or search the web, and the
+`bk_` key must stay server-side (an LLM-only key with a daily budget, never a `VITE_` variable). Using it alongside
+Bankr indexes makes Inphinity a Bankr-stack entry. The Notion page Bankr shared for the campaign could not be read
+from the session (host not allowed), so partner prize terms or credits are unknown.
+
+**Built (bare bones):** `src/lib/mandate.ts`, `src/lib/news.ts`, the `/feed` page with sample stories marked as not
+real news, Create and Trade pre-fill from the Feed, `scripts/mandate-check.ts`, `scripts/news-tag.ts` (dry run until
+a key exists).
+
+**Open for Ramit:**
+- Track: switch to Agentic Stock Finance (recommended: the Feed plus refusals matches its brief), or keep
+  Programmable Stock Markets with the Feed as a feature. A project can win only one track.
+- News sources: SEC 8-K filings and company newsroom RSS (free, primary) first; a paid company-news API optional.
+  Store summaries and links only.
+- A server job (Vercel cron + a small store) to fetch, tag and serve real stories.
+- Create the LLM-only Bankr key and top up a few dollars of credits.
+
+**Revised 17 Nov (§11): the AI now picks the move** among options that keep the rules; code still enforces them.
+
+**Decided (Ramit, 17 Nov): the key lives only in Vercel's environment** (`BANKR_LLM_KEY`, server-only). The code
+reads it from `process.env` in `api/feed.ts`; it is not given to the agent session. Trade-off accepted: the real
+gateway is first exercised on the Vercel deploy, not in the session.
+
+## 10. Make the Feed real: free primary sources, a 15-minute ingest job, Blob storage, eval metrics (17 Nov 2026; built, awaiting Ramit's env vars)
+
+**Prompt (Ramit):** replace the five sample stories with real ones from free sources (SEC filings first, company
+newsrooms where they exist), deduped, tagged by the decision model and summarised, served from storage instead of
+calling the model per request, and instrumented so an eval plan can measure freshness, latency and cost.
+
+**Sources (free only):**
+
+| Option | For | Against |
+|---|---|---|
+| **SEC EDGAR submissions JSON** (`data.sec.gov/submissions/CIK….json`), one request per company | Primary, free, covers every material event (8-K items), every company in the universe has a CIK (SpaceX too: CIK 1181412) | Filings arrive minutes to hours after a press release; legal language |
+| EDGAR "latest filings" Atom feed (one request for all filers) | One request per run | Only the last ~100 filings across all of EDGAR; busy hours could push ours out |
+| **Company newsroom RSS/Atom** | Often first; plain language | Only 5 of 12 have a working public feed; mostly product posts, not results |
+| Paid news API | Breadth, wire stories | Cost; licensing; not "free" |
+
+**Chosen:** EDGAR submissions JSON for 8-K, 10-Q and 10-K (≈26 KB gzipped each, 12 per run) plus the newsrooms
+whose feeds were fetched from the session and returned current items on 17 Nov: NVIDIA (`nvidianews.nvidia.com/releases.xml`),
+Microsoft (`news.microsoft.com/source/feed/`; the older `/feed/` stopped in 2025), Apple (Atom), Meta (`about.fb.com/feed/`)
+and Google (`blog.google/rss/`). Amazon's guessed URL returned 404 and Micron/Palantir's IR sites refused (403), so
+those, Tesla, Strategy, Sandisk and SpaceX rely on their 8-Ks. The universe is loaded live from Bankr
+(`/indexes/components?kind=stocks`, eligible stocks), with `UNIVERSE` as fallback; tickers map to CIKs through SEC's
+`company_tickers.json` (cached a week in state), with a checked table as fallback.
+
+**SEC fair access:** `User-Agent: Inphinity feed (<SEC_CONTACT>)` from an env var (never hardcoded), at most
+8 requests/second (limit 10), CIK map cached, and an 8-K is read at most 3 requests deep (primary document, index,
+EX-99.1). 8-Ks with only Item 9.01 (exhibits) are skipped. 10-Q/10-K cards are written from metadata alone: their
+numbers are already in the 8-K (Item 2.02), and reading a 10-K would cost tokens for little.
+
+**Pipeline (`src/lib/ingest.ts`, run by `api/cron/ingest.ts` every 15 min):**
+1. Fetch everything published in the last 72 h; skip ids already seen (`sec:<accession>`, `rss:<canonical URL>`), so the
+   overlap between runs is free and a missed run is caught up.
+2. Exact dedupe (same id twice in one batch), then up to 20 new items, newest first, processed oldest first so an
+   original beats its re-post.
+3. Newsroom titles are checked for near-duplicates **before** any model call (Jaccard ≥ 0.6 on content words, same
+   company, within 72 h). SEC titles are generic until summarised, so they are checked on the written headline.
+4. Tag with `gemini-decision-1` (one call, every theme and every live stock), on the title and the first 2,000
+   characters of the source. **If no theme reaches 0.6, the story is dropped as irrelevant** (no mandate could act on
+   it) and nothing more is spent.
+5. Summarise with `claude-haiku-5.5` on `/v1/messages` (cheap, Anthropic-compatible; the source is fenced as data, not
+   instructions). Plain code then checks the output: every Fact must carry a quote found word for word in the
+   source (else dropped; a card with none is rejected), the summary is cut to 60 words, opinions that read as advice
+   ("you should", "will rise", "price target") are dropped. The source text is never stored, only summaries, quotes
+   of at most 40 words and links.
+6. Store the story; failures are retried on the next two runs, then given up.
+
+**Storage:**
+
+| Option | For | Against |
+|---|---|---|
+| **Vercel Blob, three JSON documents** | One click to connect; no schema; reads are one request; fits a 300-story window | Whole-document rewrites; no transactions (two overlapping runs could double-process; maxDuration 300 s < 15 min makes that unlikely) |
+| Vercel KV / Upstash Redis | Atomic updates | Another integration; more than needed for ~100 writes a day |
+| Postgres (Neon) | Queries for evals | Schema and migrations for a hackathon feed |
+
+**Chosen: Blob**, `feed/stories.json` (last 7 days, at most 300), `feed/state.json` (seen ids for 14 days, retry
+counts, CIK map) and `feed/metrics.json` (last 3,000 items and 1,000 runs). Vercel connected the store
+(`inphinity-prod-blob`, private, iad1) with `BLOB_STORE_ID` and OIDC rather than a `BLOB_READ_WRITE_TOKEN`, so the
+code accepts either: the store id plus the request's `x-vercel-oidc-token` (no long-lived secret), or the token. Access defaults to **private**
+(`BLOB_ACCESS=public` only if the store was created public), so state and metrics are not world-readable.
+`/api/feed` serves the stored window (CDN 5 min) and falls back to the samples with a `note`; it no longer calls a model.
+
+**Instrumentation (for the eval plan):** per item: source and kind, form, published and ingested time, freshness,
+each call's model, endpoint, latency (rate-limit waits excluded), tokens in/out and estimated cost, the decision
+model's probabilities, the outcome (stored / duplicate / irrelevant / rejected / failed) and the proposal kind under
+`DEFAULT_MANDATE` with the live indexes (an eval label only; each user's card still comes from `propose()`). Per run:
+counts, dedupe, cost, errors. **Cost is estimated from list prices** in `GET /v1/models`, since the gateway returns
+no per-call cost; discounts are not reflected and `GET /v1/usage` stays the billed truth. `/api/metrics?days=7`
+(CRON_SECRET) returns freshness p50/p95 (all, SEC, newsroom), latency p50/p95 per endpoint, tokens, cost per stored
+story and per day, counts by outcome and proposal kind, and the dedupe rate.
+
+**Card logic:** the Create card pre-fills the first buy as the bet, or, when the bet is below Bankr's first-buy
+minimum for a new index (`seedFloorUsd.stocks`, $100), the minimum plus 5% ($105, Create's own default) and says
+why. The never-hold chips use the live stock list.
+
+**Thresholds chosen (to revisit with the metrics):** relevance 0.6 (same as THEME_THRESHOLD), near-duplicate 0.6
+within 72 h, 20 items per run, 1 gateway call per second (limit 60/min), 7-day window.
+
+**Finding after the first live run (17 Nov, ~06:57 IST): Strategy tagged on everything.** All 9 stored stories
+(Meta's messaging app, Google Maps, NVIDIA benchmarks) had MSTRc at 0.74–0.97: the question named the company only
+as "Strategy" (Bankr's name, cleaned), which the decision model read as the ordinary word. Options: (a) drop MSTRc from
+tagging (loses the bitcoin theme's only stock); (b) raise STOCK_THRESHOLD (hurts every stock); (c) **name every
+company with its ticker and spell out ambiguous ones** ("Strategy Inc. (ticker MSTR, formerly MicroStrategy …), not
+the word 'strategy'") and ask for yes only when the story names the company or its products. Chosen: (c), as tag
+version 2 (`TAG_VERSION`); the ingest job re-tags stored stories from older versions (up to 15 per run, on headline
+and summary). To check in the metrics: MSTRc's rate of ≥ 0.5 across stories should fall to near zero outside bitcoin
+news.
+
+**Not done:** the stretch release cadence (digest Mon/Wed/Fri, "major" score question, 7-day no-repeat, one card per
+theme per batch). It needs per-user state the app doesn't have yet; the metrics above are the input for choosing it.
+
+## 11. The AI picks the move, within the user's rules (17 Nov 2026; decided by Ramit, built)
+
+**Prompt (Ramit):** "The recommendation should also come from a model, based on user settings and preferences and the
+information available." This revises §9's "a model tags; code decides".
+
+**Options weighed (asked in the session):**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Model chooses, rules guard** | Personal choice among real options; hard rules (never-hold list, cap, Bankr limits) still enforced by code; keeps the "agent refuses to break a constraint" story | Two layers to explain |
+| B. Model decides everything | Most flexible | Could break the cap or hold an excluded stock; a refusal story becomes "the model usually behaves" |
+| C. Model only explains | Cheapest | The choice stays rule-based, which is what Ramit wanted to change |
+
+| When it runs | For | Against |
+|---|---|---|
+| **On open, decision model, cached per rule set** | Personal; ~$0.0002 per story; CDN shares answers between people with the same rules | 1–2 s on a cold cache |
+| On open, chat model each time | Richer reasons | ~10–25× the cost, 3–6 s |
+| In the 15-min job, default rules only | Instant, cheapest | Not personal |
+
+**Chosen (Ramit): A, on open, cached per rule set.** How it works (`src/lib/recommend.ts`, `api/recommend.ts`):
+1. Code lists the options that keep the rules: every compliant existing index that holds at least one of the story's
+   companies (up to 4, best overlap first: so a one-company story can now be offered an index that holds it), a new
+   basket when two or more companies fit, and "skip". Off-interest and no-stock stories never reach the model.
+2. `gemini-decision-1` gets the story, the companies with their relevance, the person's interests, never-hold list,
+   cap and usual bet, and each option in plain words; it returns a `choice` with probabilities and, when a new basket is
+   possible, a yes/no per company ("should it be in it?").
+3. Code applies the pick: the option must be one it listed (else the rules' proposal stands); new-basket weights are
+   relevance × the model's per-company score, re-run through `allocate()` so the cap, the 1% floor and 2–20 names hold
+   (else the rules' basket); excluded stocks can't appear because they were never options.
+4. The card says it's an AI pick, how sure the AI was (in words), and the runner-up.
+
+**Cost guard:** the CDN caches `/api/recommend?m=<rule set>&v=<stories version>` for 15 min; a daily cap
+(`RECOMMEND_DAILY_USD`, default $1, tracked in Blob per UTC day) stops calls after it's spent and the cards fall back to
+the rules; Bankr's own per-key daily budget is the outer limit. Bankr allows 60 requests/minute per key: a burst of
+distinct rule sets can hit it; failed picks fall back to the rules for that story. **Hardened on 23 Nov: see §17.**
+
+**Still decided by code:** which stories you see (your interests), which stocks a story concerns (tagger ≥ 0.5),
+never-hold, the cap, Bankr's limits, the $100 first-buy minimum. The eval label in `/api/metrics` (proposal kind under
+the default rules) stays rules-based; AI-pick metrics are a follow-up.
+
+## 12. Security headers and an enforced Content-Security-Policy (23 Nov 2026; built, awaiting Ramit's review)
+
+**Finding (review M-1, checked live 23 Nov):** base.inphinity.trade sent only `strict-transport-security`. With no
+`frame-ancestors`/`X-Frame-Options`, any site could frame the app and trick a click on Buy or Confirm (clickjacking).
+With no CSP, any injected script could load more code or send data anywhere, including rewritten transaction data.
+
+**Built (`vercel.json` `headers`, source `/(.*)`, so pages and `/api/*` alike):**
+
+| Header | Value |
+|---|---|
+| `X-Frame-Options` | `DENY` (older browsers; `frame-ancestors` below is the modern control) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+| `Content-Security-Policy` | see below |
+
+CSP directives and why each host is there:
+
+- `default-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'none'`; `frame-ancestors 'none'`;
+  `frame-src` only WalletConnect's verify hosts (below); `worker-src 'self'`; `manifest-src 'self'`; `upgrade-insecure-requests`.
+- `script-src 'self'`: no `unsafe-inline`, no `unsafe-eval`. The built bundle has no `eval`/`new Function`, and
+  `index.html` has only an external module script. Playwright showed zero `script-src` violations.
+- `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`: ConnectKit (styled-components) injects `<style>`
+  tags and React sets `style=` attributes; the Google Fonts stylesheet comes from `index.html`. Inline styles cannot
+  run code, so this is a small concession.
+- `font-src https://fonts.gstatic.com` (Doto, VT323).
+- `img-src 'self' data: blob:`: the app shows no remote images (wallet and stock icons are inline SVG or data URIs).
+  Not `https:`, so an injected `<img>` cannot carry data to an arbitrary host.
+- `connect-src`, from the code and the built bundle (`grep` of `dist/assets/*.js`, then the requests Playwright saw):
+  - `'self'`: `/api/feed`, `/api/recommend`, and (since §18) `/api/rpc`, the read-only RPC proxy the browser uses.
+  - `https://api.bankr.bot`: indexes, quotes, quote-create (`src/lib/bankr.ts`).
+  - `https://mainnet.base.org`: viem's default Base RPC, used because `VITE_RPC_URL` is unset in production (the
+    production bundle hash matched a local build with no env on 23 Nov). **Update (23 Nov release):** §18 removed
+    `VITE_RPC_URL`; the browser reads through `/api/rpc` (`'self'`) and falls back to this host, so it stays.
+  - `https://ethereum.reth.rs`: ConnectKit 1.9.2 looks up the connected address's ENS name on Ethereum mainnet
+    through its own fallback config, which uses viem's default mainnet RPC (this host in viem 2.57.5). Without it
+    the header button still works but every page logs blocked requests. It already happens in production today;
+    see follow-ups for dropping it.
+  - Not listed, because nothing in the app calls them: Family, Infura, Alchemy, `api.web3modal.org` and
+    `secure.walletconnect.org` (Reown AppKit's modal, unused: ConnectKit draws its own QR, `showQrModal: false`).
+
+**Wallet connectors (added 23 Nov, ahead of the parallel wallet PR).** The parent session said a parallel PR adds
+wagmi's `coinbaseWallet` and an optional `walletConnect` to `src/config.ts`. Options were (a) list their hosts now,
+enforced, or (b) ship Report-Only until that PR merges. **Chosen: (a).** The hosts come from the SDKs in
+`node_modules` (`@coinbase/wallet-sdk` 4.3.6, `@walletconnect/*` 2.21.1), checked with a throwaway local build that
+had both connectors (not committed). Clicking Coinbase Wallet and Other Wallets under this CSP gave **zero
+violations**. With the first list, the only violations were the WalletConnect relay and the Coinbase inline script.
+
+| Host | Directive | Used by |
+|---|---|---|
+| `https://rpc.wallet.coinbase.com` | connect-src | Coinbase Smart Wallet RPC (`CB_WALLET_RPC_URL`, SCW signer) |
+| `https://www.walletlink.org`, `wss://www.walletlink.org` | connect-src | Coinbase Wallet app link (WalletLink signer) |
+| `wss://relay.walletconnect.org`, `wss://relay.walletconnect.com` | connect-src | WalletConnect relay (opened on page load once the connector exists; `.com` is the fallback) |
+| `https://rpc.walletconnect.org` | connect-src | WalletConnect universal provider RPC |
+| `https://pulse.walletconnect.org` | connect-src | WalletConnect events |
+| `https://verify.walletconnect.org`, `https://verify.walletconnect.com` | connect-src, frame-src | WalletConnect Verify (fetch, plus a hidden iframe) |
+
+- `keys.coinbase.com` needs nothing: the Smart Wallet opens it as a **popup** (`window.open`), which the page CSP
+  does not govern, and talks to it with `postMessage`.
+- **The wallet PR must pass `preference: { options: 'all', telemetry: false }` to `coinbaseWallet`.** Otherwise the
+  SDK injects an inline `<script>` (its analytics) that `script-src 'self'` blocks. The connector still works, but
+  every page logs a CSP error. Allowing it would need `'unsafe-inline'` or a hash that changes with every SDK version,
+  and would send analytics to `cca-lite.coinbase.com`.
+- **Checked against the wallet PR's real build (PR #22 at `034a323`, 23 Nov), which the parent session asked for.**
+  That PR uses `telemetry: false`. Its bundle, built with a dummy WalletConnect project ID and served with this
+  PR's headers, gave **0 violations** in three runs: Coinbase Wallet (popup opened, `window.opener` reachable), Other
+  Wallets (ConnectKit QR shown, relay socket opened), and a connected mock wallet (22 ENS lookups to
+  `ethereum.reth.rs`, none blocked). The other session had flagged four more hosts, none of which needs adding:
+  - `keys.coinbase.com`: appears only as the popup URL and as a WebAuthn `origin` string; it is never fetched.
+  - `api.wallet.coinbase.com`: a `window.open` link (ConnectKit's "get the extension" button), a navigation.
+  - `rpc.walletconnect.com`: not in the bundle.
+  - `api.web3modal.org`: a constant in Reown AppKit's chunk, never requested (`showQrModal: false`).
+
+  Add any of them only if a real browser shows a violation.
+- **No `Cross-Origin-Opener-Policy`.** Smart Wallet's popup talks back through `window.opener`, which
+  `same-origin` would cut. If COOP is ever added it must be `same-origin-allow-popups`; `csp.test.ts` checks this.
+- **ENS on Ethereum mainnet stays allowed for now** because production does it today and removing it is a code
+  change, not a header change. Recommendation (follow-up 1 below): drop it, since it sends every connected address to
+  a third-party RPC for a name Base users rarely have, and then remove `ethereum.reth.rs`.
+- Not tested past the first connection: the relay itself (the session's network blocks it, and the project ID was a
+  dummy) and a real wallet signing. Confirm in a browser once the wallet PR merges.
+
+**Enforce or Report-Only? Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Enforce now** | Closes clickjacking and script injection today | A missed host breaks a feature in production |
+| B. `Report-Only` first | Zero breakage risk | Protects nothing; there is no report endpoint to read results from |
+| C. Enforce frame/headers, Report-Only CSP | Clickjacking fixed now | Script injection stays open |
+
+**Chosen: A, enforce.** The rule we set was "enforce only if Playwright shows zero CSP violations on every page and
+flow". With the policy above, serving `dist/` locally with these exact headers, it did: `/`, `/feed`, MAG7's index
+page (quote, then Buy up to the wallet rejecting the USDC approval), `/create` through the Mag 7 preset to review
+(live quote-create call), `/portfolio`, `/stocks`, `/disclosures`, at 1280 and 390 px, with a mock injected wallet.
+Coinbase Wallet and WalletConnect were also checked (above).
+`src/lib/csp.test.ts` fails if a dependency upgrade moves the Bankr API, the Base RPC or the ENS RPC host, so a
+missed host shows up in `bun test src/lib` rather than in production.
+
+**Follow-ups:** (1) drop the ENS lookup (it sends every connected address to a third-party Ethereum RPC for a name
+Base users rarely have), then remove `ethereum.reth.rs`; (2) once the RPC is a paid provider, swap `mainnet.base.org`
+for its origin; (3) consider a `report-to` endpoint if we want violation reports from real browsers.
+## 13. Index pages only trade stock-only indexes; Redeem never depends on Bankr's API (23 Nov 2026; built from the 23 Nov review, awaiting Ramit's review)
+
+**Why.** Review findings M-3 and M-4. `/index/<any 0x address>` rendered Inphinity's full TradeBox for any Bankr index
+(crypto and mixed ones only got a note), traded the API's `d.address` without checking it matched the route, and
+`?buy=` pre-filled an amount: a link like `base.inphinity.trade/index/<lookalike>?buy=500` got Inphinity's trusted UI.
+And when `api.bankr.bot` failed, holders could not redeem through Inphinity and Portfolio said "No index tokens yet"
+even though redeem is fully onchain.
+
+| Non-stock Bankr index on `/index/…` | For | Against |
+|---|---|---|
+| Full trading with a note (before) | Most flexible | Inphinity's UI vouches for indexes it doesn't list; phishing links work |
+| Not-found | Simplest, strictest | Someone who holds it (bought here earlier) loses the exit |
+| **Read-only page with Redeem only** | No buy/sell or prefill; holders can still exit for the basket | One more page state |
+
+| When the API fails | For | Against |
+|---|---|---|
+| Error message (before) | Simple | No exit through Inphinity during an outage |
+| **Onchain Redeem view** | Redeem is fully onchain (`IndexLens.previewRedeem` → `IndexVault.redeem`); guarded by `hook.poolsOf`, which reverts for anything that isn't a Bankr vault | No prices or basket weights shown |
+
+**Chosen: read-only with Redeem for non-stock indexes; onchain Redeem when the API fails.** Rules:
+- Trading needs `kind === 'stocks'`, every component `isStock`, and the API address equal to the route (`isStockOnly`).
+  An API address mismatch drops to the onchain view.
+- The onchain view first proves the address is a Bankr vault: `IndexHook.poolsOf(address)` must return a pool on
+  Bankr's hook that pairs the vault with USDC (`isBankrPool`); a revert means "Not an index".
+- Portfolio, when the API fails, reads balances for a built-in list of stock indexes plus the last API list cached in
+  localStorage, and links holdings to the onchain Redeem.
+- `IndexLens.navUsdE18` with `complete = false` is "updating", not $0, and stays out of totals.
+- API fields that reach the page are normalised in `getIndex` (`buysBlocked`/`sellsBlocked` objects → text), and a
+  React error boundary wraps the routed page so one bad field can't blank the app.
+- Kept: the eligibility check still gates Redeem, as it already did in the TradeBox (open question for Ramit below).
+
+**Open:** should Redeem skip the eligibility check, since it is an exit rather than a purchase? Unchanged for now.
+## 14. One click, one wallet prompt: lock the whole transaction flow (23 Nov 2026; asked by Ramit, built)
+
+**Problem (review finding M-2, verified live):** three fast clicks on "Redeem for the basket" opened three wallet
+prompts. The button only disabled once a transaction was being sent; before that the app awaited reads
+(`previewRedeem`, ERC-20 and Permit2 allowances, a fresh quote, Bankr's build-create), and between steps
+(approve → Permit2 → swap; Create's transactions) it re-enabled for a moment.
+
+**Ramit's ask:** "One click, and then a fading timer line which disables the button until the transaction is confirmed
+or rejected."
+
+| Option | For | Against |
+|---|---|---|
+| Disable via React state only | Simple | State updates are async: two clicks in one tick both get through |
+| **Synchronous lock owned by `useTx`, held for the whole flow** | Second click returns at once; one place for every caller; step count and texts come for free | Callers wrap their action in `tx.flow()` |
+| Debounce the click handler | One line | Time-based guess; does not cover a 30-second wallet wait |
+
+**Chosen: the lock.** `createTxLock()` (`src/lib/txlock.ts`, pure and unit-tested) is held in `useTx`; `flow()` takes it
+before the first await and releases it when the flow ends (after a ~1.4 s success flash). `send`/`sendRaw` called
+outside a flow take the lock themselves, so a new caller (e.g. a Redeem fallback box) is safe by default. `<TxButton>`
+(`src/components/ui.tsx`) renders the step text, a 3 px line in the text colour (so it contrasts on black, red and
+green), reduced-motion pulse, `aria-busy`, `aria-disabled` and a polite live region. The buy/sell/redeem tabs and
+Create's Back button are disabled while locked.
+
+## 15. Honest states when prices are stale, the API is down or a pick is weak (23 Nov 2026; built, awaiting Ramit's review)
+
+**What happened (23 Nov, before the US open):** Bankr reported `navStale: true` everywhere; every quote reverted with an
+error missing from Bankr's published ABIs (`0x3b36a5b9` = `PriceStale(address)`); `IndexLens.navUsdE18` returned
+`complete=false` with zeros; Bankr's API changed `status.buysBlocked` from text to an object and two index pages went
+white. The Feed's newest story was 3 days old, 25 of 35 came from one source, and close calls had a solid Buy button.
+
+**Block reasons from the API**
+
+| Option | For | Against |
+|---|---|---|
+| **Normalise in `bankrApi.getIndex`, accept both shapes, plus an error boundary** | One place; pages only ever see text; the boundary stops the next surprise from blanking the app | Object details beyond component/state are summarised |
+| Render the object in the page | Shows everything | Every page that touches status must know the shape |
+| Boundary only | Smallest change | Users still see an error instead of the reason |
+
+**Chosen: normalise + boundary.** "SNDK multiplier changed"; unknown shapes become a generic sentence, never an object.
+
+**Stale prices in the trade box:** explain, don't block on the flag alone. `navStale` or a `PriceStale` revert shows
+"{stock}'s price hasn't updated yet (the US market is closed). Buying and selling resume when prices refresh; you can
+redeem for the basket now" with a "Redeem instead" link. The button is still enabled if a quote succeeds, because the flag
+can lag. The minimum buy falls back to the estimate (labelled) when quotes fail. The header's "indexes trade 24/7" was not
+true: it now reads from the market clock and Bankr's `tradingPaused` per index ("US market closed · trading resumes when
+prices refresh · redeem anytime" when every index is paused).
+
+**Portfolio value when the onchain NAV is incomplete**
+
+| Option | For | Against |
+|---|---|---|
+| **Lens if complete → API NAV ("last known") → this browser's last good NAV → "updating"** | Never $0 for a holding; says when a figure is an estimate | API NAV may be minutes old |
+| Hide the value | Simple | A user can't see what they hold is worth anything |
+| Price the basket ourselves from component balances | Independent of Bankr | Duplicates Bankr's pricing, including the stale price we're avoiding |
+
+**Chosen: the fallback chain.** The total says how many values are last known and how many are not counted. When
+Bankr's index list fails, balances are read onchain for a known list in code (`KNOWN_STOCK_INDEXES`) plus the last list
+this browser loaded (localStorage, guarded), with "Couldn't load indexes from Bankr; showing known ones"; the page never
+claims an empty wallet when the list didn't load.
+
+**Wallets and funding:** `coinbaseWallet({ preference: 'all' })` (Smart Wallet works in any phone browser) next to
+`injected()`, with the SDK's telemetry off (it injects an inline script that the enforced CSP in #19 blocks, and calls
+`cca-lite.coinbase.com` on every load); `walletConnect` only when `VITE_WALLETCONNECT_PROJECT_ID` is set (public id). The Coinbase SDK is loaded
+in its own chunks. Low USDC and low ETH are messages with neutral links to Base's docs (getting funds, bridges), not
+endorsements. The ETH check **warns, never blocks**: a smart account may have fees sponsored and we can't tell from the
+app; the threshold is gas price × a generous gas limit for the step × 1.5 plus an L1-fee allowance (0.00005 ETH when the
+gas price is unknown).
+
+**Feed**
+
+| Question | Chosen | Why |
+|---|---|---|
+| Staleness | "Updated N days ago" from `updatedAt`, an alert over 24 h; `updatedAt` in every `/api/feed` response (null when unknown) | The user can't tell old news from new otherwise |
+| Source mix | Newest first, but ≤ 40 % of the first 10 cards from one source or company, no source twice in a row while others remain (`diversify`, ordering only). When too few other sources exist (23 Nov: 16 of 18 cards in the default interests were Google), the extra cards wait behind "N more stories from …" (`capDominant`); nothing is dropped | Ingest is unchanged; one prolific newsroom no longer fills the screen. Cost: on a one-source day the first screen is short (5 cards on 23 Nov). The real fix is more sources in ingest |
+| Scores | Theme only, no decimals | "0.74" reads as precision the tagger doesn't have |
+| Weak picks | Lead with "Worth knowing" and a small secondary link ("If you still want exposure: COMPUTE") when the AI's confidence is < 0.55 or the index holds < 25 % in the story's companies | A solid green "BUY $50" on a close call reads as advice |
+| Repeats | An index gets a solid Buy at most once per 4 consecutive cards; repeats say why they repeat | COMPUTE was the suggestion on most cards |
+
+The stale ingest itself (cron, `SEC_CONTACT`, LLM credits) is an operations check for Ramit, listed in BUILD_LOG open
+items; ingest code is untouched here.
+## 16. First visit to first trade: funding guidance, wallet steps, success screen (23 Nov 2026; built, awaiting Ramit's review)
+
+**Why:** a user-flow review of production on 23 Nov found that a new user was never told they need a wallet on Base,
+USDC to buy and a little ETH for gas; that 0 USDC only turned the amount field red; that nothing checked ETH before the
+wallet opened; that a first buy ran up to three wallet prompts (approve USDC → Permit2 allowance for the Uniswap router
+→ buy) with nothing on screen saying which was which; and that success was a toast only. Traction is half of the Stocks
+Maxxing judging (submission 5 Dec), and first visit → first trade is the bottleneck.
+
+**What was built** (`src/lib/funding.ts`, `src/lib/tx.tsx`, `src/components/Flow.tsx`, `Trade.tsx`, `Create.tsx`):
+1. **"Before your first trade" panel** on the trade box and Create, shown only when the connected wallet lacks USDC
+   (for a buy or a first buy) or ETH for fees. It names what's missing in plain words, then three ways to fix it:
+   Coinbase Onramp (or Coinbase's general how-to-buy page without `VITE_ONRAMP_APP_ID`), Base's own list of bridges,
+   and "send from an exchange on the Base network" with a copy-address button. A one-line note says these are third-party
+   services Inphinity isn't affiliated with.
+2. **Amount field in words:** "Not enough USDC: you have 12.40" replaces the bare red border; the minimum buy shows before
+   anything is typed (the probed floor, or "about $X" from `estimateMinBuy` while the probe runs).
+3. **Stepper:** the trade's steps are worked out up front (allowances read first, so satisfied steps are skipped), shown
+   with status (Next → Confirm in your wallet → Confirming onchain → Done, with a Basescan link) and one plain sentence on
+   why each is needed. A rejection or failure stops at that step, shows its error, and "Retry" re-runs only that step.
+   Create shows Bankr's build-create transactions the same way (approve USDC, create).
+4. **Double submission:** `useFlow().guard` takes a lock on the first click, before any await (allowance reads,
+   build-create), so a double click starts one flow. Previously the button stayed enabled during those awaits.
+5. **Success screen** after buy, sell, redeem and create: amount received (from the receipt's Transfer logs), the
+   position at NAV, Basescan, "View in Portfolio", and Share on X / Farcaster. Redeem says "You now hold N tokenized
+   stocks" and where to see them.
+6. **EIP-5792 batching:** when `wallet_getCapabilities` reports `atomic: supported` on Base (Coinbase Smart Wallet),
+   approve + Permit2 + buy (or approve + create) go as one `wallet_sendCalls` batch, one prompt; otherwise the stepper.
+
+**Options weighed:**
+
+| Question | Options | Chosen |
+|---|---|---|
+| What counts as "can batch" | `atomic.status` "supported" only · also "ready" | **"supported" only.** "ready" means an EOA that would first upgrade to a smart account (EIP-7702) in a wallet prompt of its own: a bigger ask than a first trade |
+| Builder Code in a batch | Append to each call's calldata · the `dataSuffix` capability | **Capability** (`optional: true`), per Base's Builder Codes docs: in a smart account the suffix must end the UserOperation's calldata, which only the wallet can do |
+| ETH check | Block on 0 ETH only · estimate | **Estimate:** gas price × rough gas for the trade (grows with basket size and approvals) × 2, at least 0.000001 ETH. Deliberately generous, so it only stops wallets that would surely fail |
+| `?ref=` in share links | Wallet address · nothing · random per-browser tag | **`?ref=<x|farcaster>-<random 6 chars>`**, stored in localStorage. Counts shares by channel and by sharer without tying a public post to a wallet |
+| Share text | Include amount/price · plain action | **Plain action** ("I just bought SPACE, an index of 4 tokenized stocks on Base, on Inphinity.") plus "Not available in the US or the UK." No prices, returns or endorsements |
+| "Base's official bridge" | bridge.base.org · Base docs' bridge page | **Base docs' "Bridge to Base" page** (docs.base.org/base-chain/network-information/ecosystem-bridges): Base doesn't run its own bridge UI; the page lists Coinbase withdrawals, Superbridge/Brid.gg for the standard bridge, and CCTP |
+
+**Open questions for Ramit:**
+- Coinbase Onramp: Coinbase has moved Onramp to session tokens (a server call with a CDP secret API key) for new apps.
+  If the app-id-only URL is refused, the follow-up is a small `api/onramp-session.ts` with a server-only CDP key. The
+  panel works without it (general how-to-buy page).
+- The smart-wallet PR (`claude/smart-wallet-walletconnect`) hadn't landed on 23 Nov (no such branch on origin), so
+  batching sits behind the capability check and works with any EIP-5792 wallet the injected connector finds.
+## 17. Make `/api/recommend` hard to abuse (23 Nov 2026; built, awaiting Ramit's Vercel/Bankr steps)
+
+**Finding (23 Nov review, verified live):** anyone could make the AI picks spend Ramit's money and starve the Feed.
+1. `v` was free text that only busted the CDN cache: `?m=<valid>&v=<random>` was `x-vercel-cache: MISS` every time,
+   and each miss ran up to 40 decision-model calls.
+2. `m` accepted any cap 100–10000, any amount 0–1e6 and any number of tickers, so endless distinct cache keys.
+3. The daily cap read the spend once and wrote `spend + cost` once at the end: N parallel requests all saw the same
+   spend and overwrote each other (undercounting up to N×).
+4. A call whose price was unknown (pricing fetch failed, model not listed) counted $0.
+5. Picks and ingest shared `BANKR_LLM_KEY` and its 60 requests/minute; a burst of picks made ingest calls fail with 429,
+   and an item failing 3 runs was marked seen and dropped forever: an attacker could make the Feed lose stories.
+
+**Options weighed for the spend counter:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Blob only: reserve before calling, settle after, plus a lock-based global throttle and a per-request cap** | No new integration; with the throttle at most one uncached run per 15 s goes, so concurrent overshoot is bounded by one batch | Blob has no compare-and-set: two runs that claim the lock within the same ~300 ms window can both go (rare; each is capped at 12 calls) |
+| B. Upstash Redis / Vercel KV `INCRBYFLOAT` | A real atomic counter and an atomic `SET NX PX` lock | A new paid integration and secret Ramit hasn't approved |
+| C. Rely on Bankr's per-key daily budget only | Nothing to build | The budget is shared with whatever else uses the key; no protection for ingest |
+
+**Built: A**, with C as the outer limit (a dedicated key with its own Bankr budget). **B is the upgrade path** if logs
+ever show two runs in one throttle window: swap the lock and spend documents for `SET recommend:lock <id> NX PX 15000`
+and `INCRBYFLOAT recommend:spend:<day>`; the code's shape (reserve → call → settle) stays the same. Ramit decides.
+
+**What changed:**
+- **`v` is bound to the stored stories.** The route reads the stories doc anyway (cached 30 s per instance, re-read at
+  most every 5 s on a mismatch) and answers only when `v` equals its `updatedAt`. Otherwise: no model call, an empty
+  set with a note and `version`, cached 60 s. The Feed asks once more with that version (its own `/api/feed` copy can
+  be a few minutes behind).
+- **`m` is canonical and small** (`canonicalMandate`, `mandateKey`, `parseMandateKey` in `src/lib/recommend.ts`):
+  interests de-duplicated and sorted; never-hold limited to the 12 known Bankr stock symbols (`UNIVERSE`), sorted and
+  de-duplicated; the cap snapped to 5% steps in 10–50% (the rule editor offers 20–50%); the bet rounded down to
+  $10/25/50/100/250/500/1000/5000 (so a bet under Bankr's $100 seed stays under it). The server accepts a key only when
+  re-encoding its canonical form gives the same string (400 otherwise, cached an hour). Snapping changes only what the
+  model is told: the browser applies the person's exact rules to every card (applyPick re-checks every option). A
+  never-hold stock outside UNIVERSE (a newly listed one) is not sent; if the model picks an option holding it, the
+  browser falls back to the rules for that card.
+- **Spend is reserved before calling** (`src/lib/recommend-server.ts`): the batch's worst case (4k input + 500 output
+  tokens per call at the higher of the list price and a fallback of $1/$5 per million) is written first, then settled
+  to the counted cost on a fresh read. A call with unknown price counts at the fallback price; a reply without usage, or
+  a timeout, counts the worst case. Never 0.
+- **Global throttle and per-request cap:** at most 12 model calls per request (`MAX_ASK`; the rest follow the rules)
+  and one uncached run per 15 s across instances (`MIN_INTERVAL_MS`; 12 per 15 s = 48/min, under Bankr's 60), claimed
+  through `feed/recommend-lock.json` (write, wait 300 ms, read back; last writer wins). A busy answer carries
+  `retryAfterMs` and is cached 5 s; the Feed waits and asks again, twice at most. Test: 10 concurrent runs on one store
+  → exactly one runs; spend stays within the cap plus one batch's estimate.
+- **Separate key:** the route reads `BANKR_RECOMMEND_KEY` first, then `BANKR_LLM_KEY`. With its own Bankr daily budget
+  and rate limit, a burst of picks can no longer starve ingest.
+- **Ingest survives 429s** (`src/lib/ingest.ts`, `isTransient` in `gateway.ts`): HTTP 429, 5xx, timeouts, aborts and
+  network errors don't count toward `MAX_ATTEMPTS`; the item is retried next run (metric `transient: true`) until it
+  leaves the 72 h lookback. Only permanent failures (4xx, bad replies) give up after 3.
+- **Per-IP:** a best-effort in-memory limit (30 requests/min per IP per instance, 429). The real limit is a Vercel
+  WAF rule (Ramit, below).
+- **Error bodies:** upstream error text is logged server-side and no longer returned by `/api/recommend` or
+  `/api/feed`.
+
+**Trade-off accepted:** right after new stories land, people with different rule sets are answered one per 15 s; with
+many distinct rule sets at once some cards follow the rules until their retry (or the next visit) gets a pick.
+
+**Ramit (Vercel / Bankr):**
+1. Bankr: create a key with only the LLM Gateway permission and its own daily budget (e.g. $2) at bankr.bot/api-keys;
+   set it as `BANKR_RECOMMEND_KEY` in Vercel (Production + Preview). Keep `BANKR_LLM_KEY` for the ingest job.
+2. Vercel → Firewall → add a rate-limit rule: path `/api/recommend`, 30 requests per 60 s per IP, action 429 (or deny).
+3. Optional: set `RECOMMEND_DAILY_USD` (default 1) below the new key's Bankr budget.
+## 18. Keep the Base RPC key server-side: a read-only `/api/rpc` proxy (23 Nov 2026; built, awaiting Ramit's Vercel step)
+
+**Prompt (Ramit):** use a private Base RPC provider (the public `mainnet.base.org` rate-limits), without its key ever
+reaching the browser. Until now `src/config.ts` read `VITE_RPC_URL`, and Vite inlines every `VITE_` value into the
+bundle, so a URL like `https://base-mainnet.g.alchemy.com/v2/<key>` would have been public. (Production has been on the
+public RPC, so no key has leaked.)
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Public `VITE_` key, locked to our domain on the provider's dashboard | No server code; lowest latency | The key is in the bundle; an Origin allowlist only stops browsers (any script can send our Origin header), so anyone can burn the quota; rotating means a redeploy |
+| **B. Proxy in a Vercel Function (`/api/rpc`), key in a server-only Secret** | The key never leaves the server; we choose which methods are allowed; per-IP limit; rotate in Vercel without a rebuild; falls back to the public RPC | One more hop (~tens of ms); function invocations count against Vercel usage; the proxy itself must not become an open relay |
+| C. Provider JWTs (short-lived signed tokens minted by a function) | Browser talks to the provider directly | Provider-specific (Alchemy/QuickNode differ); still needs a function to mint; more moving parts for a read-only app |
+
+**Chosen: B.** How it works (`api/rpc.ts` → `src/lib/rpc-proxy.ts`, allowlist in `src/lib/rpc-methods.ts`):
+- Forwards JSON-RPC to `RPC_URL` (Secret, no `VITE_` prefix), or the public Base RPC when unset.
+- **Read methods only:** `eth_chainId`, `net_version`, `eth_blockNumber`, `eth_call`, `eth_getBalance`, `eth_getCode`,
+  `eth_getTransactionCount`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getBlockByNumber`,
+  `eth_estimateGas`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`. What the app calls today: `eth_call`
+  (reads, multicalls, simulations, balances), `eth_chainId`, and `waitForTransactionReceipt`'s
+  `eth_blockNumber`/`eth_getTransactionReceipt`/`eth_getTransactionByHash`/`eth_getBlockByNumber`; the fee/nonce/gas
+  reads are viem's own and harmless. No `eth_sendRawTransaction` (wallets send transactions themselves), no
+  `debug_`/`trace_`/`admin_`, no `eth_getLogs` (unused; it is the expensive one). Other methods get a per-item
+  JSON-RPC error without reaching the provider.
+- **Batches** up to 50 calls (the browser transport batches at 50), bodies up to 64 KB, fresh ids upstream so answers
+  can't mix.
+- **Abuse:** Origin (or Referer) must be one of the site's hosts (`https://inphinity.trade`, `https://www.inphinity.trade`,
+  `https://base.inphinity.trade`; updated in the 23 Nov release for the domain move in PR #23), the deployment's own
+  origin (previews), or one in `RPC_ALLOWED_ORIGINS`; requests with neither header pass, since browsers always send Origin on a cross-site POST,
+  so only non-browser clients lack it, and those are rate-limited like everyone else. A best-effort per-instance limit
+  of 600 calls per IP per minute (the approach of `api/recommend.ts` on PR #18, copied, not imported). The outer limits
+  are the provider's quota and, if needed, a Vercel WAF rule.
+- **No leaks:** 10 s timeout; `cache-control: no-store`; an upstream HTTP error or timeout becomes a generic 502; upstream
+  error text has the URL, host and any key-length path or query segment replaced by `[redacted]`; revert data (hex)
+  passes through so the app still decodes errors.
+- **Browser:** `fallback([http('/api/rpc', batch 50, allowlisted methods), http()])`. If `/api/rpc` fails (or under
+  `bun run dev`, which has no API routes) reads go to the public RPC, so `https://mainnet.base.org` must stay in the
+  CSP's `connect-src` (PR #19 already has it, plus `'self'` for `/api/rpc`).
+- **Upstream auth (provider: Infura):** each upstream request carries `Origin: RPC_ORIGIN` (default
+  `https://inphinity.trade`, production since PR #23; it was `https://base.inphinity.trade` on the PR branch), because
+  the key has an Origins allowlist and a server-side fetch sends no Origin
+  of its own (checked: Node 22's fetch sends a manually set Origin). With `RPC_SECRET` set (Infura's "Require API key
+  secret"), it also sends `Authorization: Basic base64(':' + RPC_SECRET)`. Credentials embedded in `RPC_URL`
+  (`https://:secret@…`) are moved into that header, since Node's fetch refuses URLs with credentials. The secret and
+  its Basic value are scrubbed like the key. With the key now server-only, the Origins allowlist is a weak extra (any
+  server can send that header); the API key secret is the real lock.
+- `VITE_RPC_URL` is **removed**, not kept as a "public override": the easiest way to leak a key is a variable that
+  accepts one. Scripts in `scripts/` keep reading `process.env.RPC_URL` directly.
+
+**Ramit's steps:** delete `VITE_RPC_URL` in Vercel if it was ever set (and rotate that key, since it was in a bundle).
+In Infura: enable Base Mainnet for the key, turn on "Require API key secret", optionally allowlist only the proxy's
+JSON-RPC methods, and set a daily cap. In Vercel: `RPC_URL` (`https://base-mainnet.infura.io/v3/<API_KEY>`) and
+`RPC_SECRET` as Secrets for Production and Preview. If Infura rejects proxied calls because of the Origins allowlist,
+remove that restriction for this key: it is server-only now.
+
+## 19. Check Bankr's build-create transactions before the wallet sees them (23 Nov 2026; review finding H-1, built)
+
+**Finding (H-1, review of `main` on 23 Nov):** `src/pages/Create.tsx` signed whatever `POST /indexes/build-create`
+returned, in order, labelled with the API's own `description`. Anyone able to change that answer (a compromised or
+buggy Bankr API, a malicious extension rewriting fetches, a CDN or proxy problem) could have had the user approve their
+USDC to any address, send ETH, or create an index whose fees or rebalancing belong to someone else, all under a
+friendly label. The wallet would show raw calldata most users can't read.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Trust Bankr's answer (as before) | Simplest; Bankr builds it | One party, one network path, full control of the user's USDC approval |
+| B. Build the factory call ourselves from Bankr's ABI | No reliance on the API's calldata | Bankr chooses the salt, dead-mint amount and minimum shares; re-implementing them would drift from Bankr's rules |
+| **C. Decode Bankr's answer and compare it with the request (chosen)** | Keeps Bankr's parameters, refuses anything we didn't ask for; plain reason when refused | Must track the factory ABI; a new Bankr step (e.g. a third approval kind) is refused until we allow it |
+
+**What was built** (`src/lib/create-check.ts`, 12 tests in `create-check.test.ts`):
+- Accepted, in this order and nothing else: optionally `USDC.approve(factory or Permit2, amount)`, optionally
+  `Permit2.approve(USDC, factory, amount, expiration)`, then exactly one `factory.createIndex(params)`, last.
+- Every transaction: `to` exactly USDC, Permit2 or `BANKR.factory`; `value` 0; `chainId` 8453; calldata that decodes
+  with Bankr's published ABI (docs.bankr.bot/index-tokens/abis/IndexFactory.json) and re-encodes to the same bytes.
+- Approvals at most the first buy plus a margin of 2 USDC or 1% (Bankr adds a fixed ~1.2 USDC "dead mint": live
+  build-create on 23 Nov approved 106.200172 USDC for a 105 USDC first buy, and 401.200172 for 400).
+- The factory call must match the request body: name, symbol, components and weights (as a set), rebalance mode, rule
+  and drift (enums confirmed by decoding live answers: off/manual/auto = 0/1/2, none/monthly/drift = 0/1/2), fee and
+  holder share, `payToken` USDC, `creatorBuyAmount` equal to the first buy, dead mint within the margin, and a non-zero
+  `creatorBuyMinShares` at least 95% of the quoted shares (Bankr uses 1% below).
+- `feeRecipient` and `rebalancer` must be the zero address or the user's own address. Live answers use zero, and every
+  live index (SPACE, MAG7, CSUITE, COMPUTE) has fee recipient = rebalancer = creator, so zero means "the creator".
+- Wallet-step titles are the app's own ("Approve 106.2 USDC for Bankr's index factory", "Create RELCHK"); the API's
+  `description` is never shown. The success screen takes the new vault's address from the factory's `IndexCreated`
+  event in the receipt, not from the API.
+- Refused answers stop before the wallet opens, with a plain sentence on the page ("Inphinity stopped this before your
+  wallet: the index fees would go to someone else. Nothing was sent. Try again later.").
+
+**Follow-ups:** if Bankr adds a step or changes the factory, creating an index fails closed with that message: update
+the ABI and `create-check.ts`, then re-run its tests against a live build-create.
+
+## 20. Selling and redeeming are open from every location; buying and creating stay gated (23 Nov 2026; review finding M-5, built)
+
+**Finding (M-5, review of `main` on 23 Nov):** `src/components/Trade.tsx` gated all three sides on `elig.ok`, so a
+holder whose IP location read as the US or the UK (a trip, a VPN exit, a wrong geolocation) could not sell or redeem
+what they already held, and a US visitor could never truthfully tick the attestation to get out. When the country was
+unknown, the app said nothing about it. PR #20 raised the same open question for its onchain Redeem.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Gate every side (as before) | One rule | Locks people into positions; an exit is not "enabling trading for US users" in any useful sense |
+| B. Exits open, but only after the attestation | Disclosures shown first | A US holder can't truthfully attest, so they are still locked in |
+| **C. Exits open everywhere with no gate; entries gated (chosen)** | Nobody is ever locked in; Buy and Create rules unchanged | A restricted visitor can sell through the app (no new exposure is created) |
+
+**What was built:** `gates()` in `src/lib/geo.ts` (pure, tested) returns an `entry` gate (Buy, Create: allowed location
+plus the attestation; an unknown location still needs the attestation) and an `exit` gate (Sell, Redeem: always open).
+`useEligibility()` exposes both; `gateFor(e, side)` picks one. The trade box, the onchain Redeem box and Create use
+them. In a restricted place the Buy tab and Create say "Buying and creating indexes are not available there; you can
+still browse, and sell or redeem index tokens you already hold", and Sell/Redeem show a short note that exits stay open.
+When the location couldn't be detected, the attestation box starts with "We couldn't detect your location". The
+disclosures page says the same. The non-US availability notice is unchanged.
+
+**For Ramit / counsel:** confirm option C. If counsel wants exits gated too, `gates().exit` is the one place to change.
+
+## 21. One-company stories: say why there's no new index, and let the user build one (24 Nov 2026; asked by Ramit, built)
+
+**Prompt (Ramit, manual check on staging):** a Feed card for "Watch Duty Uses Gemini to Speed Up Wildfire Alerts"
+(GOOGL only) showed SPACE as a close call. "Why is it not suggesting to create a new index with this weighting?"
+
+**Why:** §11 offers a new basket only when two or more of the story's companies pass the rules, because Bankr indexes
+need 2–20 names (`candidates()` in `src/lib/recommend.ts`, `allocate()` in `src/lib/mandate.ts`). The AI card never said
+so, and its line "(a close call, out of 5 options). Next best: skip it." was hard to read.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the rule, say why on the card | Honest; keeps §9's "don't stretch" | No create path for one-company news |
+| B. The AI proposes the company plus the theme's related names | A create path | Breaks §9 (related names never set weights); weights would be invented; a generic theme basket presented as news-driven; a $100 seed |
+| **C. A + an opt-in link: "Or build your own index around Alphabet"** | The user picks the second name; nothing is stretched for them | One more line on the card; not part of the AI pick |
+
+**Chosen: A + C.** The link opens `/create?with=<symbol>` (only that company selected). The theme's related names are
+shown on the card as "our assumption, not named in this story", never pre-selected. It appears on buy, AI-skip and
+"Only X fits" cards when exactly one of the story's companies passes the never-hold list, and not where entries are
+blocked by location.
+
+**Wording:** "The AI chose this index, out of 5 choices that keep your rules. How sure: only just, it was a close call.
+Second choice: do nothing." Confidence words: "fairly sure" / "leaning this way, not certain" / "only just, it was a
+close call". Runner-up "skip it" became "do nothing".
+
+## 22. Feed tabs: Moves, Maybe, News (24 Nov 2026; asked by Ramit, built)
+
+**Prompt (Ramit, manual check on staging):** cards with no move ("Only Strategy fits", "Worth knowing, not buying") sat
+between real Buy and Create cards. "Place those cards up which have any actionable", then "can we have three tabs to
+sort them out".
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| One list, sorted by group (moves first), a divider before "no move" | Everything on one page | A long scroll before the news; the source mix and "newest first" only hold inside each group |
+| **Three tabs (chosen by Ramit)** | The first screen is only moves; each tab says what it holds; counts show what's waiting | One more tap to see the rest; a tab can be empty |
+
+**Built:** `tabOf()` and `openTab()` in `src/lib/feed-order.ts` (pure, tested).
+- **Moves:** a Buy or Create with a solid button. That means the AI was sure enough (≥ 0.55), and for a Buy the index
+  holds ≥ 25% in the story's companies.
+- **Maybe:** a close call or loose fit (the §15 "Worth knowing" cards), or "Blocked by your rules" with a one-click fix.
+- **News:** the AI chose to skip, a block that no rule change fixes, or no stock on Base.
+
+The tab never changes what a card proposes, only where it is listed. Within a tab: newest first, the source mix and
+the "N more from …" hold-back as before. The repeat rule (§15) runs on the tab's own order, so a repeated index stays in
+Moves with its "again" note. The Feed opens on the first tab with cards. Counts are shown on each tab, with a one-line
+note on what it holds and an empty-state line.
+
+## 23. Create goes basket-first, Stocks leaves the nav, the fee becomes four choices (25 Nov 2026; decided by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** three product-flow changes approved from the design handoff ("Behaviour changes"), to ship as
+their own draft PR, apart from the visual restyle. Decided ~02:35 IST, 25 Nov (21:05 UTC, 24 Nov).
+
+**What this revises:** the Create order recorded in `docs/BUILD_LOG.md` on 12 Nov ("3 steps: Name → Stocks & weights →
+Settings & review", the hackathon tile style Ramit asked for then) and §5's read-pages list, which has Stocks as a
+page of its own (it was also a nav tab). The tile style itself stays; only the order changes. No earlier entry gave a reason for
+name-first, for a fee slider or for the Stocks tab, so nothing recorded here is contradicted beyond those two
+descriptions. §5's fee facts (0.25–1%, Bankr keeps 40%) are unchanged.
+
+**A. Wizard order**
+
+| Option | For | Against |
+|---|---|---|
+| Name first (as built on 12 Nov) | Ticker availability is checked early; nothing to rebuild | Asks for a name before there is anything to name; the interesting part (stocks) is a step away; Feed and Stocks deep links arrived with a basket but opened on the name |
+| **Basket first: Basket → Name & rules → Review & create** | Starts with the reason people came; the name follows from the basket (presets and the Feed already suggest one); everything permanent (name, ticker, fee) sits together in step 2; step 3 is one read-only check before signing | A taken ticker is found one step later; Bankr's Strength and first-buy checks still only run on the last step (the quote needs a wallet, a name and a ticker) |
+
+**Chosen (Ramit): basket first.** Validations are the same and each gates its own step: basket (2–20 stocks, total
+100%, each at least 1%) on step 1; name, ticker (2–10 letters or digits, not taken) on step 2; Bankr's quote blockers
+(Strength, $100 first buy), USDC balance, wallet and eligibility on step 3. Pre-fills are read as before and open on
+step 1 with the basket applied: `?basket=…&name=…&symbol=…&firstBuy=…` from the Feed (name and ticker are waiting in
+step 2, the first buy in step 3), `?with=NVDAc` from the Stocks page, and the Mag 7 presets (the cap preset still
+names an unnamed index "Magnificent 7" and sets rebalancing to Manual).
+
+**B. Stocks: a nav tab or part of the picker**
+
+| Option | For | Against |
+|---|---|---|
+| Keep Stocks as the fifth tab | Full table (price source, depth, "in indexes", explorer links) one click away | A reference page gets the same weight as the four things people do; the one figure needed while building (depth) is on another page |
+| **Fold it into the picker; keep the route** | Depth sits on each tile where the choice is made; nav is four tabs; `/stocks` keeps working for direct links, and the picker links to it ("All eligible stocks") | Price source, "in indexes" and the not-eligible reasons are a click further away; the Create link is the page's only in-app entrance |
+| Remove the page | Least to maintain | Loses the not-eligible list and explorer links; breaks shared links |
+
+**Chosen (Ramit): fold into the picker, keep the route.** The tile's depth uses the same `useStockComponents()` data
+(`depth2PctUsd`) and `usdK()` formatting as the Stocks page; no new request.
+
+**C. Index fee: slider or fixed choices**
+
+| Option | For | Against |
+|---|---|---|
+| Slider, 0.25–1% in 0.05% steps (as built) | Every value Bankr allows | 16 stops for a setting that can never be changed; hard to hit a value on a phone; no sense of what is typical |
+| **Four choices: 0.25 / 0.50 / 0.75 / 1.00%** | One tap; easy to compare; the split can be shown per choice | In-between fees (for example 0.40%) can't be picked in Inphinity |
+| Free text field | Any value | Needs validation and invites typos on a permanent setting |
+
+**Chosen (Ramit): four choices, default 0.50%** (the default the slider had). The buttons set the same `feeBps`
+value in basis points (25, 50, 75, 100) that the slider sent, so the create request is the same for the same
+percentage; a choice outside Bankr's live bounds (`create-config`) is disabled. Under the holders'-share control
+(unchanged), three lines show the split: Bankr 40% of the fee, the creator, holders. The 40% was only a sentence in
+the UI; it is now a constant in `src/pages/Create.tsx` (there was no existing constant for it). The Preview box still
+shows the split from Bankr's quote once a wallet is connected, and that figure is the one that counts if the two ever
+differ (for example if Bankr rounds to whole basis points).
+
+**Not changed:** eligibility and attestation, the location block, legal wording, `src/lib/bankr.ts`, transaction
+building, `api/`, `middleware.ts`, `contracts/`, CSS and class names (the restyle is a separate PR).
+
+**Open:** the three changes were written in a session that could not install packages, so they were not compiled or
+run there; see the draft PR's "How tested". Possible follow-ups: show Bankr's Strength check on the basket step (needs
+a quote that doesn't depend on the name), and decide whether the Stocks page should get a footer link.
+
+**Revised 26 Nov (Ramit):** the Stocks tab stays in the top nav. Only the nav change is reverted; depth on the picker tiles and the link to `/stocks` stay. Restored with the visual restyle (PR #31), since PR #30 merged before the revert.
+
+## 24. Visual direction: the ledger look (25 Nov 2026; decided by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** approved the design canvas "custom index — mood board" (mood board plus seven flow screens) and
+asked for it as a draft PR, with the nav tabs kept prominent like the current build. The spec is
+[`design/DESIGN.md`](../design/DESIGN.md); the screens are in `design/screens/` (reference markup, they do not run on
+their own).
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the VT323 newspaper look (ticker tape, double rules, pixel text everywhere) | Distinct; already live and in the launch video | VT323 is hard to read at body sizes (needed a system-font patch for Feed text); the tape moves constantly; red/green carries meaning by colour alone; no clear "next action" on a screen |
+| **B. Ledger look: white paper, black ink, one signal colour** | Readable prose and numbers; one obvious action per screen; direction shown by chip style and arrow, not colour; the dot-matrix face is kept for the one hero number | A full restyle to review; the launch video shows the old look |
+
+**Chosen (Ramit): B.** The rules, as built in `src/index.css`:
+1. White paper, black ink, 1px ink rules; zero radius, zero shadow (scoped to the app sheet, so the wallet modal and
+   toasts keep their own look).
+2. One signal colour (`--signal`, default `#1A1AFF`, with `--on-signal`). It is a fill, never text, and marks the single
+   next action on a screen: Build your own, the Buy/Sell/Redeem submit, Next / Create onchain, the suggested move on a
+   Feed card. Portfolio has none.
+3. Selected and current states are ink, never the signal colour (nav tab, Buy/Sell/Redeem tab, picked stock tile, chip).
+4. No red or green. A fall is an ink chip with ▼; a rise is an outlined chip with ▲. Warnings and blocked states are
+   ink (a heavy left rule); price flashes are ink in both directions.
+5. Passive fills (weight bars, tracks) are black dot dither with a solid ink fill for the value.
+6. Numbers are mono and tabular (JetBrains Mono); Doto is for the one hero number per screen; Space Grotesk for
+   headings and prose.
+7. Rows are numbered like a ledger; spec lists are dashed-rule rows, label left, value right.
+8. Anything irreversible gets a full-width ink bar with a ■ prefix (today: "The fee can never be changed later").
+
+**Header:** the ticker tape is removed. Row 1: INPHINITY as an inverted label, market status and wallet. Row 2: a
+full-width tab bar of 56px cells, mono 15px bold uppercase, with a small 01–0N index before each name (Ramit: keep the
+tabs prominent).
+
+**Split into two PRs:** this entry covers the visual restyle (`design/visual-restyle`). The behaviour changes in
+DESIGN.md (wizard order Basket → Name & rules → Review, Stocks out of the nav, four fixed fee choices) were a separate
+PR (`design/flow-changes`, §23, merged first), so each could be reviewed on its own.
+
+**Left as it was on purpose:** the eligibility attestation (stored once per browser), its key, the location block and
+all legal wording. The only additions are styling and a one-line "eligibility confirmed in this browser" status on the
+trade ticket once it is confirmed.
+
+**Not built from the design (needs data or behaviour the app does not have yet):** the Feed's Moves / Maybe / News
+tabs, Portfolio's creator block and ledger, the 24h column and Buy / Sell / Redeem row buttons on Portfolio, quick
+amounts ($25 / $50 / $100 / Max) on the ticket, option cards for rebalancing, depth on the stock tiles (it moves there
+with the flow PR), the Create term sheet.
+
+**Open (Ramit):** the final signal colour (alternates `#C8F031`, `#FF5A1F`, both with black text); a one-line
+definition of "Strength"; states not designed yet (wallet connect, signing, failed transaction, created receipt, Sell
+and Redeem tabs).
+
+## 25. App shell: a fixed frame, with regions that scroll (26 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Prompt (Ramit, from a screen recording of staging):** the app "feels loose": everything needs a page scroll, the
+nav bar scrolls away, and it reads as a web page that keeps moving rather than a confined product. Some parts should
+stay put and some should move; Feed and Create in particular should scroll less, or at least not move the whole page.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the document scroll, make the header sticky | Smallest change | The page still moves as one sheet; the side panel (ticket, "your index, so far") still scrolls away; the main action in Create is still below the fold |
+| **B. App shell on desktop: fixed frame, scrolling regions** | Brand row, tab bar and the legal line never move; the ticket and the Create preview are always in view; each column scrolls on its own; the action row can be pinned | Nested scroll areas need care (scroll resets, keyboard scrolling starts after a click inside a region); less room on short windows |
+| C. Fit every screen to the window with no scroll at all | Tightest feel | Not possible with real content (a 20-stock basket, 18 stories, the disclosures) without hiding things behind more clicks |
+
+**Chosen (Ramit asked for the behaviour; B is how it is built).** On a window at least 961px wide and 600px tall:
+
+1. **Frame:** the brand row, the tab bar and the legal line are fixed. The legal line is one compact row at the bottom,
+   so the non-US notice is in view on every screen instead of only after scrolling. Its wording is unchanged.
+2. **One-column pages** (Indexes, Portfolio, Stocks, Feed, Disclosures): only the page area scrolls. Table headers
+   stay in view while their rows scroll.
+3. **Two-column pages** (an index page, Create): the page does not scroll at all. The left column scrolls; the side
+   panel (trade ticket and position, or "your index, so far") has its own column from the tab bar to the legal line.
+   On the index page the title, NAV and stat strip moved into the left column so the ticket starts at the top.
+4. **Create:** the title and the three step tabs stay at the top of the left column, and the Back / Next / Create row
+   stays at its bottom, so the next action is always on screen. The title is one compact line; the intro sentence shows
+   on step 1 only. Changing step starts the column at its top.
+5. **Feed:** your rules and the Moves / Maybe / News tabs stay in view; stories scroll under them. An open rules editor
+   scrolls inside itself rather than pushing the stories off screen.
+6. Headings are smaller inside the shell (the Indexes headline stays the largest), and the brand row and tabs are a
+   little shorter (48px tabs), to give the content the height.
+
+**Phones and short windows:** unchanged document scroll, with one addition: the tab bar stays in view. The two columns
+stack as before.
+
+**Built as:** CSS (`src/index.css`, "APP SHELL") plus wrappers: `.panes` / `.pane` on the index page and Create,
+`.pane-head` and `.row-actions.pin` in Create, `.stick` in the Feed; the tab bar is now a sibling of the header so it
+can stay in view on its own; `navigate()` and Create's step change reset the scrolling region. Scrolling regions carry
+no top or bottom padding (a sticky child would otherwise stop short of the edge); the first child's margin and an
+`::after` spacer give the breathing room.
+
+**Open:** keyboard scrolling (space, arrows) only works after a click or Tab into a region, since the window itself
+no longer scrolls; a focus rule on navigation would fix it. Safari and Firefox were not checked.
+
+**Polish pass (26 Nov, same PR; Ramit asked for the unchecked states and a finished UI).** Checked on the PR's
+preview build at 1440×800, 1024×700 and 390×844, then fixed:
+
+- **A dead end removed:** where the next action needs a wallet (trade ticket, onchain redeem, Create step 3,
+  Portfolio), the disabled "Connect wallet" button is now a button that opens the wallet picker.
+- **Phones:** brand and wallet share a row with the market status under them; all five tabs fit without scrolling
+  (no index numbers at that size); the step action row stays at the bottom of the view; an index page has a
+  "Buy or sell" bar that stays in view and jumps to the ticket, since the ticket sits below the holdings.
+- **Rules that line up:** table row rules are drawn on the row so dashes run unbroken across columns; the stat strip
+  and the Feed rules strip keep a single-weight grid however they wrap; the stock picker is a closed grid, six across
+  on a desktop column (two rows for today's twelve stocks).
+- **Controls in the theme:** checkbox (ink square, ■ when checked) and range slider (dither track, ink handle).
+- **Less above the content:** Feed, Stocks and Portfolio put the title and its one line of description on one row
+  and drop the eyebrow that repeated the tab name; the Indexes headline is one line where there is room;
+  Disclosures has a readable line length. The Feed rules editor does not stick while it is open.
+- **Keyboard:** the page area takes focus on each page, so space and the arrow keys scroll it without a click first
+  (one-column pages; on the two-column pages a click or Tab into a column is still needed).
+
+**Still open:** a connected wallet and a real transaction were not walked (the agent does not sign transactions);
+Safari and Firefox were not checked.
+
+## 27. Profit and loss from onchain data, indexed into Vercel Postgres (17 Nov 2026; decided. Rebuilt on `staging` 26 Nov)
 
 **Ramit:** how are prices fed, and how is P&L measured? What if I keep each trade in a DB and calculate from that, or
 will it drift from the onchain data? Then: "Vercel Postgres for now".
@@ -381,3 +1265,10 @@ Builder Code (it isn't registered). The traction category is wide open.
   sync could also read vault `Transfer` and `Redeemed` logs. Not built yet; the reconciliation flags the gap.
 - WETH-pool trades are valued at NAV, not at the ETH paid (within the fee and slippage, ~1–2%).
 - `/api/pnl` and `/api/stats` are public and read-only. Wallet balances are public onchain anyway.
+
+**Rebuilt on `staging` (26 Nov, asked by Ramit).** PR #6 was written against the 16 Nov `main`. Merged into `staging`:
+the indexer reads Base through the server-side `RPC_URL` Secret (with `RPC_SECRET`, DECISIONS §18) instead of
+`VITE_RPC_URL`/`INDEXER_RPC_URL`; `/api/sync` uses the shared `CRON_SECRET` check and runs every 15 minutes; the P&L
+columns sit in the ledger-style Portfolio (`src/lib/pnl.ts` joins live positions with the ledger); a fall is an ink
+chip with ▼, a rise an outlined chip with ▲ (no red or green). `VITE_API_URL` is gone: the API is same-origin.
+`scripts/pnl-wallet.ts` computes one wallet's P&L straight from the chain without a database, to check the numbers.

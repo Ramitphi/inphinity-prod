@@ -18,6 +18,7 @@ import { Attribution } from 'ox/erc8021'
 import { API, BANKR, CHAIN, bankrApi, lensAbi } from '../src/lib/bankr.js'
 import { migrate, type Sql } from './db.js'
 import { classify, movesFromLogs } from './receipt.js'
+import { upstreamFrom } from '../src/lib/rpc-proxy.js'
 
 /** Before the first Bankr index pool on Base (block 53,176,739). */
 export const FEED_START_BLOCK = 53_000_000
@@ -36,9 +37,15 @@ async function feed<T>(path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
+/**
+ * Base RPC for the indexer: the server-side `RPC_URL` Secret (with `RPC_SECRET` as Basic auth, as `/api/rpc` sends it,
+ * DECISIONS §18), or the public RPC when unset.
+ */
 export function rpcClient(): PublicClient {
-  const url = process.env.INDEXER_RPC_URL || process.env.VITE_RPC_URL || undefined
-  return createPublicClient({ chain: base, transport: http(url, { retryCount: 4, retryDelay: 500 }) }) as PublicClient
+  const up = upstreamFrom(process.env)
+  return createPublicClient({
+    chain: base, transport: http(up.url, { retryCount: 4, retryDelay: 500, fetchOptions: { headers: up.headers } }),
+  }) as PublicClient
 }
 
 /** Inphinity's ERC-8021 suffix as lowercase hex without 0x, or null when no Builder Code is configured. */

@@ -9,11 +9,9 @@ export type PnlPosition = {
 }
 export type PnlResponse = { wallet: string; positions: PnlPosition[]; syncedBlock: number | null; syncedAt: string | null }
 
-const API_BASE = import.meta.env.VITE_API_URL ?? ''
-
 /**
  * The wallet's cost basis and realised P&L from the indexer. Undefined data (not an error state in the UI) when the
- * API isn't there, e.g. in `bun run dev`, where /api isn't served.
+ * API isn't there, e.g. in `bun run dev`, where /api isn't served, or no database is connected.
  */
 export function usePnl(wallet: Address | undefined) {
   return useQuery({
@@ -22,7 +20,7 @@ export function usePnl(wallet: Address | undefined) {
     refetchInterval: 60_000,
     retry: 1,
     queryFn: async (): Promise<PnlResponse | null> => {
-      const res = await fetch(`${API_BASE}/api/pnl?wallet=${wallet}`)
+      const res = await fetch(`/api/pnl?wallet=${wallet}`)
       if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return null
       return res.json() as Promise<PnlResponse>
     },

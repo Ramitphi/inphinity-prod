@@ -1,10 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Header, Footer } from './components/Header'
+import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
 import { Indices, IndexPage } from './pages/Indices'
 import { Create } from './pages/Create'
 import { Portfolio } from './pages/Portfolio'
 import { Stocks } from './pages/Stocks'
+import { Disclosures } from './pages/Disclosures'
+import { Feed } from './pages/Feed'
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => redirect(to), [to])
@@ -18,16 +21,22 @@ function Route({ path }: { path: string }) {
   if (path === '/create') return <Create />
   if (path === '/portfolio') return <Portfolio />
   if (path === '/stocks') return <Stocks />
+  if (path === '/disclosures' || path === '/terms' || path === '/risks') return <Disclosures />
+  if (path === '/feed') return <Feed />
   if (path === '/prices' || path === '/markets') return <Redirect to="/stocks" />
   return <div className="empty">Page not found. <Link to="/">Back to indexes</Link></div>
 }
 
 export default function App() {
   const path = usePath()
+  // In the app shell the window does not scroll; the page area does. Give it focus on each page so the keyboard
+  // (space, arrows, Page Up/Down) scrolls it without a click first.
+  const main = useRef<HTMLElement>(null)
+  useEffect(() => { main.current?.focus({ preventScroll: true }) }, [path])
   return (
     <div className="sheet">
       <Header />
-      <main className="body"><Route path={path} /></main>
+      <main className="body" ref={main} tabIndex={-1}><PageBoundary key={path}><Route path={path} /></PageBoundary></main>
       <Footer />
     </div>
   )
