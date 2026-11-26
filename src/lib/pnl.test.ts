@@ -27,3 +27,21 @@ describe('withPnl', () => {
     expect(r.realisedUsd).toBe(-0.05)
   })
 })
+
+describe('withPnl while the indexer catches up', () => {
+  test('a ledger that is only a prefix shows nothing, even where it happens to match the balance', () => {
+    // Fresh database part-way through: the first buy is indexed, a later sell and re-buy of the same size are not.
+    const r = withPnl([pos('0xa', 10n ** 18n, 110)], [led('0xa', 10n ** 18n, 100, 3)], false)
+    expect(r.syncing).toBe(true)
+    expect(r.rows[0].complete).toBe(false)
+    expect(r.rows[0].pnlUsd).toBeUndefined()
+    expect(r.realisedUsd).toBe(0)
+    expect(r.incomplete).toBe(0)
+  })
+  test('caught up: the same ledger counts', () => {
+    const r = withPnl([pos('0xa', 10n ** 18n, 110)], [led('0xa', 10n ** 18n, 100, 3)], true)
+    expect(r.syncing).toBe(false)
+    expect(r.rows[0].pnlUsd).toBeCloseTo(10)
+    expect(r.realisedUsd).toBe(3)
+  })
+})
