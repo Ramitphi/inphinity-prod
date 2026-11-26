@@ -1,23 +1,40 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
-import { bankrApi, describeBlocker, type CreateBody } from '../lib/bankr'
-import { useTx } from '../lib/tx'
+import { BANKR, bankrApi, describeBlocker, lensAbi, vaultAbi, type CreateBody } from '../lib/bankr'
+import { useFlow, useTx, WHY, type Done, type StepDef } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
-import { navigate, Link } from '../lib/router'
-import { bps, parse, ticker, units, usdK } from '../lib/format'
+import { Link } from '../lib/router'
+import { bps, parse, ticker, toNum, units, usdK, usdN } from '../lib/format'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
+import { received } from '../lib/funding'
+import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
 import { MAG7 } from '../lib/mag7'
-import { AmountInput, KV, useDebounced } from '../components/ui'
+import { AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
+import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
+import { FundingPanel, useFunding } from '../components/Funding'
 
 type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
+const REBALANCE_OPTIONS: { value: Rebalance; title: string; note: string }[] = [
+  { value: 'auto-monthly', title: 'Auto, monthly', note: 'Back to these weights' },
+  { value: 'auto-drift', title: 'Auto, when a weight drifts', note: 'Only when a stock moves away from its target' },
+  { value: 'manual', title: 'Manual', note: 'I propose new weights' },
+  { value: 'off', title: 'Off', note: 'Weights drift with prices' },
+]
 type Pick = { address: string; bps: number }
 const MAG7_SYMBOLS = MAG7.map((s) => s.symbol)
 const REBALANCE_LABEL: Record<Rebalance, string> = {
   'auto-monthly': 'Auto, monthly', 'auto-drift': 'Auto, on drift', manual: 'Manual (you propose)', off: 'Off (weights drift)',
 }
+
+/** The index fee choices, in basis points (the unit of `feeBps` in the create request). */
+const FEE_CHOICES = [25, 50, 75, 100]
+/** Bankr keeps this share of every index fee (DECISIONS §5); the creator splits the rest with holders. */
+const BANKR_FEE_SHARE_PCT = 40
+/** Percent text for a fee part given in hundredths of a basis point: 2000 → "0.20%", 15 → "0.0015%". */
+const feePart = (h: number) => `${(h / 10000).toFixed(h % 100 === 0 ? 2 : 4)}%`
 
 /** Company name without legal suffixes, for tiles: "Micron Technology, Inc." → "Micron". */
 const COMMON_NAMES: Record<string, string> = { 'Space Exploration Technologies Corp.': 'SpaceX' }
@@ -42,10 +59,23 @@ export function Create() {
   const usdc = useUsdcBalance()
   const mag7 = useMag7Weights()
   const tx = useTx()
+  const flow = useFlow()
+  const [success, setSuccess] = useState<SuccessInfo | null>(null)
+  // The index build-create is making, for the success screen.
+  const made = useRef<{ indexAddress: `0x${string}`; sharesOut: string } | null>(null)
+  // Why Inphinity refused Bankr's build-create answer (H-1), shown until the next try.
+  const [refusal, setRefusal] = useState<string | null>(null)
   const elig = useEligibility()
 
   const eligible = useMemo(() => (comps.data ?? []).filter((c) => c.eligible), [comps.data])
-  const [step, setStep] = useState(1)
+  const [step, setStepRaw] = useState(1)
+  // The step's column scrolls on its own (app shell), so a new step starts at its top.
+  const paneRef = useRef<HTMLDivElement>(null)
+  const setStep = (n: number) => {
+    setStepRaw(n)
+    paneRef.current?.scrollTo(0, 0)
+    if (window.scrollY > 0) window.scrollTo(0, 0)
+  }
   // /create?basket=MUc:4000,SNDKc:3500&name=…&symbol=… (from a Feed proposal) pre-fills the form.
   const [params] = useState(() => new URLSearchParams(window.location.search))
   const [name, setName] = useState(() => params.get('name')?.slice(0, 64) ?? '')
@@ -107,8 +137,9 @@ export function Create() {
     queryFn: () => bankrApi.tickerAvailable(symKey),
   })
 
-  const step1ok = name.trim().length > 0 && /^[A-Z0-9]{2,10}$/.test(sym) && tickerFree.data !== false
-  const step2ok = picks.length >= 2 && picks.length <= 20 && total === 10000 && picks.every((p) => p.bps >= 100)
+  // Step 1 (basket) and step 2 (name & rules) each gate their own Next button.
+  const nameOk = name.trim().length > 0 && /^[A-Z0-9]{2,10}$/.test(sym) && tickerFree.data !== false
+  const basketOk = picks.length >= 2 && picks.length <= 20 && total === 10000 && picks.every((p) => p.bps >= 100)
 
   const firstBuyRaw = parse(firstBuy, 6)
   const body: CreateBody = {
@@ -120,60 +151,104 @@ export function Create() {
     firstBuy: { token: 'stable', amountRaw: firstBuyRaw.toString() },
     fees: { feeBps, holderShareBps: holderPct * 100 },
   }
-  const key = useDebounced(JSON.stringify(body), 600)
+  const bodyJson = JSON.stringify(body)
+  const key = useDebounced(bodyJson, 600)
+  // Quote only the settled request: the checks above are for the current form, `key` lags it by 600 ms (a prefilled
+  // basket used to be quoted once as an empty one, a 400 from Bankr).
   const quote = useQuery({
-    queryKey: ['quote-create', address, key], enabled: !!address && step1ok && step2ok && firstBuyRaw > 0n, retry: false,
+    queryKey: ['quote-create', address, key], enabled: !!address && basketOk && nameOk && firstBuyRaw > 0n && key === bodyJson, retry: false,
     queryFn: () => bankrApi.quoteCreate(address!, JSON.parse(key) as CreateBody),
   })
 
   const lowUsdc = usdc.data !== undefined && firstBuyRaw > usdc.data
-  const ready = !!address && step1ok && step2ok && !!quote.data && quote.data.blockers.length === 0 && !lowUsdc
+  const funding = useFunding({ kind: 'create', components: picks.length, approvals: 1, usdc: usdc.data, usdcNeeded: firstBuyRaw })
+  const ready = !!address && basketOk && nameOk && !!quote.data && quote.data.blockers.length === 0 && !lowUsdc && !funding.blocks
 
-  async function create() {
-    if (!address) return
-    let built
-    try { built = await bankrApi.buildCreate(address, body) } catch (e) { toast.error(friendlyError(e)); return }
-    for (const t of built.transactions) {
-      const r = await tx.sendRaw(t.description.length > 60 ? `Create ${sym}` : t.description, { to: t.to, data: t.data, value: BigInt(t.value) })
-      if (!r) return
+  /** One step per transaction Bankr's build-create returns (usually approve USDC, then create), or one batch. */
+  /**
+   * The wallet steps for build-create's answer, after `checkBuildCreate` has decoded every transaction and compared it
+   * with the request (H-1, DECISIONS §19): one step per checked transaction, or one batch. Titles are the app's own.
+   */
+  function plan(steps: CheckedStep[]): StepDef[] {
+    const txs = steps.map((s) => s.tx)
+    if (tx.batching && txs.length > 1) {
+      return [{ id: 'batch', title: `Approve USDC and create ${sym}, in one confirmation`, why: WHY.batch, pending: `Creating ${sym}`, run: (phase) => tx.writeBatch(txs, phase) }]
     }
-    toast.success(`${sym} is live. Your own ${sym} is locked for 24 hours.`)
-    navigate(`/index/${built.indexAddress}`)
+    return steps.map((s, i) => s.kind === 'create'
+      ? { id: `create-${i}`, title: s.title, why: 'Deploys your index token on Base, opens its pools and makes your first buy, minted to you and locked for 24 hours.', pending: `Creating ${sym}`, run: (phase) => tx.writeRaw(s.tx, phase) }
+      : { id: `${s.kind}-${i}`, title: s.title, why: `Lets Bankr's index factory take your first buy (${firstBuy} USDC) plus Bankr's small setup amount from your wallet. Only this amount.`, pending: 'Approving USDC', run: (phase) => tx.writeRaw(s.tx, phase) })
   }
+
+  async function done(apiIndex: `0x${string}`, sharesOut: string, results: Done[]) {
+    const me = address!
+    // The new vault from the factory's own event in the receipt; the API's address only if the event can't be read.
+    const indexAddress = createdVault(results.flatMap((r) => r.logs), me) ?? apiIndex
+    const got = received(results.flatMap((r) => r.logs), indexAddress, me) || BigInt(sharesOut)
+    // A node a block behind the receipt can still read 0; the position is at least what the receipt paid out.
+    const read = await tx.client!.readContract({ address: indexAddress, abi: vaultAbi, functionName: 'balanceOf', args: [me] }).catch(() => got)
+    const held = read < got ? got : read
+    const nav = await tx.client!.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [indexAddress] }).catch(() => undefined)
+    setSuccess({
+      kind: 'create', title: `${sym} is live on Base`, hash: results[results.length - 1].hash, index: indexAddress, symbol: sym, stocks: picked.length,
+      rows: [
+        { k: 'You received', v: `${units(got, 18)} ${sym}` },
+        { k: 'Your position', v: nav ? `${units(held, 18)} ${sym} · ${usdN(toNum(held, 18) * (Number(nav[2]) / 1e18))} at NAV` : `${units(held, 18)} ${sym}` },
+      ],
+      note: <>Your own {sym} is locked for 24 hours. Rebalances are announced 48 hours ahead. You can add an icon and a description on{' '}
+        <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</>,
+    })
+    void usdc.refetch(); void funding.refetchEth()
+  }
+
+  /** One click = one flow: locked through build-create and every transaction it returns (DECISIONS §14). */
+  const create = () => {
+    if (!address) return
+    setSuccess(null)
+    setRefusal(null)
+    // The exact request sent to build-create, and the quote's shares, for the check.
+    const req = body
+    const quoted = quote.data ? BigInt(quote.data.sharesOut) : undefined
+    void flow.go(async () => {
+      const built = await bankrApi.buildCreate(address, req)
+      const checked = checkBuildCreate(built, req, address, quoted)
+      if (!checked.ok) {
+        console.warn('build-create refused', checked.reason, built)
+        setRefusal(checked.reason)
+        return null
+      }
+      made.current = { indexAddress: built.indexAddress, sharesOut: built.sharesOut }
+      return plan(checked.steps)
+    }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r))
+  }
+  const inFlow = flow.steps.length > 0
 
   const fees = config.data?.bounds.feeBps ?? { min: 25, max: 100, step: 5 }
   const seed = config.data?.seedFloorUsd.stocks ?? 100
-  const steps = ['1 · Name', '2 · Stocks & weights', '3 · Settings & review']
+  // Fee split in hundredths of a basis point, so the parts always add up to the fee.
+  const bankrPart = feeBps * BANKR_FEE_SHARE_PCT
+  const holdersPart = Math.round(((feeBps * 100 - bankrPart) * holderPct) / 100)
+  const creatorPart = feeBps * 100 - bankrPart - holdersPart
+  const steps = ['1 · Basket', '2 · Name & rules', '3 · Review & create']
+  const rebalanceText = rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]
 
   return (
-    <>
-      <h2 className="title">Build an index</h2>
-      <div className="sub">Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.</div>
-      {config.data && config.data.creation.status !== 'open' && <div className="alert">Bankr has paused index creation for now.</div>}
-      <div className="steps">
-        {steps.map((s, i) => (
-          <button key={s} className={step === i + 1 ? 'on' : step > i + 1 ? 'done' : ''}
-            disabled={(i >= 1 && !step1ok) || (i >= 2 && !step2ok)} onClick={() => setStep(i + 1)}>{s}</button>
-        ))}
-      </div>
-      <div className="split">
-        <div>
+    <div className="panes">
+      <div className="pane" ref={paneRef}>
+        <div className="pane-head">
+          <div className="pane-title">
+            <h2 className="title">Build an index</h2>
+            <span className="eyebrow">03 / create — step {step} of 3</span>
+          </div>
+          <div className="steps">
+            {steps.map((s, i) => (
+              <button key={s} className={step === i + 1 ? 'on' : step > i + 1 ? 'done' : ''}
+                disabled={(i >= 1 && !basketOk) || (i >= 2 && !nameOk)} onClick={() => setStep(i + 1)}>{s}</button>
+            ))}
+          </div>
+        </div>
+        {config.data && config.data.creation.status !== 'open' && <div className="alert">Bankr has paused index creation for now.</div>}
+        {step === 1 && <div className="sub">Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.</div>}
           {step === 1 && (
-            <>
-              <label className="lbl" htmlFor="c-name"><span>Name</span><span>{name.length}/32</span></label>
-              <div className="field"><input id="c-name" className="txt" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Magnificent 7" /></div>
-              <label className="lbl" htmlFor="c-sym"><span>Ticker</span><span>{tickerFree.data === false ? 'taken' : tickerFree.data ? 'available ✓' : '2–10 letters or digits'}</span></label>
-              <div className={`field ${tickerFree.data === false ? 'bad' : ''}`}>
-                <input id="c-sym" className="txt mono" maxLength={10} value={symbol} placeholder="MAG7"
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
-              </div>
-              {tickerFree.data === false && <div className="alert">{sym} is taken on Bankr. Pick another ticker.</div>}
-              <div className="note">You can add an icon and a description afterwards on <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</div>
-              <div className="row-actions"><button className="btn solid" disabled={!step1ok} onClick={() => setStep(2)}>Next: stocks →</button></div>
-            </>
-          )}
-
-          {step === 2 && (
             <>
               <div className="lbl" style={{ marginBottom: 6 }}>
                 <span>Tap stocks to add them</span>
@@ -190,6 +265,7 @@ export function Create() {
                     <button key={c.address} className={on ? 'on' : ''} onClick={() => toggle(c.address)} aria-pressed={on} title={c.name} data-testid={`tile-${ticker(c.symbol)}`}>
                       <div className="sym">{ticker(c.symbol)}</div>
                       <div className="name">{shortName(c.name)}</div>
+                      <div className="name" data-testid={`depth-${ticker(c.symbol)}`} title="Largest trade its pool takes at 2% price impact">Depth 2% {usdK(c.depth2PctUsd)}</div>
                     </button>
                   )
                 })}
@@ -198,14 +274,20 @@ export function Create() {
               {picked.map((c) => (
                 <div className="wrow" key={c.address}>
                   <span className="sym">{ticker(c.symbol)}</span>
-                  <input type="range" min={0} max={10000} step={10} value={bpsOf(c.address)} onChange={(e) => setW(c.address, Number(e.target.value))} aria-label={`${ticker(c.symbol)} weight`} />
-                  <WeightInput bps={bpsOf(c.address)} label={ticker(c.symbol)} onChange={(v) => setW(c.address, v)} />
+                  <div className="bar dz" role="img" aria-label={`${ticker(c.symbol)} weight ${bps(bpsOf(c.address))}`}>
+                    <span style={{ width: `${Math.max(0, Math.min(100, bpsOf(c.address) / 100))}%` }} />
+                  </div>
+                  <div className="wstep">
+                    <button type="button" className="btn" aria-label={`Decrease ${ticker(c.symbol)} weight`} disabled={bpsOf(c.address) <= 0} onClick={() => setW(c.address, bpsOf(c.address) - 100)}>−</button>
+                    <WeightInput bps={bpsOf(c.address)} label={ticker(c.symbol)} onChange={(v) => setW(c.address, v)} />
+                    <button type="button" className="btn" aria-label={`Increase ${ticker(c.symbol)} weight`} disabled={bpsOf(c.address) >= 10000} onClick={() => setW(c.address, bpsOf(c.address) + 100)}>+</button>
+                  </div>
                 </div>
               ))}
               {picks.length > 0 && (
                 <div className="total">
                   <span>TOTAL</span>
-                  <span className={`mono ${total === 10000 ? 'up' : 'down'}`}>{(total / 100).toFixed(2)}% {total === 10000 ? '✓' : `(${total > 10000 ? 'over' : 'under'} by ${(Math.abs(10000 - total) / 100).toFixed(2)}%)`}</span>
+                  <span className="mono">{(total / 100).toFixed(2)}% {total === 10000 ? '■ fully allocated' : `(${total > 10000 ? 'over' : 'under'} by ${(Math.abs(10000 - total) / 100).toFixed(2)}%)`}</span>
                 </div>
               )}
               {picks.length === 1 && <div className="alert">Pick at least 2 stocks.</div>}
@@ -218,25 +300,33 @@ export function Create() {
                   propose fresh weights (48-hour notice) every month or so.
                 </div>
               )}
-              <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000.</div>
-              <div className="row-actions">
+              <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000. <Link to="/stocks" data-testid="all-stocks-link">All eligible stocks →</Link></div>
+              <div className="row-actions pin">
                 <button className="btn" disabled={picks.length === 0} onClick={() => { setPreset(null); setPicks(splitEqually(picked.map((c) => c.address))) }}>Split equally</button>
-                <button className="btn" onClick={() => setStep(1)}>Back</button>
-                <button className="btn solid" disabled={!step2ok} onClick={() => setStep(3)}>Next: settings & review →</button>
+                <button className="btn signal" data-testid="next-rules" disabled={!basketOk} onClick={() => setStep(2)}>Next: name & rules →</button>
               </div>
             </>
           )}
 
-          {step === 3 && (
+          {step === 2 && (
             <>
-              <label className="lbl" htmlFor="c-reb"><span>Rebalancing</span></label>
-              <div className="field">
-                <select id="c-reb" className="txt" value={rebalance} onChange={(e) => setRebalance(e.target.value as Rebalance)}>
-                  <option value="auto-monthly">Auto, monthly (back to these weights)</option>
-                  <option value="auto-drift">Auto, when a weight drifts</option>
-                  <option value="manual">Manual (I propose new weights)</option>
-                  <option value="off">Off (weights drift with prices)</option>
-                </select>
+              <label className="lbl" htmlFor="c-name"><span>Name</span><span>{name.length}/32</span></label>
+              <div className="field"><input id="c-name" className="txt" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Magnificent 7" /></div>
+              <label className="lbl" htmlFor="c-sym"><span>Ticker</span><span>{tickerFree.data === false ? 'taken' : tickerFree.data ? 'available ✓' : '2–10 letters or digits'}</span></label>
+              <div className={`field ${tickerFree.data === false ? 'bad' : ''}`}>
+                <input id="c-sym" className="txt mono" maxLength={10} value={symbol} placeholder="MAG7"
+                  onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+              </div>
+              {tickerFree.data === false && <div className="alert">{sym} is taken on Bankr. Pick another ticker.</div>}
+              <div className="note">You can add an icon and a description afterwards on <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</div>
+              <div className="lbl" id="c-reb-label" style={{ marginTop: 12 }}><span>Rebalancing</span></div>
+              <div className="opts" id="c-reb" role="radiogroup" aria-labelledby="c-reb-label">
+                {REBALANCE_OPTIONS.map((o) => (
+                  <button key={o.value} type="button" role="radio" aria-checked={rebalance === o.value} data-testid={`rebalance-${o.value}`}
+                    className={`opt ${rebalance === o.value ? 'on' : ''}`} onClick={() => setRebalance(o.value)}>
+                    <b>{o.title}</b><span>{o.note}</span>
+                  </button>
+                ))}
               </div>
               {rebalance === 'auto-drift' && (
                 <div className="wrow" style={{ gridTemplateColumns: '1fr 140px' }}>
@@ -244,20 +334,41 @@ export function Create() {
                   <span className="mono" style={{ textAlign: 'right' }}>{drift}% of target</span>
                 </div>
               )}
-              <label className="lbl" htmlFor="c-fee"><span>Index fee on every buy and sell</span><span>{fees.min / 100}–{fees.max / 100}%</span></label>
-              <div className="wrow" style={{ gridTemplateColumns: '1fr 110px' }}>
-                <input id="c-fee" type="range" min={fees.min} max={fees.max} step={fees.step} value={feeBps} onChange={(e) => setFeeBps(Number(e.target.value))} />
-                <span className="mono" style={{ fontWeight: 600, textAlign: 'right', fontSize: 18 }}>{bps(feeBps)}</span>
+              <div className="lbl" id="c-fee"><span>Index fee on every buy and sell</span></div>
+              <div className="chips" role="group" aria-labelledby="c-fee">
+                {FEE_CHOICES.map((f) => (
+                  <button key={f} type="button" className={`chip ${feeBps === f ? 'on' : ''}`} aria-pressed={feeBps === f} data-testid={`fee-option-${f}`}
+                    disabled={f < fees.min || f > fees.max} onClick={() => setFeeBps(f)}>{(f / 100).toFixed(2)}%</button>
+                ))}
               </div>
               <label className="lbl" htmlFor="c-hold"><span>Share of your fee to holders</span></label>
               <div className="wrow" style={{ gridTemplateColumns: '1fr 110px' }}>
                 <input id="c-hold" type="range" min={0} max={100} step={1} value={holderPct} onChange={(e) => setHolderPct(Number(e.target.value))} />
                 <span className="mono" style={{ fontWeight: 600, textAlign: 'right', fontSize: 18 }}>{holderPct}%</span>
               </div>
-              <div className="note">Bankr keeps 40% of the fee; you split the rest with holders. The fee can never be changed later.</div>
-              <label className="lbl" style={{ marginTop: 12 }}><span>First buy (at least ${seed})</span>{usdc.data !== undefined && <span>Balance {units(usdc.data, 6)}</span>}</label>
-              <AmountInput value={firstBuy} onChange={setFirstBuy} unit="USDC" decimals={2} bad={lowUsdc} />
+              <div data-testid="fee-split">
+                <KV k={`Bankr (${BANKR_FEE_SHARE_PCT}% of the fee)`}>{feePart(bankrPart)}</KV>
+                <KV k="You, the creator">{feePart(creatorPart)}</KV>
+                <KV k="Holders">{feePart(holdersPart)}</KV>
+              </div>
+              <div className="note">Bankr keeps 40% of the fee; you split the rest with holders.</div>
+              <div className="permanent">The fee can never be changed later.</div>
+              <div className="row-actions pin">
+                <button className="btn" onClick={() => setStep(1)}>Back</button>
+                <button className="btn signal" data-testid="next-review" disabled={!nameOk} onClick={() => setStep(3)}>Next: review & create →</button>
+              </div>
+            </>
+          )}
 
+          {step === 3 && (
+            <>
+              <div data-testid="review-summary">
+                <KV k="Name">{name.trim() || '—'}</KV>
+                <KV k="Ticker">{sym || '—'}</KV>
+                <KV k="Rebalancing">{rebalanceText}</KV>
+                <KV k="Index fee">{bps(feeBps)} on every buy and sell · {holderPct}% of yours to holders</KV>
+                <KV k="Fee split">Bankr {feePart(bankrPart)} · you {feePart(creatorPart)} · holders {feePart(holdersPart)}</KV>
+              </div>
               <table className="board" style={{ marginTop: 8 }}>
                 <thead><tr><th>Stock</th><th className="r">Weight</th></tr></thead>
                 <tbody>
@@ -267,29 +378,48 @@ export function Create() {
                   ))}
                 </tbody>
               </table>
+              <div className="row-actions">
+                <button className="btn" data-testid="edit-basket" disabled={inFlow} onClick={() => setStep(1)}>Edit basket</button>
+                <button className="btn" data-testid="edit-rules" disabled={inFlow} onClick={() => setStep(2)}>Edit name & rules</button>
+              </div>
+              <label className="lbl" style={{ marginTop: 28 }}><span>First buy (at least ${seed})</span>{usdc.data !== undefined && <span>Balance {units(usdc.data, 6)}</span>}</label>
+              <AmountInput value={firstBuy} onChange={(v) => { if (!inFlow) setFirstBuy(v) }} unit="USDC" decimals={2} bad={lowUsdc} />
+              {lowUsdc && <div className="hint bad" data-testid="amount-error">Not enough USDC: you have {units(usdc.data, 6)}.</div>}
 
               {quote.data?.blockers.map((b) => <div key={b.code} className="alert">{describeBlocker(b)}</div>)}
               {quote.error && <div className="alert">{friendlyError(quote.error)}</div>}
-              {lowUsdc && <div className="alert">Not enough USDC on Base for the first buy.</div>}
               {!address && <div className="info">Connect a wallet to create the index.</div>}
-              {(elig.blocked || (address && !elig.ok)) && <EligibilityBox blocked={elig.blocked} onConfirm={elig.confirm} />}
-              <div className="row-actions">
-                <button className="btn" onClick={() => setStep(2)}>Back</button>
-                <button className="btn solid" data-testid="create-submit" disabled={!ready || !elig.ok || !!tx.busy} onClick={() => void create()}>
-                  {tx.busy ? `${tx.busy}…` : `Create ${sym || 'index'} onchain`}
-                </button>
-              </div>
+              {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
+              {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
+              {(elig.buy.blocked || (address && !elig.buy.ok)) && <EligibilityBox gate={elig.buy} onConfirm={elig.confirm} />}
+              {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
+                <>
+                  <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
+                  <div className="row-actions pin">
+                    <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
+                    {!address ? <ConnectButton className="signal block" testId="create-connect" /> : !flow.failed && (
+                      <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
+                        label={`Create ${sym || 'index'} onchain`} />
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
-        </div>
+      </div>
 
-        <div className="box">
-          <h3>Preview</h3>
+        <div className="pane side aside">
+          <div className="aside-head"><span className="eyebrow">Your index, so far</span><span className="tag ink">{ready ? 'READY' : 'DRAFT'}</span></div>
           <div className="in">
+            {picked.length > 0 && (
+              <div className="wbar" title="Weights">
+                {picked.map((c, i) => <span key={c.address} className={i % 2 ? 'dz' : ''} style={{ width: `${bpsOf(c.address) / 100}%` }} />)}
+              </div>
+            )}
             <KV k="Name">{name || '—'}</KV>
             <KV k="Ticker">{sym || '—'}</KV>
             <KV k="Stocks">{picked.length ? picked.map((c) => `${ticker(c.symbol)} ${bps(bpsOf(c.address))}`).join(' · ') : '—'}</KV>
-            <KV k="Rebalancing">{rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]}</KV>
+            <KV k="Rebalancing">{rebalanceText}</KV>
             <KV k="Index fee">{bps(feeBps)} · {holderPct}% of yours to holders</KV>
             <KV k="First buy">{firstBuy ? `${firstBuy} USDC` : '—'}</KV>
             {quote.data && <KV k={`You get (${sym})`}>{units(BigInt(quote.data.sharesOut), 18)}</KV>}
@@ -300,8 +430,7 @@ export function Create() {
             </div>
           </div>
         </div>
-      </div>
-    </>
+    </div>
   )
 }
 

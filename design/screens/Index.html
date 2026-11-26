@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Index detail and buy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Doto:wght@700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0A0A0A}a:hover{color:#5F5F5F}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.d{font-family:'Doto','JetBrains Mono',monospace;font-weight:900;line-height:1}
+.lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5F5F5F}
+.btn{font-family:'JetBrains Mono',ui-monospace,monospace;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 16px;box-sizing:border-box;border:1px solid #0A0A0A;border-radius:0;background:#FFFFFF;color:#0A0A0A;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.btn.k,a.btn.k:hover{background:#0A0A0A;color:#FFFFFF}
+nav a[aria-current]:hover{color:#FFFFFF}
+.row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px dashed #0A0A0A}
+.dz{background-image:radial-gradient(#0A0A0A 1px,transparent 1.2px);background-size:5px 5px}
+.inp{font-family:'JetBrains Mono',ui-monospace,monospace;height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #0A0A0A;border-radius:0;background:#FFFFFF;color:#0A0A0A;font-size:14px;width:100%}
+.tag{font-family:'JetBrains Mono',ui-monospace,monospace;background:#0A0A0A;color:#FFFFFF;font-size:11px;font-weight:700;padding:3px 6px;letter-spacing:.04em}
+</style>
+</helmet>
+<div id="top" style="min-height: 1400px; box-sizing: border-box; background: #FFFFFF; color: #0A0A0A; font-family: 'Space Grotesk', system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-bottom: 1px solid #0A0A0A">
+<a class="m" href="Indexes.dc.html" style="background: #0A0A0A; color: #FFFFFF; padding: 6px 10px; font-size: 14px; font-weight: 700; letter-spacing: .06em; text-decoration: none">INPHINITY</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<span class="lbl">■ us market open · redeem anytime · base</span>
+<button class="btn">■ 0xA11C…E5F0</button>
+</div>
+</div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; border-bottom: 1px solid #0A0A0A">
+<a class="m" href="Indexes.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #0A0A0A; color: #FFFFFF"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">01</span>Indexes</a>
+<a class="m" href="Feed.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">02</span>Feed</a>
+<a class="m" href="Create1.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">03</span>Create</a>
+<a class="m" href="Portfolio.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">04</span>Portfolio</a>
+</nav>
+</header>
+<div style="display: flex; flex-wrap: wrap; flex-grow: 1">
+<main style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 32px; border-right: 1px solid #0A0A0A">
+<div class="lbl"><a href="Indexes.dc.html">indexes</a> / mag7</div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: clamp(2.25rem, 4.4vw, 4rem); line-height: .98; font-weight: 500; letter-spacing: -.035em">MAG7</h1><span class="tag">INDEX.001</span></div>
+<div class="lbl">7 tokenized stocks · auto-rebalanced monthly · created 12 nov 2026</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
+<div class="lbl">nav per token</div>
+<div class="d" style="font-size: 88px">$2.01</div>
+<span class="m" style="font-size: 12px; font-weight: 700; padding: 4px 8px; background: #0A0A0A; color: #FFFFFF">▼ −2.37% · 24h</span>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; border: 1px solid #0A0A0A">
+<div style="flex: 1 1 150px; padding: 14px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">total nav</div><div class="m" style="font-size: 20px; font-weight: 700; margin-top: 6px">$161.30</div></div>
+<div style="flex: 1 1 150px; padding: 14px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">volume 24h</div><div class="m" style="font-size: 20px; font-weight: 700; margin-top: 6px">$0.00</div></div>
+<div style="flex: 1 1 150px; padding: 14px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">index fee</div><div class="m" style="font-size: 20px; font-weight: 700; margin-top: 6px">0.50%</div></div>
+<div style="flex: 1 1 150px; padding: 14px 16px"><div class="lbl">strength</div><div class="m" style="font-size: 20px; font-weight: 700; margin-top: 6px">$328.7K</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="lbl">a / what one token holds</div>
+<div style="overflow-x: auto">
+<div style="min-width: 680px; display: flex; flex-direction: column">
+<div class="lbl" style="display: grid; grid-template-columns: 44px 1.4fr 80px 80px 1fr 100px 90px; gap: 16px; padding: 10px 0; border-top: 1px solid #0A0A0A; border-bottom: 1px solid #0A0A0A">
+<span>no.</span><span>token</span><span style="text-align: right">target</span><span style="text-align: right">now</span><span>share of basket</span><span style="text-align: right">price</span><span style="text-align: right">value</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+<div style="display: grid; grid-template-columns: 44px 1.4fr 80px 80px 1fr 100px 90px; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px dashed #0A0A0A">
+<span class="m" style="font-size: 12px; color: #5F5F5F">{{r.no}}</span>
+<div style="display: flex; align-items: baseline; gap: 8px; min-width: 0"><span class="m" style="font-size: 14px; font-weight: 700">{{r.t}}</span><span style="font-size: 13px; color: #5F5F5F">{{r.n}}</span></div>
+<span class="m" style="font-size: 13px; text-align: right; color: #5F5F5F">{{r.target}}</span>
+<span class="m" style="font-size: 13px; font-weight: 700; text-align: right">{{r.now}}</span>
+<div class="dz" style="height: 14px; border: 1px solid #0A0A0A; display: flex"><div style="width: {{r.w}}; background: #0A0A0A"></div></div>
+<span class="m" style="font-size: 13px; text-align: right">{{r.price}}</span>
+<span class="m" style="font-size: 13px; text-align: right">{{r.value}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; max-width: 44rem">
+<div class="lbl">b / how this index works</div>
+<div class="m" style="font-size: 13px; display: flex; flex-direction: column; border-bottom: 1px solid #0A0A0A">
+<div class="row" style="border-top: 1px solid #0A0A0A"><span>01 / rebalancing</span><span>auto, monthly</span></div>
+<div class="row"><span>02 / fee split</span><span>Bankr 0.20% · creator 0.24% · holders 0.06%</span></div>
+<div class="row"><span>03 / creator</span><span>0xf762…0abb</span></div>
+<div class="row"><span>04 / contract</span><span><a href="#top">0x4a2f…591f ↗</a></span></div>
+<div class="row"><span>05 / prices</span><span>Chainlink, else Bankr-signed</span></div>
+</div>
+<div class="lbl" style="line-height: 1.7">Rebalances are announced 48 hours ahead and trade through public auctions with a 1% loss budget.</div>
+</div>
+</main>
+
+<aside style="flex: 1 1 380px; box-sizing: border-box; padding: 32px 24px; background: #F4F4F4; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex">
+<button class="btn k" style="flex: 1">Buy</button>
+<button class="btn" style="flex: 1; border-left: 0">Sell</button>
+<button class="btn" style="flex: 1; border-left: 0">Redeem</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label class="lbl" for="pay">you pay</label>
+<div style="display: flex; align-items: center; border: 1px solid #0A0A0A; background: #FFFFFF">
+<input id="pay" class="d" value="50.00" inputmode="decimal" style="flex: 1; min-width: 0; height: 72px; border: 0; padding: 0 14px; font-size: 44px; background: transparent; color: #0A0A0A">
+<span class="m" style="padding: 0 14px; font-size: 13px; font-weight: 700">USDC</span>
+</div>
+<div style="display: flex; gap: 8px">
+<button class="btn" style="flex: 1; padding: 0">$25</button>
+<button class="btn k" style="flex: 1; padding: 0">$50</button>
+<button class="btn" style="flex: 1; padding: 0">$100</button>
+<button class="btn" style="flex: 1; padding: 0">Max</button>
+</div>
+</div>
+<div class="m" style="font-size: 13px; display: flex; flex-direction: column; border-bottom: 1px solid #0A0A0A">
+<div class="row" style="border-top: 1px solid #0A0A0A"><span>you receive</span><span style="font-weight: 700">≈ 24.75 MAG7</span></div>
+<div class="row"><span>index fee 0.50%</span><span>$0.25</span></div>
+<div class="row"><span>pool costs</span><span>shown before you sign</span></div>
+<div class="row"><span>minimum buy</span><span>$1.76</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="lbl">first buy only — 3 wallet confirmations</div>
+<div class="m" style="display: flex; font-size: 11px">
+<div style="flex: 1; padding: 8px; border: 1px solid #0A0A0A; background: #FFFFFF"><div style="font-weight: 700">01</div>approve USDC</div>
+<div style="flex: 1; padding: 8px; border: 1px solid #0A0A0A; border-left: 0; background: #FFFFFF"><div style="font-weight: 700">02</div>allow router (Permit2)</div>
+<div style="flex: 1; padding: 8px; border: 1px solid #0A0A0A; border-left: 0; background: #FFFFFF"><div style="font-weight: 700">03</div>buy</div>
+</div>
+</div>
+<a class="btn" href="Portfolio.dc.html" style="height: 56px; font-size: 14px; justify-content: space-between; padding: 0 20px; background: {{accent}}; color: {{onAccent}}"><span>Buy MAG7</span><span>→</span></a>
+<div class="lbl" style="line-height: 1.7">■ eligibility confirmed for this wallet · 18+ · not a US person · not in the US, UK or a sanctioned region · <a href="#top">disclosures</a></div>
+<div class="m" style="font-size: 12px; line-height: 1.6; padding: 12px; border: 1px solid #0A0A0A; background: #FFFFFF">Tokens issued by a third party, not shares. No ownership, voting or other rights in the companies. You can lose money.</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 4px">
+<div class="lbl">your position</div>
+<div class="m" style="font-size: 13px; display: flex; flex-direction: column; border-bottom: 1px solid #0A0A0A">
+<div class="row" style="border-top: 1px solid #0A0A0A"><span>MAG7 held</span><span>—</span></div>
+<div class="row"><span>value at NAV</span><span>—</span></div>
+</div>
+</div>
+</aside>
+</div>
+<footer class="lbl" style="margin-top: auto; padding: 16px 32px; border-top: 1px solid #0A0A0A; line-height: 1.7">Not available to US persons · not an offer or advice · no rights in the listed companies · not affiliated with or endorsed by Coinbase, Base, Bankr or the companies · <a href="#top">disclosures</a></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1A1AFF","options":["#1A1AFF","#C8F031","#FF5A1F"]},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() {
+var accent = this.props.accent ?? '#1A1AFF';
+var h = String(accent).replace('#', '');
+if (h.length === 3) { h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+var f = function (i) { var c = parseInt(h.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+var L = 0.2126 * f(0) + 0.7152 * f(2) + 0.0722 * f(4);
+var out = { accent: accent, onAccent: L > 0.3 ? '#0A0A0A' : '#FFFFFF' };
+var d = [['AAPL','Apple Inc.','21.95%',22.70,'$352.63','$36.62'],['NVDA','NVIDIA Corporation','19.84%',19.80,'$152.80','$31.95'],['MSFT','Microsoft Corporation','17.38%',17.22,'$494.92','$27.78'],['GOOGL','Alphabet Inc.','15.33%',15.00,'$277.38','$24.21'],['AMZN','Amazon.com Inc.','12.37%',12.06,'$250.81','$19.46'],['META','Meta Platforms Inc.','6.88%',6.73,'$589.33','$10.86'],['TSLA','Tesla Inc.','6.25%',6.45,'$382.97','$10.42']];
+out.rows = d.map(function (x, i) { return { no: '00' + (i + 1), t: x[0], n: x[1], target: x[2], now: x[3].toFixed(2) + '%', w: (x[3] * 4) + '%', price: x[4], value: x[5] }; });
+return out;
+}
+}
+</script>
+</body>
+</html>

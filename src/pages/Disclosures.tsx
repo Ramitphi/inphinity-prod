@@ -12,7 +12,7 @@ function Section({ title, children }: { title: string, children: ReactNode }) {
 /** Who can use Inphinity, what the tokens are and are not, the risks, and who Inphinity is not affiliated with. */
 export function Disclosures() {
   return (
-    <>
+    <div className="narrow">
       <h2 className="title">Disclosures</h2>
       <div className="sub">Read this before you trade or create an index. Last updated 16 November 2026.</div>
 
@@ -20,9 +20,10 @@ export function Disclosures() {
         <p style={{ marginTop: 0 }}>
           Inphinity is <b>not available to US persons</b> or to anyone in the United States or its territories, the United
           Kingdom, or a sanctioned country or region. You must be 18 or older and allowed to use these tokens where you
-          live. Trading and creating are turned off for visitors whose network location is in one of these places, and
-          everyone else confirms their eligibility before their first transaction. These checks do not make you eligible:
-          you are responsible for following the law where you are.
+          live. Buying and creating indexes are turned off for visitors whose network location is in one of these places,
+          and everyone else confirms their eligibility before buying or creating. Selling and redeeming index tokens you
+          already hold stay available from every location, so you can always exit. These checks do not make you
+          eligible: you are responsible for following the law where you are.
         </p>
       </Section>
 
@@ -97,6 +98,6 @@ export function Disclosures() {
       </Section>
 
       <div className="note"><Link to="/">← Back to indexes</Link></div>
-    </>
+    </div>
   )
 }

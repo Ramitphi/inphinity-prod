@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feed</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Doto:wght@700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0A0A0A}a:hover{color:#5F5F5F}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.d{font-family:'Doto','JetBrains Mono',monospace;font-weight:900;line-height:1}
+.lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5F5F5F}
+.btn{font-family:'JetBrains Mono',ui-monospace,monospace;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 16px;box-sizing:border-box;border:1px solid #0A0A0A;border-radius:0;background:#FFFFFF;color:#0A0A0A;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.btn.k,a.btn.k:hover{background:#0A0A0A;color:#FFFFFF}
+nav a[aria-current]:hover{color:#FFFFFF}
+.row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px dashed #0A0A0A}
+.dz{background-image:radial-gradient(#0A0A0A 1px,transparent 1.2px);background-size:5px 5px}
+.inp{font-family:'JetBrains Mono',ui-monospace,monospace;height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #0A0A0A;border-radius:0;background:#FFFFFF;color:#0A0A0A;font-size:14px;width:100%}
+.tag{font-family:'JetBrains Mono',ui-monospace,monospace;background:#0A0A0A;color:#FFFFFF;font-size:11px;font-weight:700;padding:3px 6px;letter-spacing:.04em}
+</style>
+</helmet>
+<div id="top" style="min-height: 1100px; box-sizing: border-box; background: #FFFFFF; color: #0A0A0A; font-family: 'Space Grotesk', system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-bottom: 1px solid #0A0A0A">
+<a class="m" href="Indexes.dc.html" style="background: #0A0A0A; color: #FFFFFF; padding: 6px 10px; font-size: 14px; font-weight: 700; letter-spacing: .06em; text-decoration: none">INPHINITY</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<span class="lbl">■ us market open · redeem anytime · base</span>
+<button class="btn">■ 0xA11C…E5F0</button>
+</div>
+</div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; border-bottom: 1px solid #0A0A0A">
+<a class="m" href="Indexes.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">01</span>Indexes</a>
+<a class="m" href="Feed.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #0A0A0A; color: #FFFFFF"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">02</span>Feed</a>
+<a class="m" href="Create1.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">03</span>Create</a>
+<a class="m" href="Portfolio.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">04</span>Portfolio</a>
+</nav>
+</header>
+<main style="padding: 40px 32px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="lbl">02 / feed — updated 2 hours ago</div>
+<h1 style="margin: 0; font-size: clamp(2.25rem, 4.4vw, 4rem); line-height: .98; font-weight: 500; letter-spacing: -.035em">Feed</h1>
+<p style="margin: 0; font-size: 1.0625rem; line-height: 1.45; color: #2B2B2B; max-width: 42rem">News on what you follow. Every story ends in one move that keeps to your rules.</p>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; border: 1px solid #0A0A0A">
+<div style="flex: 2 1 260px; padding: 12px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">following</div><div class="m" style="font-size: 13px; font-weight: 700; margin-top: 4px">Memory, AI software, Robotics</div></div>
+<div style="flex: 1 1 120px; padding: 12px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">never hold</div><div class="m" style="font-size: 13px; font-weight: 700; margin-top: 4px">TSLA</div></div>
+<div style="flex: 1 1 120px; padding: 12px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">max per stock</div><div class="m" style="font-size: 13px; font-weight: 700; margin-top: 4px">30%</div></div>
+<div style="flex: 1 1 120px; padding: 12px 16px; border-right: 1px solid #0A0A0A"><div class="lbl">bet size</div><div class="m" style="font-size: 13px; font-weight: 700; margin-top: 4px">$50</div></div>
+<div style="display: flex; align-items: center; padding: 12px 16px"><button class="btn">Edit rules</button></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap">
+<button class="btn" style="flex: 1 1 160px; height: 52px; justify-content: space-between"><span>Moves</span><span>0</span></button>
+<button class="btn k" style="flex: 1 1 160px; height: 52px; justify-content: space-between; border-left: 0"><span>■ Maybe</span><span>1</span></button>
+<button class="btn" style="flex: 1 1 160px; height: 52px; justify-content: space-between; border-left: 0"><span>News</span><span>14</span></button>
+</div>
+<div class="lbl" style="margin-top: -12px">maybe = a move exists, but it is a close call, a loose fit, or needs one change to your rules.</div>
+
+<article style="display: flex; flex-wrap: wrap; border: 1px solid #0A0A0A">
+<div style="flex: 999 1 480px; min-width: 0; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; gap: 16px"><div class="lbl">001 / google: the keyword · 5d ago · ai software</div><button class="btn" aria-label="Dismiss story" style="width: 44px; padding: 0; border: 0; font-size: 16px; margin: -12px -12px 0 0">×</button></div>
+<h2 style="margin: 0; font-size: 2rem; line-height: 1.08; font-weight: 500; letter-spacing: -.025em; max-width: 36rem">Gemini App for Mac Adds Computer Use for Repetitive Tasks</h2>
+<div style="display: flex; gap: 6px"><span class="tag">GOOGL</span><span class="tag">AAPL</span></div>
+<p style="margin: 0; font-size: 1rem; line-height: 1.5; color: #2B2B2B; max-width: 38rem">Alphabet says the Gemini app for Mac can now operate the computer for you, aimed at repetitive tasks.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto"><button class="btn">Facts &amp; our read ▸</button><a class="btn" href="#top">Read at source ↗</a></div>
+</div>
+<div style="flex: 1 1 360px; box-sizing: border-box; background: #F4F4F4; border-left: 1px solid #0A0A0A; display: flex; flex-direction: column">
+<div class="m" style="background: #0A0A0A; color: #FFFFFF; padding: 10px 16px; font-size: 12px; font-weight: 700; letter-spacing: .06em">■ BLOCKED BY YOUR RULES</div>
+<div style="padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; flex-grow: 1">
+<div style="font-size: 1.375rem; font-weight: 500; letter-spacing: -.02em; line-height: 1.15">Your 30% cap can't be met</div>
+<div class="m" style="font-size: 13px; display: flex; flex-direction: column; border-bottom: 1px solid #0A0A0A">
+<div class="row" style="border-top: 1px solid #0A0A0A"><span>stocks that fit</span><span>AAPL, GOOGL</span></div>
+<div class="row"><span>at 30% each</span><span>60%, not 100%</span></div>
+<div class="row"><span>at 50% each</span><span style="font-weight: 700">100% ■</span></div>
+</div>
+<a class="btn" href="#top" style="height: 52px; justify-content: space-between; margin-top: auto; background: {{accent}}; color: {{onAccent}}"><span>Raise the cap to 50%</span><span>→</span></a>
+<button class="btn">Keep my cap, skip this one</button>
+</div>
+</div>
+</article>
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px dashed #0A0A0A; border-bottom: 1px dashed #0A0A0A">
+<span class="m" style="font-size: 13px">8 stories outside your interests</span><a class="m" href="#top" style="font-size: 13px; font-weight: 700">show</a>
+</div>
+<div class="lbl" style="line-height: 1.7; max-width: 60rem">Stories come from SEC filings and company newsrooms and are summarised by AI through Bankr. Summaries can be wrong, so check the source. Your never-hold list and cap are enforced by code, whatever the AI says. Not advice.</div>
+</main>
+<footer class="lbl" style="margin-top: auto; padding: 16px 32px; border-top: 1px solid #0A0A0A; line-height: 1.7">Not available to US persons · not an offer or advice · no rights in the listed companies · not affiliated with or endorsed by Coinbase, Base, Bankr or the companies · <a href="#top">disclosures</a></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1A1AFF","options":["#1A1AFF","#C8F031","#FF5A1F"]},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+var accent = this.props.accent ?? '#1A1AFF';
+var h = String(accent).replace('#', '');
+if (h.length === 3) { h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+var f = function (i) { var c = parseInt(h.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+var L = 0.2126 * f(0) + 0.7152 * f(2) + 0.0722 * f(4);
+var out = { accent: accent, onAccent: L > 0.3 ? '#0A0A0A' : '#FFFFFF' };
+
+return out;
+}
+}
+</script>
+</body>
+</html>

@@ -275,7 +275,7 @@ export function canonicalUrl(u: string): string {
 export async function newsroomItems(c: Company, since: Date, fetcher: Fetcher): Promise<RawItem[]> {
   const out: RawItem[] = []
   for (const f of NEWSROOM_FEEDS[c.ticker] ?? []) {
-    const res = await fetcher(f.url, { headers: { 'user-agent': 'Inphinity feed (+https://base.inphinity.trade)', accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' }, signal: AbortSignal.timeout(10_000) })
+    const res = await fetcher(f.url, { headers: { 'user-agent': 'Inphinity feed (+https://inphinity.trade)', accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' }, signal: AbortSignal.timeout(10_000) })
     if (!res.ok) throw new Error(`${f.name} HTTP ${res.status}`)
     for (const e of parseFeed(await res.text())) {
       if (!(new Date(e.publishedAt) > since)) continue
