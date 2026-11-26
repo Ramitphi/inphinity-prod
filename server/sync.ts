@@ -97,7 +97,7 @@ export async function sync(sql: Sql, opts: { client?: PublicClient; maxTxs?: num
   const pairVault = new Map((await sql<{ pair_id: string; vault: string | null }[]>`select pair_id, vault from idx_pairs`).map((r) => [r.pair_id, r.vault]))
   for (const id of new Set(events.map((e) => e.pairId))) {
     if (pairVault.has(id)) continue
-    const { pair } = await feed<{ pair: Pair }>(`/pair?id=${id}`)
+    const { pair } = await feed<{ pair: Pair }>(`/pair?id=${encodeURIComponent(id)}`)
     const v = [pair.asset0Id, pair.asset1Id].map((a) => a.toLowerCase()).find((a) => vaults.has(a)) ?? null
     await sql`insert into idx_pairs (pair_id, vault) values (${id}, ${v}) on conflict (pair_id) do update set vault = excluded.vault`
     pairVault.set(id, v)

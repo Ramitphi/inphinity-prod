@@ -202,7 +202,8 @@ export function Create() {
 
   /** One click = one flow: locked through build-create and every transaction it returns (DECISIONS §14). */
   const create = () => {
-    if (!address) return
+    // The button is disabled too; this keeps the gate if the button's state is ever stale (Buy does the same).
+    if (!address || !elig.buy.ok) return
     setSuccess(null)
     setRefusal(null)
     // The exact request sent to build-create, and the quote's shares, for the check.

@@ -152,3 +152,20 @@ describe('createdVault', () => {
     expect(createdVault([{ ...(log as object), address: EVIL } as never], ME)).toBeUndefined()
   })
 })
+
+describe('checkBuildCreate: hardening from the 26 Nov security review', () => {
+  test('no quote means no check of the minimum shares, so the build is refused', () => {
+    const r = checkBuildCreate(honest(), body, ME, undefined)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('no current quote')
+    expect(check(honest(), 0n).ok).toBe(false)
+  })
+  test('a transaction whose address is not a string or not 20 bytes is refused, not thrown', () => {
+    const b = honest()
+    b.transactions[1] = { ...b.transactions[1], to: undefined as unknown as Address }
+    expect(refused(b)).toContain('unreadable address')
+    const c = honest()
+    c.transactions[1] = { ...c.transactions[1], to: `${BANKR.factory}00` as Address }
+    expect(refused(c)).toContain('unreadable address')
+  })
+})
