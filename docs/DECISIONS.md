@@ -1208,3 +1208,67 @@ preview build at 1440×800, 1024×700 and 390×844, then fixed:
 **Still open:** a connected wallet and a real transaction were not walked (the agent does not sign transactions);
 Safari and Firefox were not checked.
 
+## 27. Profit and loss from onchain data, indexed into Vercel Postgres (17 Nov 2026; decided. Rebuilt on `staging` 26 Nov)
+
+**Ramit:** how are prices fed, and how is P&L measured? What if I keep each trade in a DB and calculate from that, or
+will it drift from the onchain data? Then: "Vercel Postgres for now".
+
+**Before this:** prices come from Bankr (its API and `IndexLens`), which uses Chainlink where a feed exists and its own
+signed prices otherwise. On 16 Nov, with the NYSE closed, every MAG7 stock showed `priceSource: "signed"`. The app
+showed value at NAV but no cost basis, so no P&L.
+
+**Options weighed:**
+
+| | A. Log the app's own trades in a DB | B. Fill the DB from the chain (chosen) | C. No DB: read history in the browser |
+|---|---|---|---|
+| Trades made elsewhere (Bankr's app or bot, other front ends) | Missed: cost basis wrong | Seen | Seen |
+| Redeems, transfers between wallets | Missed | Seen if they are in the swap feed; otherwise flagged | Seen |
+| Reverted, replaced or abandoned transactions | Phantom or lost rows | Only mined, successful receipts count | — |
+| Forged writes to the API | Possible | Impossible: the server reads the chain itself | — |
+| Works with the public Base RPC | Yes | Yes (see below) | **No:** `mainnet.base.org` refuses `eth_getLogs` |
+| Traction numbers (Builder Code volume, wallets) | Partial | Yes, verifiable onchain | No |
+
+**Decision: B, on Vercel Postgres** (Ramit). The database is a cache of the chain, so it can't drift from it.
+
+**How it works** (`server/`, `api/`):
+1. **Discovery:** Bankr's public DEX-Screener feed (`GET /indexes/dex/base/events`) lists every swap on every index
+   pool with its transaction hash, with no key and no `eth_getLogs`. Only the stock indexes (`kind=stocks`) are kept.
+2. **Truth:** for each new transaction, the receipt's ERC-20 `Transfer` logs give each wallet's net change in index
+   shares and in USDC. Wallets are **never** taken from `tx.from` or the feed's `maker`: on 16 Nov, **14 of 39
+   moves** had a wallet different from the transaction sender (ERC-4337 smart wallets, relayers). MAG7's creator
+   `0xf762…0abb` is a smart wallet.
+3. **Valuation:** a USDC-pool buy or sell is valued at the USDC that actually moved. Anything else (WETH or ETH
+   trades, several indexes in one transaction, transfers) is valued at onchain NAV in that block
+   (`IndexLens.navUsdE18` at the block, which the public RPC serves) and marked *estimated*. Pool, hook, router,
+   factory, zero and `0x…dead` (the $1 every index burns at creation) are not wallets.
+4. **P&L:** average cost (`server/ledger.ts`, unit-tested). Realised = proceeds − average cost of the shares sold.
+   Unrealised = shares × live NAV − remaining cost. Before exit costs.
+5. **Attribution:** a transaction counts as "via Inphinity" when its calldata contains Inphinity's ERC-8021 suffix
+   anywhere (this also works inside ERC-4337 bundles). This gives the traction numbers in `/api/stats`.
+6. **Reconciliation:** the Portfolio page compares the ledger's shares with `balanceOf`. If they differ, a move is
+   missing (a redeem or transfer outside a swap transaction) and the row says "history incomplete" instead of showing
+   a wrong P&L.
+7. **Freshness:** Vercel Hobby crons run at most daily, so `/api/sync` runs daily and `/api/pnl` and `/api/stats`
+   catch up on read when the data is more than a minute old (a lease row stops concurrent syncs). Rows are keyed by
+   transaction, so a re-run never duplicates.
+
+**Verified (17 Nov, local Postgres, live Base data):** a sync from scratch read 36 stock-index transactions; **all 21
+wallet positions matched `balanceOf` exactly**; a second run added nothing.
+
+**Finding: stock indexes barely trade.** From 11 to 16 Nov, Bankr's feed shows ~1,300 swaps on all indexes, almost
+all on crypto indexes (BBULL alone 1,017 swaps, ~$21.6K). The four stock indexes together: 36 transactions, 17
+wallets, about $3K (COMPUTE 12, SPACE 18, CSUITE 5, MAG7 1, its creation buy). Nothing yet carries Inphinity's
+Builder Code (it isn't registered). The traction category is wide open.
+
+**Limits and follow-ups:**
+- Redeems and plain transfers aren't in the swap feed. With an RPC that serves `eth_getLogs` (`INDEXER_RPC_URL`), the
+  sync could also read vault `Transfer` and `Redeemed` logs. Not built yet; the reconciliation flags the gap.
+- WETH-pool trades are valued at NAV, not at the ETH paid (within the fee and slippage, ~1–2%).
+- `/api/pnl` and `/api/stats` are public and read-only. Wallet balances are public onchain anyway.
+
+**Rebuilt on `staging` (26 Nov, asked by Ramit).** PR #6 was written against the 16 Nov `main`. Merged into `staging`:
+the indexer reads Base through the server-side `RPC_URL` Secret (with `RPC_SECRET`, DECISIONS §18) instead of
+`VITE_RPC_URL`/`INDEXER_RPC_URL`; `/api/sync` uses the shared `CRON_SECRET` check and runs every 15 minutes; the P&L
+columns sit in the ledger-style Portfolio (`src/lib/pnl.ts` joins live positions with the ledger); a fall is an ink
+chip with ▼, a rise an outlined chip with ▲ (no red or green). `VITE_API_URL` is gone: the API is same-origin.
+`scripts/pnl-wallet.ts` computes one wallet's P&L straight from the chain without a database, to check the numbers.

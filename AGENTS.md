@@ -64,7 +64,11 @@ and `docs/research/BASE_DOCS_MAP.md`.
     from the session.
   - Which deployment each host serves is set in Vercel: Settings → Domains, plus the production branch. Merges to
     `main` deploy as **Preview** until the production branch is `main`. Until then Ramit promotes deployments by hand.
-- **Server code on Vercel (`middleware.ts`, `api/`):** Vercel converts these files one by one and runs them on Node
+- **P&L indexer (`server/`, DECISIONS §27):** reads Bankr's swap feed and transaction receipts into **Vercel Postgres**
+  (`POSTGRES_URL`) for `/api/pnl` and `/api/stats`. Wallets come from receipt `Transfer` logs, never `tx.from` (smart
+  wallets). After changes to `server/` run `bun test src/lib server` and `bun scripts/pnl-wallet.ts <wallet>`: every
+  position must match `balanceOf` (or say "history incomplete").
+- **Server code on Vercel (`middleware.ts`, `api/`, `server/`):** Vercel converts these files one by one and runs them on Node
   with `"type": "module"`, so every relative import they reach must end in `.js` (`'./src/lib/geo.js'`), and they
   must not import browser-only code. `bun test src/lib` checks the imports (`server-imports.test.ts`).
 - **Compliance wording:** never imply endorsement by Coinbase, Base or any issuer or listed company; never claim

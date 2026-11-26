@@ -29,7 +29,7 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
 | **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
 | **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100). Presets: **Mag 7 at live market-cap weights**, Mag 7 equal, equal weights | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet. Live weights = Chainlink price on Base × shares outstanding from SEC filings (`src/lib/mag7.ts`) |
-| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC | `balanceOf` + `IndexLens.navUsdE18` |
+| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC; cost basis, unrealised and realised P&L (average cost) | `balanceOf` + `IndexLens.navUsdE18`; P&L from `/api/pnl`, built from onchain receipts into Postgres (DECISIONS §27) |
 | **Stocks** (`/stocks`) | The tokenized stocks an index can hold, their price source and pool depth | Bankr component registry |
 
 Every transaction carries the Inphinity **Builder Code** as an ERC-8021 suffix when `VITE_BUILDER_CODE` is set, so
@@ -133,7 +133,8 @@ The app is a static Vite build with an SPA rewrite (`vercel.json`). On Vercel:
 | `src/pages/Disclosures.tsx` | Who can use it, what the tokens are and are not, risks, no affiliation (`/disclosures`) |
 | `src/hooks/bankr.ts` | Data hooks (indexes, index, components, balances, positions) |
 | `src/pages/`, `src/components/` | The app |
-| `scripts/` | The no-send smoke and simulation checks |
+| `server/`, `api/pnl.ts`, `api/stats.ts`, `api/sync.ts` | The P&L indexer: Bankr swap feed → receipts → Postgres, the average-cost ledger, P&L and traction stats |
+| `scripts/` | The no-send smoke and simulation checks; `pnl-wallet.ts` (one wallet's P&L from the chain, no database) and `pnl-sync.ts` (fills a Postgres and checks every wallet) |
 | `contracts/` | The ETHGlobal fund contracts (`IndexFund`, `IndexFactory`, `StockExchange`) with 134 Foundry tests, kept as a testnet demo; not used by the app |
 | `docs/` | Decisions, build log, the Base handoff and Base docs research |
 
