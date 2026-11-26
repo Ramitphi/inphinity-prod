@@ -50,7 +50,7 @@ export function Portfolio() {
   const loading = listLoading || isLoading
   // P&L columns only when /api/pnl answers (it needs the Postgres indexer); otherwise the page is unchanged.
   const haveApi = !!pnl.data
-  const t = withPnl(positions, pnl.data?.positions ?? [])
+  const t = withPnl(positions, pnl.data?.positions ?? [], pnl.data?.caughtUp !== false)
   const cols = haveApi ? 8 : 6
   return (
     <>
@@ -62,8 +62,8 @@ export function Portfolio() {
         <div className="stat">USDC on Base<b>{units(usdc.data, 6)}</b></div>
         {haveApi && (
           <>
-            <div className="stat" data-testid="pnl-unrealised">Unrealised P&amp;L<b><Pnl usd={t.unrealisedUsd} pct={t.costUsd > 0 ? (t.unrealisedUsd / t.costUsd) * 100 : null} /></b></div>
-            <div className="stat" data-testid="pnl-realised">Realised P&amp;L<b><Pnl usd={t.realisedUsd} /></b></div>
+            <div className="stat" data-testid="pnl-unrealised">Unrealised P&amp;L<b>{t.syncing ? <span className="muted">syncing…</span> : <Pnl usd={t.unrealisedUsd} pct={t.costUsd > 0 ? (t.unrealisedUsd / t.costUsd) * 100 : null} />}</b></div>
+            <div className="stat" data-testid="pnl-realised">Realised P&amp;L<b>{t.syncing ? <span className="muted">syncing…</span> : <Pnl usd={t.realisedUsd} />}</b></div>
           </>
         )}
       </div>
@@ -99,8 +99,8 @@ export function Portfolio() {
                 {haveApi && (
                   <>
                     <td className="r mono hide-sm" data-testid="pnl-cost">{p.complete ? <>{usdN(p.costUsd)}{p.estimated ? '*' : ''}</> : '—'}</td>
-                    <td className="r mono" data-testid="pnl-cell" title={p.complete ? undefined : 'Part of this position’s history is missing (a redeem or a transfer the trade feed doesn’t list), so its cost is unknown.'}>
-                      {p.complete ? <Pnl usd={p.pnlUsd} pct={p.pnlPct} /> : <span className="muted">history incomplete</span>}
+                    <td className="r mono" data-testid="pnl-cell" title={p.complete ? undefined : t.syncing ? 'Reading your trades on Base; this takes about a minute the first time.' : 'Part of this position’s history is missing (a redeem or a transfer the trade feed doesn’t list, or a trade from the last minute not read yet), so its cost is unknown.'}>
+                      {p.complete ? <Pnl usd={p.pnlUsd} pct={p.pnlPct} /> : <span className="muted">{t.syncing ? 'syncing…' : 'history incomplete'}</span>}
                     </td>
                   </>
                 )}
@@ -117,6 +117,7 @@ export function Portfolio() {
             {' '}P&amp;L uses your average cost, read from your trades on Base: the USDC you paid or received{t.estimated ? '; * marks moves not paid in USDC, valued at NAV at the time' : ''}.
             {' '}A new position starts slightly negative: a buy pays the index fee and pool costs above NAV. Before exit costs; not tax advice.
             {t.incomplete > 0 && ' A position whose history is incomplete shows no P&L.'}
+            {t.syncing && ' Your trade history is still being read from Base; P&L appears when it is complete.'}
           </>
         )}
       </div>

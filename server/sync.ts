@@ -61,12 +61,21 @@ async function getState(sql: Sql, key: string) {
 const setState = (sql: Sql, key: string, value: string) =>
   sql`insert into idx_state (key, value) values (${key}, ${value}) on conflict (key) do update set value = excluded.value`
 
-export type SyncResult = { fromBlock: number; toBlock: number; cursor: number; newTxs: number; pending: number; vaults: number }
+export type SyncResult = { fromBlock: number; toBlock: number; cursor: number; newTxs: number; pending: number; vaults: number; error?: string }
 
+/** Transactions read from the RPC at once. Writes stay in block order. */
+const CONCURRENCY = 6
+
+/**
+ * One sync round: reads the feed from the lowest vault cursor to the head, indexes up to `maxTxs` new transactions
+ * (or until `deadline`), and moves the cursors to the last block that is complete. `pending` is what is left; the
+ * round records it in `idx_state` so `maybeSync` and the APIs know whether the database has caught up.
+ */
 export async function sync(sql: Sql, opts: { client?: PublicClient; maxTxs?: number; deadline?: number } = {}): Promise<SyncResult> {
   await migrate(sql)
   const client = opts.client ?? rpcClient()
   const deadline = opts.deadline ?? Date.now() + 8_000
+  const maxTxs = opts.maxTxs ?? 200
   const suffix = builderSuffixHex()
 
   // The stock indexes, from Bankr. Each has its own cursor (`synced_block`), so an index that appears later is read
@@ -85,7 +94,10 @@ export async function sync(sql: Sql, opts: { client?: PublicClient; maxTxs?: num
 
   const head = (await feed<{ block: { blockNumber: number } }>('/latest-block')).block.blockNumber - CONFIRMATIONS
   const from = cursor + 1
-  if (from > head) return { fromBlock: from, toBlock: head, cursor, newTxs: 0, pending: 0, vaults: vaults.size }
+  if (from > head) {
+    await markSynced(sql, 0)
+    return { fromBlock: from, toBlock: head, cursor, newTxs: 0, pending: 0, vaults: vaults.size }
+  }
 
   const events: FeedEvent[] = []
   for (let a = from; a <= head; a += 2_000_000) {
@@ -95,12 +107,14 @@ export async function sync(sql: Sql, opts: { client?: PublicClient; maxTxs?: num
 
   // Pair id → vault (null for pairs of non-stock indexes), cached in the database.
   const pairVault = new Map((await sql<{ pair_id: string; vault: string | null }[]>`select pair_id, vault from idx_pairs`).map((r) => [r.pair_id, r.vault]))
-  for (const id of new Set(events.map((e) => e.pairId))) {
-    if (pairVault.has(id)) continue
-    const { pair } = await feed<{ pair: Pair }>(`/pair?id=${id}`)
-    const v = [pair.asset0Id, pair.asset1Id].map((a) => a.toLowerCase()).find((a) => vaults.has(a)) ?? null
-    await sql`insert into idx_pairs (pair_id, vault) values (${id}, ${v}) on conflict (pair_id) do update set vault = excluded.vault`
-    pairVault.set(id, v)
+  const unknown = [...new Set(events.map((e) => e.pairId))].filter((id) => !pairVault.has(id))
+  for (let i = 0; i < unknown.length; i += CONCURRENCY) {
+    await Promise.all(unknown.slice(i, i + CONCURRENCY).map(async (id) => {
+      const { pair } = await feed<{ pair: Pair }>(`/pair?id=${id}`)
+      const v = [pair.asset0Id, pair.asset1Id].map((a) => a.toLowerCase()).find((a) => vaults.has(a)) ?? null
+      await sql`insert into idx_pairs (pair_id, vault) values (${id}, ${v}) on conflict (pair_id) do update set vault = excluded.vault`
+      pairVault.set(id, v)
+    }))
   }
 
   const byTx = new Map<string, FeedEvent>()
@@ -114,22 +128,44 @@ export async function sync(sql: Sql, opts: { client?: PublicClient; maxTxs?: num
   const done = new Set(hashes.length ? (await sql<{ hash: string }[]>`select hash from idx_txs where hash = any(${hashes})`).map((r) => r.hash) : [])
   const todo = ordered.filter((e) => !done.has(e.txnId.toLowerCase()))
 
+  // Read a batch of transactions in parallel, then write them. A batch is never split, so every block before
+  // `stoppedAt` (the first transaction not indexed: out of budget, or its read failed) is complete for every vault.
   let processed = 0
   let stoppedAt: number | null = null
-  for (const e of todo) {
-    if (processed >= (opts.maxTxs ?? 200) || Date.now() > deadline) { stoppedAt = e.block.blockNumber; break }
-    await indexTx(sql, client, e, vaults, suffix)
-    processed++
+  let error: string | undefined
+  for (let i = 0; i < todo.length; i += CONCURRENCY) {
+    if (processed >= maxTxs || Date.now() > deadline) { stoppedAt = todo[i].block.blockNumber; break }
+    const batch = todo.slice(i, i + Math.min(CONCURRENCY, maxTxs - processed))
+    const read = await Promise.allSettled(batch.map((e) => readTx(client, e, vaults, suffix)))
+    for (const [j, r] of read.entries()) {
+      if (r.status === 'rejected') {
+        stoppedAt = batch[j].block.blockNumber
+        error = (r.reason instanceof Error ? r.reason.message : String(r.reason)).split('\n')[0].slice(0, 200)
+        break
+      }
+      await writeTx(sql, r.value)
+      processed++
+    }
+    if (stoppedAt !== null) break
   }
 
-  // Transactions are processed in block order, so every block before `stoppedAt` is complete for every vault.
   const reached = stoppedAt === null ? head : stoppedAt - 1
   await sql`update idx_vaults set synced_block = greatest(coalesce(synced_block, 0), ${reached}) where address = any(${[...vaults]})`
-  await setState(sql, 'synced_at', new Date().toISOString())
-  return { fromBlock: from, toBlock: head, cursor: reached, newTxs: processed, pending: todo.length - processed, vaults: vaults.size }
+  const pending = todo.length - processed
+  await markSynced(sql, pending, error)
+  return { fromBlock: from, toBlock: head, cursor: reached, newTxs: processed, pending, vaults: vaults.size, ...(error ? { error } : {}) }
 }
 
-async function indexTx(sql: Sql, client: PublicClient, e: FeedEvent, vaults: ReadonlySet<string>, suffix: string | null) {
+/** When the last round ran and how many transactions it left for the next one (0 = caught up). */
+async function markSynced(sql: Sql, pending: number, error?: string) {
+  await setState(sql, 'synced_at', new Date().toISOString())
+  await setState(sql, 'pending', String(pending))
+  await setState(sql, 'sync_error', error ?? '')
+}
+
+type TxRead = Awaited<ReturnType<typeof readTx>>
+
+async function readTx(client: PublicClient, e: FeedEvent, vaults: ReadonlySet<string>, suffix: string | null) {
   const hash = e.txnId
   const [receipt, tx] = await Promise.all([client.getTransactionReceipt({ hash }), client.getTransaction({ hash })])
   const block = Number(receipt.blockNumber)
@@ -156,32 +192,82 @@ async function indexTx(sql: Sql, client: PublicClient, e: FeedEvent, vaults: Rea
     })
   }
 
+  return { hash, block, txIndex: receipt.transactionIndex, ts: new Date(e.block.blockTimestamp * 1000), sender: tx.from.toLowerCase(), via, rows }
+}
+
+async function writeTx(sql: Sql, { hash, block, txIndex, ts, sender, via, rows }: TxRead) {
   await sql.begin(async (t) => {
     await t`insert into idx_txs (hash, block, tx_index, ts, sender, via_inphinity)
-      values (${hash.toLowerCase()}, ${block}, ${receipt.transactionIndex}, ${new Date(e.block.blockTimestamp * 1000)}, ${tx.from.toLowerCase()}, ${via})
+      values (${hash.toLowerCase()}, ${block}, ${txIndex}, ${ts}, ${sender}, ${via})
       on conflict (hash) do nothing`
     if (rows.length) await t`insert into idx_moves ${t(rows)} on conflict do nothing`
   })
 }
 
+/** How long a sync lease lasts; the holder renews it before every round. */
+const LEASE_MS = 60_000
+
 /**
- * Sync if the last one is older than `maxAgeMs`, holding a short lease so concurrent requests don't all sync. Works
- * through a transaction pooler (no session advisory locks). Never throws: a failed sync leaves the old data served.
+ * Keeps the database caught up from the read APIs (Vercel Cron does not run on Preview deployments, so on staging
+ * this is the only sync). Does nothing while the last round is under `maxAgeMs` old and left nothing pending.
+ * Otherwise, holding a lease so concurrent requests don't all sync (works through a transaction pooler, no session
+ * advisory locks), it runs rounds for up to `inlineMs` before the response, and, if the database is still behind and
+ * the platform offers `waitUntil`, keeps going after the response for up to `backgroundMs`. A fresh database so fills
+ * from one request instead of one round per minute. Never throws: a failed sync leaves the old data served.
  */
-export async function maybeSync(sql: Sql, maxAgeMs = 60_000) {
+export async function maybeSync(sql: Sql, opts: { maxAgeMs?: number; inlineMs?: number; backgroundMs?: number; waitUntil?: (p: Promise<unknown>) => void; round?: typeof sync } = {}) {
+  const { maxAgeMs = 60_000, inlineMs = 6_000, backgroundMs = 45_000, waitUntil, round = sync } = opts
   try {
     await migrate(sql)
-    const last = await getState(sql, 'synced_at')
-    if (last && Date.now() - Date.parse(last) < maxAgeMs) return null
-    const now = new Date()
-    const lease = await sql`insert into idx_state (key, value) values ('lease', ${now.toISOString()})
-      on conflict (key) do update set value = excluded.value
-      where idx_state.value::timestamptz < ${new Date(now.getTime() - 30_000).toISOString()}::timestamptz
-      returning key`
-    if (lease.length === 0) return null
-    return await sync(sql, { maxTxs: 60, deadline: Date.now() + 7_000 })
+    const state = { syncedAt: await getState(sql, 'synced_at'), pending: await getState(sql, 'pending'), error: await getState(sql, 'sync_error') }
+    if (!needsSync(state, Date.now(), maxAgeMs)) return null
+    if (!(await takeLease(sql))) return null
+    const step = (until: number) => (): Promise<SyncResult> => round(sql, { maxTxs: 200, deadline: Math.min(until, Date.now() + 8_000) })
+    const renew = () => renewLease(sql)
+    const release = () => setState(sql, 'lease', new Date(0).toISOString())
+    let until = Date.now() + inlineMs
+    const r = await catchUp(step(until), until, renew)
+    if (r.pending > 0 && !r.error && waitUntil) {
+      until = Date.now() + backgroundMs
+      waitUntil(catchUp(step(until), until, renew)
+        .catch((e: unknown) => console.error('background sync failed', e))
+        .then(release)
+        .catch((e: unknown) => console.error('lease release failed', e)))
+    } else await release()
+    return r
   } catch (e) {
     console.error('sync failed', e)
     return null
   }
 }
+
+/**
+ * Whether a request should sync. Behind (`pending` not "0", including a database never synced): yes, at once.
+ * Caught up, or the last round failed (e.g. an RPC outage, so requests don't each wait on it): once `maxAgeMs` passed.
+ */
+export function needsSync(state: { syncedAt?: string; pending?: string; error?: string }, now: number, maxAgeMs: number) {
+  if (!state.syncedAt) return true
+  const wait = state.pending === '0' || state.error ? maxAgeMs : 0
+  return now - Date.parse(state.syncedAt) >= wait
+}
+
+/** Runs sync rounds until nothing is pending, a round fails, or `until` passes (always at least one round). */
+export async function catchUp(round: () => Promise<SyncResult>, until: number, renew: () => Promise<unknown> = async () => {}) {
+  let r: SyncResult
+  do {
+    await renew()
+    r = await round()
+  } while (r.pending > 0 && !r.error && Date.now() < until)
+  return r
+}
+
+/** Takes the lease if it is free or expired. The stored value is the lease's expiry. */
+async function takeLease(sql: Sql) {
+  const now = new Date()
+  const taken = await sql`insert into idx_state (key, value) values ('lease', ${new Date(now.getTime() + LEASE_MS).toISOString()})
+    on conflict (key) do update set value = excluded.value
+    where idx_state.value::timestamptz < ${now.toISOString()}::timestamptz
+    returning key`
+  return taken.length > 0
+}
+const renewLease = (sql: Sql) => setState(sql, 'lease', new Date(Date.now() + LEASE_MS).toISOString())

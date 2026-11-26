@@ -27,10 +27,16 @@ export async function walletPnl(sql: Sql, wallet: string) {
   return { wallet: w, positions: out, ...(await syncedTo(sql)) }
 }
 
+/**
+ * How far the indexer has read. `caughtUp` is false until a sync round has read every trade up to the feed's head
+ * (a fresh database takes a few rounds): until then a wallet's moves are only a prefix of its history, and the app
+ * shows no cost or P&L rather than numbers from part of it.
+ */
 export async function syncedTo(sql: Sql) {
-  const [r] = await sql<{ block: string | null; at: string | null }[]>`
-    select (select min(synced_block) from idx_vaults)::text as block, (select value from idx_state where key = 'synced_at') as at`
-  return { syncedBlock: r?.block ? Number(r.block) : null, syncedAt: r?.at ?? null }
+  const [r] = await sql<{ block: string | null; at: string | null; pending: string | null }[]>`
+    select (select min(synced_block) from idx_vaults)::text as block, (select value from idx_state where key = 'synced_at') as at,
+      (select value from idx_state where key = 'pending') as pending`
+  return { syncedBlock: r?.block ? Number(r.block) : null, syncedAt: r?.at ?? null, caughtUp: r?.pending === '0' }
 }
 
 /**
