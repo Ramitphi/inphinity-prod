@@ -1309,13 +1309,28 @@ the "Other wallets" list is greyed out and ignores taps. A wallet tap then sets 
 wallet's deep link synchronously, so iOS popup blocking is not the problem. The "More" button builds a second
 WalletConnect connector with Reown's own modal (`showQrModal: true`).
 
-**Causes weighed:**
+**Root cause (found 27 Nov, reproduced on live staging, fixed):** `src/config.ts` sends reads to the relative URL
+`/api/rpc` (§18). wagmi's `walletConnect` connector passes the first transport URL to WalletConnect as its RPC
+(`extractRpcUrls` → `rpcMap`), and WalletConnect's `HttpConnection` throws on anything but an absolute http(s) URL.
+So the pairing worked, the wallet approved and the session was acknowledged, and then `connect()` threw
+`Provided URL is not compatible with HTTP connection: /api/rpc` and the app never showed the address. It broke
+**every** WalletConnect connection (iPhone, Android and the desktop QR code alike), not just phones.
+- **Fix:** the transport URL is now absolute (`${window.location.origin}/api/rpc`). `src/lib/wallet-rpc.test.ts`
+  fails if any transport URL WalletConnect could pick is relative (checked: it fails without the fix).
+- **How it was found:** a throwaway test wallet (WalletConnect `sign-client` in a second browser tab, random key,
+  never funded, nothing signed) paired with the URI from ConnectKit's deep link and approved. Live staging failed on
+  iPhone 14, Pixel 7 and desktop emulation with the error above; this branch shows the address within half a second
+  on all three, and also after the page goes offline for 15 s during the approval.
+- Also ruled out on live staging: the Reown allowlist (the relay accepted `base.inphinity.trade`, Verify answered
+  200, the pairing URI arrived in about 3 s) and the CSP (no violations up to the hand-off).
+
+**Other causes weighed:**
 
 | Cause | Evidence | Action |
 |---|---|---|
 | Production serves an old build | Live bundle: `connectors:[injected]` | Ramit promotes a current deployment |
-| Site not on the Reown project's domain allowlist | Relay closes with code 3000 "origin not allowed"; the list then stays greyed. Can't see the dashboard | Ramit checks cloud.reown.com |
-| iOS suspends the relay WebSocket while the user is in the wallet app, so the approval never reaches the page | WalletConnect 2.21.1 is pinned by `@wagmi/connectors` 6.2.0; fixes landed in 2.21.3 (relayer init), 2.21.6 (pending pairings), 2.23.3 / 2.23.5 / 2.23.9 (stalled transport restarts with backoff, reconnect loop) | **Override `@walletconnect/*` to 2.23.10** |
+| Site not on the Reown project's domain allowlist | Ruled out for staging: the relay accepted the origin | Ramit checks the www and apex hosts are listed too |
+| iOS suspends the relay WebSocket while the user is in the wallet app, so the approval never reaches the page | WalletConnect 2.21.1 is pinned by `@wagmi/connectors` 6.2.0; fixes landed in 2.21.3 (relayer init), 2.21.6 (pending pairings), 2.23.3 / 2.23.5 / 2.23.9 (stalled transport restarts with backoff, reconnect loop) | **Override `@walletconnect/*` to 2.23.10** (hardening; not the cause seen) |
 | "More" can't load Reown's wallet list | `api.web3modal.org` was not in `connect-src` | **Add it** (exact host) |
 | Popup blocked after an await | Not the code path (see above) | None |
 
@@ -1331,5 +1346,5 @@ unchanged; typecheck and build pass.
 arrive as `blob:` URLs, already in `img-src`). Reown's brand font from `fonts.reown.com` stays blocked on purpose:
 the modal falls back to the system font. No other new violations with the 2.23.10 build.
 
-**Not tested here:** the relay itself (this session's sandbox can't open it) and a real phone wallet. Ramit tests on
-iPhone Safari and Android Chrome against staging.
+**Not tested here:** a real phone and a real wallet app (deep-link hand-off and the return to the browser). Ramit
+tests on iPhone Safari and Android Chrome against staging.
