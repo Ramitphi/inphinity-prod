@@ -294,6 +294,37 @@ main.body a.icard-id { display: flex; flex-direction: column; gap: 2px; min-widt
 .icard-build-title { margin-bottom: 6px; font: 600 22px var(--sans); letter-spacing: -.02em; }
 .icard .skel { display: block; }
 /* Basket bar: a segment per stock, as wide as its weight. Three fills in turn keep neighbours apart without colour. */
+/* Portfolio (design canvas B4; DECISIONS §30): one figure, where it sits as one bar, then a card per holding. */
+.pf-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); border: var(--rule); margin-bottom: 16px; }
+.pf-total, .pf-where { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; min-width: 0; }
+.pf-where { border-left: var(--rule); background: var(--wash); }
+.pf-k { font: 400 13px var(--sans); color: var(--muted); }
+.num.pf-big { font: 600 clamp(44px, 6vw, 72px)/1 var(--sans); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.pf-pnl { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: auto 0 0; }
+.pf-pnl div { display: flex; flex-direction: column; gap: 6px; }
+.pf-pnl dt { font: 400 12px var(--sans); color: var(--muted); }
+.pf-pnl dd { margin: 0; }
+.pf-est { font: 400 12px var(--sans); color: var(--muted); }
+.pf-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pf-legend li { display: flex; justify-content: space-between; align-items: center; gap: 12px; font: 700 13px var(--mono); }
+.pf-legend span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.pf-legend i { width: 12px; height: 12px; box-sizing: border-box; border: var(--rule); flex: none; }
+.pf-legend i.f0 { background: var(--ink); } .pf-legend i.f1 { background: var(--paper); } .pf-legend i.f2 { background: #d9d9d6; }
+.pf-cash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 14px; border-top: var(--rule-dash); }
+.num.pf-cash-n { font: 700 22px var(--mono); }
+main.body .pf-cash a.btn.signal { color: var(--on-signal); text-decoration: none; }
+.pf-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: auto; }
+.pf-acts .btn, main.body .pf-acts a.btn { min-height: 48px; padding: 0 8px; text-decoration: none; }
+main.body .pf-acts a.btn.solid, main.body .icard-foot a.btn.solid { color: #fff; }
+.icard .num.icard-nav .eyebrow { font-size: 11px; }
+@media (max-width: 760px) {
+  .pf-top { grid-template-columns: minmax(0, 1fr); }
+  .pf-total, .pf-where { padding: 16px; }
+  .pf-where { border-left: 0; border-top: var(--rule); }
+  .pf-cash .btn { flex: 1 1 100%; }
+  .pf-cards .icard-fig { flex-wrap: wrap; align-items: flex-start; }
+  .pf-cards .icard-meta div { justify-content: flex-start; }
+}
 .bbar { display: flex; height: 40px; border: var(--rule); overflow: hidden; }
 .bbar span { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; border-right: var(--rule); font: 700 11px var(--mono); }
 .bbar span:last-child { border-right: 0; }
