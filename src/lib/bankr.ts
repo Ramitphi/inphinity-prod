@@ -16,7 +16,12 @@ export const BANKR = {
   v4Quoter: '0x0d5e0F971ED27FBfF6c2837bf31316121532048D',
   permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
   usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  /** Collects each index's creator fee; creators claim here (docs.bankr.bot "Index token contracts"). */
+  feeSplitter: '0x9a926c8435074B18D14EC8c11C3912681a112d99',
 } as const satisfies Record<string, Address>
+
+/** WETH on Base: the other currency creator fees can be paid in (trades through an index's WETH pool). */
+export const WETH: Address = '0x4200000000000000000000000000000000000006'
 
 export const API = 'https://api.bankr.bot'
 export const CHAIN = 'base'
@@ -94,6 +99,14 @@ export const permit2Abi = [
     outputs: [{ name: 'amount', type: 'uint160' }, { name: 'expiration', type: 'uint48' }, { name: 'nonce', type: 'uint48' }],
   },
 ] as const
+
+/** Bankr's FeeSplitter: what an account can claim, and the claim itself (paid to the caller / to `account`). */
+export const feeSplitterAbi = parseAbi([
+  'function claimable(address account, address token) view returns (uint256)',
+  'function claim(address token) returns (uint256)',
+  'function claimMany(address account, address[] tokens) returns (uint256)',
+  'error NothingToClaim()',
+])
 
 export const routerAbi = [
   {
@@ -196,6 +209,13 @@ export type QuoteCreate = { sharesOut: string; blockers: Blocker[]; warnings: un
 export type BuiltTx = { to: Address; data: Hex; value: Hex; chainId: number; description: string }
 export type BuildCreate = { transactions: BuiltTx[]; indexAddress: Address; sharesOut: string }
 
+export type CreatorFees = {
+  account: string
+  stable: { address: string; symbol: string; decimals: number; claimableRaw: string }
+  weth: { address: string; symbol: string; decimals: number; claimableRaw: string }
+  byIndex: { address: string; symbol: string; creatorBps: number; lifetimeStableRaw: string; lifetimeWethRaw: string }[]
+}
+
 export class BankrApiError extends Error {
   constructor(message: string, readonly status: number, readonly body: unknown) { super(message) }
 }
@@ -232,6 +252,14 @@ export const bankrApi = {
       if (!cursor) break
     }
     return items
+  },
+  /**
+   * An account's creator fees: claimable now and earned per index (`lifetime*Raw`). Null when it has none (404).
+   * Display only: the claim itself reads `claimable` onchain and calls `BANKR.feeSplitter`, never an API address.
+   */
+  creatorFees: async (account: string) => {
+    try { return await call<CreatorFees>(`/indexes/fees?chain=${CHAIN}&account=${account}`) }
+    catch (e) { if (e instanceof BankrApiError && e.status === 404) return null; throw e }
   },
   getIndex: async (address: string) => normaliseDetail(await call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`)),
   components: async (kind: 'stocks' | 'tokens') =>
