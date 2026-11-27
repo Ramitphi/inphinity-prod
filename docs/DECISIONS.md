@@ -1460,3 +1460,11 @@ only, with USDC shown beside it, as on the board. The sum of the two is no longe
 - "Earned as a creator" (creator fee earnings are not read anywhere in the app).
 
 **Kept word for word:** the note under the holdings on how values and P&L are worked out.
+
+**Creator fees card with Claim (28 Nov, asked by Ramit).** The B4 board's "Earned as a creator" card is built:
+what the wallet can claim now (Bankr's FeeSplitter `claimable`, read onchain for USDC and WETH), what each index it
+created has earned and the creator's share of every buy and sell (Bankr's `/indexes/fees`, display only), a share
+link, and one Claim step (`claim(token)`, or `claimMany(you, tokens)` when both currencies have fees). The claim
+always targets the fixed `BANKR.feeSplitter`, never an address from the API (same rule as H-1), and is simulated
+first like every write. Shown when the wallet created a listed index or has fees to claim. The holders' part of the
+fee is not claimable: it stays in the basket and raises NAV.

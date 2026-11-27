@@ -149,6 +149,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
 | ~02:40 (21:10, 27 Nov) | **Portfolio as cards** (asked by Ramit; DECISIONS §30; canvas B4). One figure with the P&L chips, "where it sits" as one bar, USDC with Buy an index, then a card per holding with its basket bar and Buy / Sell / Redeem. `?side=sell|redeem` opens the trade ticket on that tab. Chart, lock bar and creator earnings left out: no data. No onchain action. | branch `design/portfolio-cards`; `src/pages/Portfolio.tsx`, `src/components/Trade.tsx`, `src/index.css` |
+| ~02:25 (20:55, 27 Nov) | **Portfolio: creator fees card with Claim** (asked by Ramit; DECISIONS §30). `src/components/CreatorFees.tsx`, `BANKR.feeSplitter`, `feeSplitterAbi`, `bankrApi.creatorFees`. Ramit's wallet `0x02f9…7a22`: 0.274389 USDC claimable from 3M (creator share 0.24% of each trade). `eth_call` from that wallet: `claim(USDC)` would pay 0.274389 USDC; `claim(WETH)` with nothing to claim reverts (the app only includes currencies with fees); a stranger's `claimMany` for the creator reverts. Checks: typecheck clean, build; Playwright with a read-only wallet at that address: the card shows $0.2744 ready, 3M earned and the 0.24% share, Claim simulates and reaches the wallet step (refused by the test wallet, Retry shown), 390 px has no horizontal scroll. No transactions sent | PR #41 |
 
 ## Open items
 

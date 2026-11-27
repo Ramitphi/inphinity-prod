@@ -5,6 +5,7 @@ import { useAccount } from 'wagmi'
 import { useIndexList, useIndexWeights, usePositions, useUsdcBalance } from '../hooks/bankr'
 import type { IndexSummary } from '../lib/bankr'
 import { usePnl } from '../hooks/pnl'
+import { CreatorFeesCard } from '../components/CreatorFees'
 import { withPnl } from '../lib/pnl'
 import { BasketBar, ConnectButton, Num } from '../components/ui'
 
@@ -48,6 +49,9 @@ export function Portfolio() {
     </>
   )
   const { investedUsd, lastKnown, updating, estimated } = portfolioTotals(positions)
+  // Indexes this wallet created (Bankr's list carries the creator), for the creator-fees card.
+  const me = address?.toLowerCase()
+  const created = (list as (typeof list[number] & Partial<IndexSummary>)[]).filter((i) => !!me && i.creator?.toLowerCase() === me)
   const cash = usdc.data === undefined ? undefined : Number(usdc.data) / 1e6
   const loading = listLoading || isLoading
   // P&L only when /api/pnl answers (it needs the Postgres indexer); otherwise the page shows values alone.
@@ -148,6 +152,7 @@ export function Portfolio() {
             </article>
           )
         })}
+        {!loading && <CreatorFeesCard created={created} onClaimed={() => void usdc.refetch()} />}
       </div>
       <div className="note">
         Values are index tokens at NAV (onchain, from Bankr's IndexLens; while basket prices refresh, the last known NAV). Selling pays the index fee and pool costs; redeeming for the basket is free.
