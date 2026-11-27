@@ -1516,3 +1516,27 @@ up to 52 weeks), all NAV per token.
 **Kept unchanged:** every alert and notice (paused, stale prices, not stock-only, market closed), the ticket's
 checks, steps, eligibility box and notes, and the Redeem-only fallbacks.
 
+## 32. UI enhancements from Ramit's review of the previews (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+Eight fixes Ramit marked on screenshots of the previews. Each is small; they are recorded together.
+
+1. **Distribution bars use greys and white, never ink, and print the weight.** The basket bar on index cards and
+   Portfolio holdings, Portfolio's "where it sits" bar and legend, and Create's draft bar now run from a mid grey
+   (largest) to white (smallest), with the ticker and its percentage in each segment that is wide enough. Ink stays
+   for actions and selected states. The index page's basket map and the ticket's "where it goes" bar keep the
+   black-to-white scale Ramit asked for the day before; they are a different picture on a different page.
+2. **"Build your own" has one button**, "Build an index →", to a blank Create. "Start with Mag 7" is removed from
+   the card: Create's first step already offers both Mag 7 presets, and two buttons made the card a choice before
+   the user knew what they were choosing between.
+3. **The index page's price is set in the text face**, not the dot-matrix one. The dot-matrix figure was hard to read
+   at a glance, which is the one thing a price has to be. (The dot-matrix face remains on the ticket's amount field.)
+4. **The chart shows a loading state when the resolution changes:** a pulsing dotted plot with "Loading hourly, last
+   48 hours…", and placeholders in the axis row, so the box does not jump.
+5. **The weights table no longer overflows its fold on a phone** (its width did not allow for the fold's margin).
+6. **Feed lines can be read in full.** When "Source says" or "Our read" is cut at two lines, a "Read all" chip opens
+   both; "Show less" closes them. The chip appears only when something is cut.
+7. **Create's step tabs are one line each:** "1 · Basket", "2 · Rules", "3 · Review". The longer labels wrapped to two
+   lines on a phone and sat out of line with the first.
+8. **A disabled Next says why.** Above the pinned buttons on Create's steps 1 and 2: too few or too many stocks, a
+   stock under 1%, weights not at 100%, no name, a ticker of the wrong shape, or a ticker that is taken.
+
