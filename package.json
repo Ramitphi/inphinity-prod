@@ -29,7 +29,13 @@
     "wagmi": "^2.19.5"
   },
   "overrides": {
-    "viem": "2.57.5"
+    "viem": "2.57.5",
+    "@walletconnect/ethereum-provider": "2.23.10",
+    "@walletconnect/universal-provider": "2.23.10",
+    "@walletconnect/sign-client": "2.23.10",
+    "@walletconnect/core": "2.23.10",
+    "@walletconnect/utils": "2.23.10",
+    "@walletconnect/types": "2.23.10"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

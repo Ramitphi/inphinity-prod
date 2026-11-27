@@ -52,4 +52,13 @@ describe('vercel.json security headers', () => {
     // ConnectKit looks up ENS names on Ethereum mainnet through viem's default mainnet RPC (its ensFallbackConfig)
     expect(connect).toContain(origin(mainnet.rpcUrls.default.http[0]))
   })
+
+  test('connect-src lets WalletConnect pair from a phone browser (DECISIONS §12)', () => {
+    const connect = csp['connect-src'] ?? []
+    // Relay the pairing URI travels over; without it ConnectKit's "Other wallets" list stays greyed out
+    expect(connect).toContain('wss://relay.walletconnect.org')
+    // ConnectKit's mobile "More" button opens Reown's modal, which loads its wallet list and logos (as blobs) here
+    expect(connect).toContain('https://api.web3modal.org')
+    expect(csp['img-src']).toContain('blob:')
+  })
 })
