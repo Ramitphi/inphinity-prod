@@ -1330,3 +1330,48 @@ waits a minute (no request pays for a broken RPC each time). The lease now store
 round. `api/pnl.ts` and `api/stats.ts` get `maxDuration: 60`.
 Known gap, not fixed: a transaction indexed before a new stock index was listed by Bankr is never re-read for that
 index (it is keyed by hash). Not seen so far (3M's trades only touch 3M); the balance check would flag it.
+
+## 28. Feed cards: less to read, one number, one bar, one button (27 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit: the Feed "is very text heavy… many of that is just redundant text which can be avoided. Make it
+actionable, only the necessary information." A Maybe card carried eight blocks of text on the move side alone.
+Designed first on the canvas (boards C1–C5), approved by Ramit, then built.
+
+**What a card shows now.**
+
+- **Story side:** theme, source and age on one line; the headline; the tickers; then two lines that need no click:
+  *Source says* (the first fact, else the summary) and *Our read · AI* (the first opinion), each cut at two lines;
+  a *Source ↗* link. Ramit asked for these two to be visible without a click, so the "Facts & our read" toggle is gone.
+- **Move side:** a short label (An index fits / No index fits yet / Loose fit / Close call / Blocked by your rules /
+  Nothing to do), the AI's confidence as three squares with one word, the index or basket name, **one figure**
+  (how much of the index is the story's companies, or how many stocks at what maximum), **one bar** with the story's
+  stocks in ink, and **one button**.
+- **Blocked by the cap:** two bars, the basket at today's cap and at the fix, with the percentage each reaches.
+  Any other block keeps its one-sentence reason, because there is nothing to draw.
+
+**Removed from the card** (all of it was derivable from what remains, or restated the rules):
+the summary paragraph; "Why this index / Why these stocks"; the close-call explanation; the AI's sentence about how
+sure it was and its second choice (the second choice is now the squares' tooltip); the overlap bar; "N indexes not
+offered"; "One signature · no $100 creation minimum"; and "Or build your own index around X" with its related-names
+note. The last one is a real loss of a path: a one-company story no longer offers a head start in Create. Ramit was
+told and can ask for it back as a chip.
+
+**Kept, deliberately.** The legal block under the feed, word for word. The "$100 minimum first buy" line on a
+create card when the bet is smaller, because the button then charges more than the user's stated bet. The
+"not available where you are" line in place of the button. The never-hold strike-through on a story's tickers.
+
+**New behaviour, not only a restyle.**
+
+- A rule changed from a card (the fix button) shows a bar with **Undo**, flashes the changed rule in the strip, and
+  opens the first tab that has stories (Moves, when the fix worked). Undo restores the previous rules and tab.
+- A skipped story leaves a one-line row with **Undo** (the latest one; "Show all N" brings every skipped story back).
+- The bet has three quick amounts ($25 / $50 / $100) next to the typed value.
+- The **Reset** button in the rules editor is removed.
+- The tab note sentence and the page's intro sentence are removed; the freshness line takes the intro's place.
+
+**Phone.** The four rule cells fold into one line ("3 themes · max 30% · $50") beside Edit rules; the card stacks,
+story first; the two lines put their label above the text; type and bars step down a size.
+
+**Not decided.** Whether the fix button should be the signal colour: it spends nothing, but it changes a standing
+rule. Built as signal (as before); Ramit to confirm.
+
