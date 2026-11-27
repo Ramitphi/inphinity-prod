@@ -139,6 +139,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
+| ~19:20 (13:50) | **Indexes as cards (DECISIONS §26; design B1, chosen by Ramit on the canvas).** The Indexes table is now a grid of cards: ticker and name, the 24h chip, dollars held, 24h volume and Strength, the basket drawn as a weighted bar (`BasketBar`, weights from `useIndexWeights`), "What's inside" and a Buy button; sort chips (Most held / Biggest move / Newest); Build your own as the last card with Start with Mag 7 / Start blank. The per-card price line in the design is left out: no price-history source. Not compiled in the session (no packages); checked on the Vercel preview as described in the PR. | draft PR |
 | ~19:40 (14:10) | **Feed cards cut down to what you act on** (asked by Ramit; DECISIONS §28; designed on the canvas as C1–C5 first). Story side: headline, tickers, and two lines shown without a click (source says / our read). Move side: one figure, one bar with the story's stocks in ink, one button. Rules strip folds to one line on a phone. Undo for a rule changed from a card and for a skipped story. No onchain action. | branch `design/feed-visual`; `src/pages/Feed.tsx`, `src/index.css` |
 
 ## Open items
@@ -178,6 +179,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 - [ ] Flow changes (DECISIONS §23): run `bun run check`, `bun run build` and a manual three-step Create walk with `bun scripts/bankr-simulate.ts` on the draft PR before merge; rebase whichever of `design/flow-changes` / `design/visual-restyle` merges second
 - [ ] Design: run `bun run check` and `bun run build` on `design/visual-restyle` and look at the Vercel preview before merging (not run in the session); rebase whichever of it and `design/flow-changes` merges second
 - [ ] App shell (DECISIONS §25): check Safari and Firefox; walk a buy and a create with a connected wallet on the preview (stepper, funding panel and success screen above the pinned row)
+- [ ] Index cards (DECISIONS §26): a per-index price history source, to bring back the small price line; decide whether the one-row header and sentence-case buttons from the design go app-wide
 - [ ] Design: Ramit picks the final signal colour (`--signal` / `--on-signal` in `src/index.css`) and a one-line definition of "Strength"
 - [ ] Create: MetaMask/Blockaid flags the USDC approval to Bankr's `IndexFactory` as high-risk (26 Nov): ask Bankr to request a Blockaid review. (Validating `build-create` before the wallet prompt is done on `staging`: `checkBuildCreate`, review finding H-1.)
 - [ ] Feed cards (DECISIONS §28): run `bun run check` and `bun run build` (not run in the session); Ramit confirms the fix button's colour and whether "build your own around this story" comes back; check a create card, a geo-blocked card and stale news on real data

@@ -1208,6 +1208,44 @@ preview build at 1440×800, 1024×700 and 390×844, then fixed:
 **Still open:** a connected wallet and a real transaction were not walked (the agent does not sign transactions);
 Safari and Firefox were not checked.
 
+## 26. Indexes as cards: the first screen of the visual direction (27 Nov 2026; chosen by Ramit from the design canvas, built as a draft PR)
+
+**Prompt (Ramit, after the ledger restyle and the app shell were on staging):** the UI is text-heavy; move to a
+visual, finance-product UI where it is easy to take the action. A second direction ("B") was drawn on the design
+canvas for five screens. Ramit approved **B1, the Indexes list**, for building; the other four are not approved yet.
+
+**Options weighed for the list:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the table | Dense; compares numbers down a column | Reads as a ledger; the basket is a string of tickers; the action is a small button at the end of a row |
+| **B. Cards with the basket drawn as a bar** | Each index is one block: name, dollars held, direction, and the basket itself as a picture; Buy sits on every card | Fewer indexes per screen; comparing one figure across indexes is slower; needs each index's weights |
+
+**Chosen: B.** What changed, and the decisions inside it:
+
+1. **One card per index:** ticker, name and stock count, the 24h chip, the dollars held in the basket as the large
+   figure, 24h volume and Strength as two small figures, the basket bar, then "What's inside" and **Buy**.
+2. **The basket bar** has a segment per stock, as wide as its target weight, largest first, in three fills (ink,
+   paper, grey) so neighbours stay apart without colour. A ticker is printed on segments of 9% or more. Weights come
+   from each index's detail call (`useIndexWeights`, first 12 cards, shared cache with the index page). Until a card's
+   weights arrive it shows the list's ticker preview as equal dashed segments, which reads as "not to scale".
+3. **Buy on every card** takes the signal colour. This relaxes rule 2 of `design/DESIGN.md`: the signal colour now
+   means "this spends money or commits", and a list may repeat it. It still never marks a selected state.
+4. **Sort:** Most held (default), Biggest move, Newest. The list used to arrive strongest-first; "most held" is the
+   order a buyer expects, and Strength is still on each card.
+5. **Build your own is the last card,** drawn as an empty basket, with two ways in: Start with Mag 7 (a Create link
+   with the seven stocks at equal weight) and Start blank. The signal button in the page head is gone.
+6. **Words:** the headline is one line and the intro paragraph is gone; its one fact not already in the note under
+   the list (an index can always be redeemed for its stocks) moved into that note. Card labels are sentence case in
+   the text face; mono is kept for tickers and figures.
+
+**Left out on purpose:** the small price line on each card in the design. The app has no per-index price history to
+draw it from (the P&L index of §27 is per wallet), and a made-up line would be a false figure. It returns when there
+is a source.
+
+**Not changed:** the header and tab bar (the design draws a one-row header; that is an app-wide change and waits for
+the other screens), button type (still mono capitals, as on every other page), and the index page itself.
+
 ## 27. Profit and loss from onchain data, indexed into Vercel Postgres (17 Nov 2026; decided. Rebuilt on `staging` 26 Nov)
 
 **Ramit:** how are prices fed, and how is P&L measured? What if I keep each trade in a DB and calculate from that, or
