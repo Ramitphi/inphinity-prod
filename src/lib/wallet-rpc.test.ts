@@ -1,7 +1,7 @@
 /**
  * WalletConnect gets its RPC URL from our wagmi transports (wagmi's walletConnect connector → extractRpcUrls →
  * rpcMap), and its HttpConnection throws on anything but an absolute http(s) URL. A relative `/api/rpc` made every
- * WalletConnect connection fail right after the wallet approved (DECISIONS §28).
+ * WalletConnect connection fail right after the wallet approved (DECISIONS §29).
  */
 import { describe, expect, test } from 'bun:test'
 import { extractRpcUrls } from '@wagmi/core'

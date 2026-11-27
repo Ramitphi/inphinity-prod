@@ -60,6 +60,16 @@ The app is one fixed frame, not a page that scrolls. At 961px wide and 600px tal
 - The Feed pins your rules and the Moves / Maybe / News tabs; stories scroll under them.
 - Phones and short windows scroll as a document; only the tab bar stays in view.
 
+## Visual direction (from 27 Nov; DECISIONS §26)
+
+The ledger look read as text-heavy. The direction from here: show, don't list. Built so far: the Indexes list.
+
+- A basket is drawn, not written: one bar, a segment per stock, as wide as its weight (`BasketBar`).
+- The signal colour means "this spends money or commits". A list may repeat it (Buy on every card). It still never
+  marks a selected state. This replaces "one per screen" in rule 2.
+- Labels inside cards are sentence case in the text face. Mono is for tickers and figures.
+- No made-up figures: a chart is drawn only where there is data for it.
+
 ## Screen decisions
 
 **Indexes** — the list is the page; one headline, then the table. Column `NAV` is renamed `Total NAV` (the
@@ -76,9 +86,13 @@ holders). The permanent-fee warning is the ink bar. The final button names the t
 
 **Portfolio** — no signal colour. One total, holdings table, a creator block (fee, earnings), a ledger.
 
-**Feed** — the rules are a four-cell strip at the top. A card is story left, move right; the move side ends in
-one signal action and always offers a way to decline. Blocked is an ink header, not red. The AI disclaimer is
-one line under the feed.
+**Feed** (from 27 Nov; DECISIONS §28) — the rules are a four-cell strip at the top (one line on a phone). A card
+is story left, move right (stacked on a phone). The story is a headline, tickers and two short lines shown without
+a click: what the source says, and our read (marked AI), each cut at two lines. The move is one figure, the basket
+as one bar with the story's stocks in ink, and one button. No paragraph on the move side. The signal button is the
+one that spends money or changes a standing rule; a loose fit gets an outlined button. How sure the AI was is three
+squares. Blocked by the cap is drawn as two bars (how full the basket gets now, and with the fix). A rule changed
+from a card and a skipped story can each be undone. The AI disclaimer is one block under the feed.
 
 ## Behaviour changes (separate PR)
 

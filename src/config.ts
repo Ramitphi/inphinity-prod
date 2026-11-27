@@ -43,7 +43,7 @@ export const config = createConfig({
       // Absolute on purpose: wagmi's walletConnect connector hands this transport's URL to WalletConnect as its RPC
       // (extractRpcUrls → rpcMap), and WalletConnect's HttpConnection throws on a relative URL ("Provided URL is not
       // compatible with HTTP connection: /api/rpc") right after the wallet approves, so no WalletConnect wallet could
-      // ever connect (DECISIONS §28).
+      // ever connect (DECISIONS §29).
       http(`${origin}/api/rpc`, { batch: { batchSize: RPC_MAX_BATCH }, methods: { include: [...RPC_READ_METHODS] } }),
       http(undefined, { batch: true }),
     ]),

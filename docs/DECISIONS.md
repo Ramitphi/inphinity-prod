@@ -1208,6 +1208,44 @@ preview build at 1440×800, 1024×700 and 390×844, then fixed:
 **Still open:** a connected wallet and a real transaction were not walked (the agent does not sign transactions);
 Safari and Firefox were not checked.
 
+## 26. Indexes as cards: the first screen of the visual direction (27 Nov 2026; chosen by Ramit from the design canvas, built as a draft PR)
+
+**Prompt (Ramit, after the ledger restyle and the app shell were on staging):** the UI is text-heavy; move to a
+visual, finance-product UI where it is easy to take the action. A second direction ("B") was drawn on the design
+canvas for five screens. Ramit approved **B1, the Indexes list**, for building; the other four are not approved yet.
+
+**Options weighed for the list:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the table | Dense; compares numbers down a column | Reads as a ledger; the basket is a string of tickers; the action is a small button at the end of a row |
+| **B. Cards with the basket drawn as a bar** | Each index is one block: name, dollars held, direction, and the basket itself as a picture; Buy sits on every card | Fewer indexes per screen; comparing one figure across indexes is slower; needs each index's weights |
+
+**Chosen: B.** What changed, and the decisions inside it:
+
+1. **One card per index:** ticker, name and stock count, the 24h chip, the dollars held in the basket as the large
+   figure, 24h volume and Strength as two small figures, the basket bar, then "What's inside" and **Buy**.
+2. **The basket bar** has a segment per stock, as wide as its target weight, largest first, in three fills (ink,
+   paper, grey) so neighbours stay apart without colour. A ticker is printed on segments of 9% or more. Weights come
+   from each index's detail call (`useIndexWeights`, first 12 cards, shared cache with the index page). Until a card's
+   weights arrive it shows the list's ticker preview as equal dashed segments, which reads as "not to scale".
+3. **Buy on every card** takes the signal colour. This relaxes rule 2 of `design/DESIGN.md`: the signal colour now
+   means "this spends money or commits", and a list may repeat it. It still never marks a selected state.
+4. **Sort:** Most held (default), Biggest move, Newest. The list used to arrive strongest-first; "most held" is the
+   order a buyer expects, and Strength is still on each card.
+5. **Build your own is the last card,** drawn as an empty basket, with two ways in: Start with Mag 7 (a Create link
+   with the seven stocks at equal weight) and Start blank. The signal button in the page head is gone.
+6. **Words:** the headline is one line and the intro paragraph is gone; its one fact not already in the note under
+   the list (an index can always be redeemed for its stocks) moved into that note. Card labels are sentence case in
+   the text face; mono is kept for tickers and figures.
+
+**Left out on purpose:** the small price line on each card in the design. The app has no per-index price history to
+draw it from (the P&L index of §27 is per wallet), and a made-up line would be a false figure. It returns when there
+is a source.
+
+**Not changed:** the header and tab bar (the design draws a one-row header; that is an app-wide change and waits for
+the other screens), button type (still mono capitals, as on every other page), and the index page itself.
+
 ## 27. Profit and loss from onchain data, indexed into Vercel Postgres (17 Nov 2026; decided. Rebuilt on `staging` 26 Nov)
 
 **Ramit:** how are prices fed, and how is P&L measured? What if I keep each trade in a DB and calculate from that, or
@@ -1293,7 +1331,51 @@ round. `api/pnl.ts` and `api/stats.ts` get `maxDuration: 60`.
 Known gap, not fixed: a transaction indexed before a new stock index was listed by Bankr is never re-read for that
 index (it is keyed by hash). Not seen so far (3M's trades only touch 3M); the balance check would flag it.
 
-## 28. WalletConnect from a phone browser (27 Nov 2026; reported by Ramit, built as a draft PR)
+## 28. Feed cards: less to read, one number, one bar, one button (27 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit: the Feed "is very text heavy… many of that is just redundant text which can be avoided. Make it
+actionable, only the necessary information." A Maybe card carried eight blocks of text on the move side alone.
+Designed first on the canvas (boards C1–C5), approved by Ramit, then built.
+
+**What a card shows now.**
+
+- **Story side:** theme, source and age on one line; the headline; the tickers; then two lines that need no click:
+  *Source says* (the first fact, else the summary) and *Our read · AI* (the first opinion), each cut at two lines;
+  a *Source ↗* link. Ramit asked for these two to be visible without a click, so the "Facts & our read" toggle is gone.
+- **Move side:** a short label (An index fits / No index fits yet / Loose fit / Close call / Blocked by your rules /
+  Nothing to do), the AI's confidence as three squares with one word, the index or basket name, **one figure**
+  (how much of the index is the story's companies, or how many stocks at what maximum), **one bar** with the story's
+  stocks in ink, and **one button**.
+- **Blocked by the cap:** two bars, the basket at today's cap and at the fix, with the percentage each reaches.
+  Any other block keeps its one-sentence reason, because there is nothing to draw.
+
+**Removed from the card** (all of it was derivable from what remains, or restated the rules):
+the summary paragraph; "Why this index / Why these stocks"; the close-call explanation; the AI's sentence about how
+sure it was and its second choice (the second choice is now the squares' tooltip); the overlap bar; "N indexes not
+offered"; "One signature · no $100 creation minimum"; and "Or build your own index around X" with its related-names
+note. The last one is a real loss of a path: a one-company story no longer offers a head start in Create. Ramit was
+told and can ask for it back as a chip.
+
+**Kept, deliberately.** The legal block under the feed, word for word. The "$100 minimum first buy" line on a
+create card when the bet is smaller, because the button then charges more than the user's stated bet. The
+"not available where you are" line in place of the button. The never-hold strike-through on a story's tickers.
+
+**New behaviour, not only a restyle.**
+
+- A rule changed from a card (the fix button) shows a bar with **Undo**, flashes the changed rule in the strip, and
+  opens the first tab that has stories (Moves, when the fix worked). Undo restores the previous rules and tab.
+- A skipped story leaves a one-line row with **Undo** (the latest one; "Show all N" brings every skipped story back).
+- The bet has three quick amounts ($25 / $50 / $100) next to the typed value.
+- The **Reset** button in the rules editor is removed.
+- The tab note sentence and the page's intro sentence are removed; the freshness line takes the intro's place.
+
+**Phone.** The four rule cells fold into one line ("3 themes · max 30% · $50") beside Edit rules; the card stacks,
+story first; the two lines put their label above the text; type and bars step down a size.
+
+**Not decided.** Whether the fix button should be the signal colour: it spends nothing, but it changes a standing
+rule. Built as signal (as before); Ramit to confirm.
+
+## 29. WalletConnect from a phone browser (27 Nov 2026; reported by Ramit, built as a draft PR)
 
 **Report:** connecting a wallet through WalletConnect from a phone browser doesn't work.
 
