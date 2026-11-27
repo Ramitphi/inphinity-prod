@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { type Address } from 'viem'
 import { Link } from '../lib/router'
 import { EXPLORER, bps, short, ticker, units, usdK, usdN } from '../lib/format'
-import { useIndex, useIndexes, useIndexWeights, useShareBalance } from '../hooks/bankr'
+import { useIndex, useIndexes, useIndexWeights, useNavHistory, useShareBalance, type NavRange } from '../hooks/bankr'
 import { BasketBar, Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
@@ -181,6 +181,7 @@ export function IndexPage({ address }: { address: string }) {
       {!d.status.marketOpen && d.stockBearing && !d.status.navStale && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
       )}
+      <NavChart address={d.address} createdAt={d.createdAt} />
       <section className="ix-sect">
         <div className="ix-h"><span>What one token holds</span><span className="ix-k">Each block is a stock, sized by its share</span></div>
         <BasketMap parts={active} />
@@ -290,5 +291,56 @@ function BasketMap({ parts }: { parts: IndexDetail['components'] }) {
         </div>
       ))}
     </div>
+  )
+}
+
+const RANGES: { id: NavRange; label: string; span: string }[] = [
+  { id: 'hours', label: 'Hourly', span: 'last 48 hours' },
+  { id: 'days', label: 'Daily', span: 'last 60 days' },
+]
+const when = (t: number, range: NavRange) => new Date(t).toLocaleString('en-GB', range === 'hours' ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+
+/**
+ * NAV per token as a line: hourly for 48 hours or daily for up to 60 days, read onchain (useNavHistory). Shows the
+ * low and high of the range and its first and last times; with fewer than two points it says so instead of drawing.
+ */
+function NavChart({ address, createdAt }: { address: Address; createdAt: string }) {
+  const [range, setRange] = useState<NavRange>('hours')
+  const q = useNavHistory(address, createdAt, range)
+  const pts = q.data ?? []
+  const W = 600
+  const H = 160
+  const lo = Math.min(...pts.map((p) => p.nav))
+  const hi = Math.max(...pts.map((p) => p.nav))
+  const pad = (hi - lo || hi * 0.01 || 1) * 0.12
+  const x = (i: number) => (pts.length > 1 ? (i / (pts.length - 1)) * W : W / 2)
+  const y = (v: number) => H - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * H
+  const first = pts[0]
+  const last = pts[pts.length - 1]
+  const move = first && last && first.nav > 0 ? ((last.nav - first.nav) / first.nav) * 100 : undefined
+  return (
+    <section className="ix-sect ix-chart" data-testid="nav-chart">
+      <div className="ix-h">
+        <span>Price per token {move !== undefined && pts.length > 1 && <span className="ix-k" data-testid="nav-chart-move">{move >= 0 ? '▲ +' : '▼ −'}{Math.abs(move).toFixed(2)}% over this chart</span>}</span>
+        <div className="chips ix-range" role="group" aria-label="Chart range">
+          {RANGES.map((r) => <button key={r.id} type="button" className={`chip ${range === r.id ? 'on' : ''}`} aria-pressed={range === r.id} data-testid={`nav-range-${r.id}`} onClick={() => setRange(r.id)}>{r.label}</button>)}
+        </div>
+      </div>
+      {q.isLoading ? <div className="ix-plot"><span className="skel" style={{ display: 'block', width: '100%', height: '100%' }} /></div>
+        : pts.length < 2 ? <div className="ix-plot ix-noplot" data-testid="nav-chart-empty">{q.error ? 'Couldn’t read the price history from Base right now.' : 'Not enough history to draw yet.'}</div>
+          : (
+            <>
+              <div className="ix-plot">
+                <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+                  aria-label={`NAV per token, ${RANGES.find((r) => r.id === range)!.span}: from ${usdN(first.nav)} to ${usdN(last.nav)}, low ${usdN(lo)}, high ${usdN(hi)}`}>
+                  <polyline points={pts.map((p, i) => `${x(i).toFixed(1)},${y(p.nav).toFixed(1)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                </svg>
+                <span className="ix-hi">{usdN(hi)}</span>
+                <span className="ix-lo">{usdN(lo)}</span>
+              </div>
+              <div className="ix-axis"><span>{when(first.t, range)}</span><span>{pts.length} points · read onchain</span><span>{when(last.t, range)}</span></div>
+            </>
+          )}
+    </section>
   )
 }

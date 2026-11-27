@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useAccount, useBalance, useGasPrice, useReadContract, useReadContracts } from 'wagmi'
+import { useAccount, useBalance, useGasPrice, usePublicClient, useReadContract, useReadContracts } from 'wagmi'
 import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address } from 'viem'
 import { appChain } from '../config'
 import { BANKR, bankrApi, hookAbi, isBankrPool, lensAbi, vaultAbi, type IndexSummary } from '../lib/bankr'
@@ -126,6 +126,48 @@ export function useIndexWeights(list: IndexSummary[] | undefined) {
     if (d) weights.set(i.address.toLowerCase(), d.components.filter((c) => c.targetBps > 0).map((c) => ({ symbol: c.symbol, bps: c.targetBps })))
   })
   return weights
+}
+
+export type NavRange = 'hours' | 'days'
+export type NavPoint = { t: number; nav: number }
+/** Base produces a block every 2 seconds, so a time in the past maps to a block without a lookup. */
+const BLOCK_SECONDS = 2
+const NAV_RANGES: Record<NavRange, { stepSeconds: number; points: number }> = {
+  hours: { stepSeconds: 3600, points: 48 },
+  days: { stepSeconds: 86_400, points: 60 },
+}
+
+/**
+ * NAV per token over time, read from the chain: Bankr's IndexLens `navUsdE18` asked at past blocks (Bankr's API has
+ * no history). One point an hour for the last 48 hours, or one a day for up to 60 days, never before the index was
+ * created. The calls go out as one JSON-RPC batch. A point is dropped when the lens could not price the whole basket
+ * at that block (`complete` false) or the call fails, so the line never shows a made-up value.
+ */
+export function useNavHistory(address: Address, createdAt: string, range: NavRange) {
+  const client = usePublicClient({ chainId })
+  return useQuery({
+    queryKey: ['nav-history', address.toLowerCase(), range],
+    enabled: !!client,
+    staleTime: 10 * 60_000,
+    retry: 1,
+    queryFn: async (): Promise<NavPoint[]> => {
+      const { stepSeconds, points } = NAV_RANGES[range]
+      const head = await client!.getBlockNumber()
+      const now = Date.now()
+      const ageSeconds = Math.max(0, (now - (Date.parse(createdAt) || now)) / 1000)
+      const n = Math.min(points, Math.floor(ageSeconds / stepSeconds))
+      const read = await Promise.all(Array.from({ length: n + 1 }, (_, i) => n - i).map(async (back): Promise<NavPoint | null> => {
+        try {
+          const r = await client!.readContract({
+            address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [address],
+            blockNumber: head - BigInt(Math.round((back * stepSeconds) / BLOCK_SECONDS)),
+          })
+          return r[3] && r[2] > 0n ? { t: now - back * stepSeconds * 1000, nav: Number(r[2]) / 1e18 } : null
+        } catch { return null }
+      }))
+      return read.filter((x): x is NavPoint => x !== null)
+    },
+  })
 }
 
 export function useIndex(address: string | undefined) {

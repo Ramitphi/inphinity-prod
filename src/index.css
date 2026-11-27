@@ -303,6 +303,16 @@ main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44p
 .ix-sect { margin-top: 20px; }
 .ix-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; font: 600 16px var(--sans); }
 .ix-k { font: 400 13px var(--sans); color: var(--muted); }
+.ix-chart .ix-h { align-items: center; }
+.chips.ix-range { margin: 0; gap: 0; }
+.chips.ix-range .chip + .chip { margin-left: -1px; }
+.ix-plot { position: relative; height: 160px; border: var(--rule); }
+.ix-plot svg { display: block; width: 100%; height: 100%; color: var(--ink); }
+.ix-noplot { display: flex; align-items: center; justify-content: center; border-style: dashed; font: 400 14px var(--sans); color: var(--muted); }
+.ix-hi, .ix-lo { position: absolute; right: 0; padding: 2px 6px; background: var(--paper); font: 700 11px var(--mono); }
+.ix-hi { top: 0; border-left: var(--rule); border-bottom: var(--rule); }
+.ix-lo { bottom: 0; border-left: var(--rule); border-top: var(--rule); }
+.ix-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font: 400 12px var(--sans); color: var(--muted); }
 .ix-map { display: flex; flex-direction: column; height: 240px; border: var(--rule); }
 .ix-map-row { display: flex; flex-basis: 0; min-height: 64px; border-bottom: var(--rule); }
 .ix-map-row:last-child { border-bottom: 0; }
@@ -351,6 +361,7 @@ main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44p
 @media (max-width: 760px) {
   .ix-hero { gap: 12px; margin-bottom: 14px; }
   .ix-map { height: 200px; }
+  .ix-plot { height: 120px; }
   .ix-blk { padding: 8px; }
   .ix-blk i { font-size: 16px; }
   .ix-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

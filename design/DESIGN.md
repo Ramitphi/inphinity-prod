@@ -87,7 +87,8 @@ holders). The permanent-fee warning is the ink bar. The final button names the t
 **Index page** (from 28 Nov; DECISIONS §31; canvas B2) — ticker and NAV per token on top; the basket as a map,
 a block per stock sized by its share; four facts as large words; the creator's description and the full table
 folded away. The ticket has four quick amounts, shows where the money goes as a bar in dollars, and its button names
-the amount. Under 961px the ticket follows the map. No chart until there is price history.
+the amount. Under 961px the ticket follows the map. The price chart is one ink line, hourly or daily, read onchain,
+with its low, high and end times printed; no fill, no colour for direction.
 
 **Portfolio** — no signal colour. One total, holdings table, a creator block (fee, earnings), a ledger.
 

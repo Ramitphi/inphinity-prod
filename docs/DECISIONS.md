@@ -1456,8 +1456,17 @@ description, a stats strip, a table and a spec box.
 the ticket is about one screen down instead of two and a half. The pinned "Buy or sell" bar only shows while the
 price and map are on screen.
 
-**Not built from B2:** the price chart and its 1D / 1W / 1M / All switch. The app has no price history for an
-index; a drawn line would be a made-up figure.
+**Price chart (added the same night, asked by Ramit).** Bankr's API has no history (its `/history`, `/chart`,
+`/candles`, `/prices` and `/snapshots` paths all answer 404), but the chain does: `IndexLens.navUsdE18(vault)` asked
+at a past block returns the NAV per token then. Checked for COMPUTE through `/api/rpc` and Base's public RPC, with
+the same answers 1 hour, 1 day, 7 days and 14 days back (about 300 ms a read). The page draws that as a line with
+two ranges: **Hourly** (one point an hour, last 48 hours) and **Daily** (one a day, up to 60 days, never before the
+index was created). The points go out as one JSON-RPC batch; a point where the lens could not price the whole
+basket is dropped, not guessed. The chart states its own low, high, first and last time and the move across it.
+
+**Open with Bankr:** the API's `change24hPct` for COMPUTE was +2.57% while the lens NAV moved +0.40% over the same
+24 hours (1.3029 → 1.3082). The chart labels its move "over this chart" so it is not read as the 24h chip. Ramit is
+asking Bankr how `change24hPct` is worked out and whether a history endpoint exists.
 
 **Kept unchanged:** every alert and notice (paused, stale prices, not stock-only, market closed), the ticket's
 checks, steps, eligibility box and notes, and the Redeem-only fallbacks.
