@@ -84,6 +84,11 @@ one-line status instead of the box (display only: the attestation logic and its 
 tiles show depth. Weights use steppers and a dither bar. The fee split is shown as three rows (Bankr / you /
 holders). The permanent-fee warning is the ink bar. The final button names the thing: Create TICKER onchain.
 
+**Index page** (from 28 Nov; DECISIONS §31; canvas B2) — ticker and NAV per token on top; the basket as a map,
+a block per stock sized by its share; four facts as large words; the creator's description and the full table
+folded away. The ticket has four quick amounts, shows where the money goes as a bar in dollars, and its button names
+the amount. Under 961px the ticket follows the map. No chart until there is price history.
+
 **Portfolio** — no signal colour. One total, holdings table, a creator block (fee, earnings), a ledger.
 
 **Feed** (from 27 Nov; DECISIONS §28) — the rules are a four-cell strip at the top (one line on a phone). A card

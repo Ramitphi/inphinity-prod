@@ -294,6 +294,69 @@ main.body a.icard-id { display: flex; flex-direction: column; gap: 2px; min-widt
 .icard-build-title { margin-bottom: 6px; font: 600 22px var(--sans); letter-spacing: -.02em; }
 .icard .skel { display: block; }
 /* Basket bar: a segment per stock, as wide as its weight. Three fills in turn keep neighbours apart without colour. */
+/* Index page (design canvas B2; DECISIONS §31): price, the basket as a map, four facts; the ticket beside it. */
+main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44px; font: 400 14px var(--sans); color: var(--muted); text-decoration: none; }
+.ix-hero { align-items: flex-end; margin-bottom: 20px; }
+.hero h2.title.ix-sym { margin: 0 0 6px; font: 700 clamp(2.25rem, 4.5vw, 3.5rem)/1 var(--mono); letter-spacing: -.02em; }
+.ix-name { font: 400 15px var(--sans); color: var(--muted); }
+.ix-chg { display: flex; align-items: center; gap: 8px; font: 400 13px var(--sans); color: var(--muted); }
+.ix-sect { margin-top: 20px; }
+.ix-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; font: 600 16px var(--sans); }
+.ix-k { font: 400 13px var(--sans); color: var(--muted); }
+.ix-map { display: flex; flex-direction: column; height: 240px; border: var(--rule); }
+.ix-map-row { display: flex; flex-basis: 0; min-height: 64px; border-bottom: var(--rule); }
+.ix-map-row:last-child { border-bottom: 0; }
+.ix-blk { flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 10px 12px; border-right: var(--rule); }
+.ix-blk:last-child { border-right: 0; }
+.ix-blk.f0 { background: var(--ink); color: #fff; border-right-color: #fff; }
+.ix-blk.f1 { background: var(--paper); }
+.ix-blk.f2 { background: #d9d9d6; }
+.ix-blk b { font: 700 14px var(--mono); }
+.ix-blk span { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.ix-blk i { font: 700 20px var(--mono); font-style: normal; }
+.ix-blk em { font: 400 12px var(--mono); font-style: normal; opacity: .75; }
+.ix-blk u { font: 700 11px var(--mono); text-decoration: none; text-transform: uppercase; }
+.ix-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: var(--rule); margin-top: 20px; }
+.ix-facts > div { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-right: var(--rule); min-width: 0; }
+.ix-facts > div:last-child { border-right: 0; }
+.ix-facts b { font: 700 22px var(--mono); line-height: 1.1; overflow-wrap: anywhere; }
+.ix-facts span { font: 400 13px/1.35 var(--sans); color: var(--muted); }
+.ix-fold { margin-top: 12px; border: var(--rule); }
+.ix-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 48px; padding: 0 16px; font: 600 15px var(--sans); cursor: pointer; list-style: none; }
+.ix-fold > summary::-webkit-details-marker { display: none; }
+.ix-fold > summary::after { content: '+'; margin-left: auto; font: 400 20px var(--mono); }
+.ix-fold[open] > summary::after { content: '−'; }
+.ix-fold[open] > summary { border-bottom: var(--rule); }
+.ix-fold > summary span { font: 400 13px var(--sans); color: var(--muted); }
+.ix-fold > :not(summary) { margin: 16px; }
+.ix-desc { font: 400 15px/1.5 var(--sans); white-space: pre-line; color: var(--body2); max-width: 44rem; }
+.chips.quick { margin: 8px 0 4px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.chips.quick .chip { min-height: 44px; padding: 0; font-size: 13px; }
+.goes { margin: 14px 0; }
+.goes-h { margin-bottom: 6px; font: 600 13px var(--sans); }
+.goes-h span { font-weight: 400; color: var(--muted); }
+.goes-bar { display: flex; height: 48px; border: var(--rule); }
+.goes-bar span { flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-right: var(--rule); font: 700 11px var(--mono); }
+.goes-bar span:last-child { border-right: 0; }
+.goes-bar .f0 { background: var(--ink); color: #fff; border-right-color: #fff; } .goes-bar .f1 { background: var(--paper); } .goes-bar .f2 { background: #d9d9d6; }
+.goes-bar i { font-style: normal; font-weight: 400; }
+@media (max-width: 960px) {
+  /* One column: price and the basket, then the ticket, then the facts and the fine print. */
+  .panes.ix { display: flex; flex-direction: column; }
+  .panes.ix > .pane:not(.aside) { display: contents; }
+  .ix-top { order: 1; }
+  .panes.ix > .pane.aside { order: 2; margin: 24px calc(-1 * var(--pad)) 0; border-bottom: var(--rule); }
+  .ix-rest { order: 3; }
+}
+@media (max-width: 760px) {
+  .ix-hero { gap: 12px; margin-bottom: 14px; }
+  .ix-map { height: 200px; }
+  .ix-blk { padding: 8px; }
+  .ix-blk i { font-size: 16px; }
+  .ix-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ix-facts > div:nth-child(2) { border-right: 0; }
+  .ix-facts > div:nth-child(-n+2) { border-bottom: var(--rule); }
+}
 .bbar { display: flex; height: 40px; border: var(--rule); overflow: hidden; }
 .bbar span { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; border-right: var(--rule); font: 700 11px var(--mono); }
 .bbar span:last-child { border-right: 0; }

@@ -141,32 +141,24 @@ export function IndexPage({ address }: { address: string }) {
   const mode = d.rebalance.mode === 'auto' ? `Auto (${d.rebalance.rule === 'drift' ? `on ${bps(d.rebalance.driftBps)} drift` : 'monthly'})` : MODE[d.rebalance.mode]
   const active = d.components.filter((c) => c.lifecycle === 'active')
   const position = shares.data !== undefined && d.navPerShareUsd !== null ? (Number(shares.data) / 1e18) * d.navPerShareUsd : undefined
+  const reb = d.rebalance.mode === 'auto'
+    ? { word: d.rebalance.rule === 'drift' ? `${bps(d.rebalance.driftBps)} drift` : 'Monthly', text: 'rebalanced back to target, announced 48h ahead' }
+    : d.rebalance.mode === 'manual' ? { word: 'Manual', text: 'rebalanced when the creator proposes, announced 48h ahead' }
+      : { word: 'Off', text: 'no rebalancing: the weights drift with prices' }
   return (
-    <div className="panes">
+    <div className="panes ix">
       <div className="pane">
-      <div className="eyebrow"><Link to="/">Indexes</Link> / {d.symbol}</div>
-      <div className="hero">
+      <div className="ix-top">
+      <Link to="/" className="ix-back" data-testid="back-to-indexes">← All indexes</Link>
+      <div className="hero ix-hero">
         <div>
-          <h2 className="title">{d.name} {d.name !== d.symbol && <span className="tag ink" style={{ verticalAlign: 'middle', letterSpacing: '.04em' }}>{d.symbol}</span>}</h2>
-          <div className="eyebrow">{active.length} tokenized stocks · rebalancing: {mode}</div>
+          <h2 className="title ix-sym">{d.symbol}</h2>
+          <div className="ix-name">{d.name !== d.symbol && <>{d.name} · </>}{active.length} tokenized stocks in one token</div>
         </div>
         <div className="hero-fig">
-          <div className="eyebrow">NAV per token</div>
           <Num big value={usdN(d.navPerShareUsd)} />
-          <Change v={d.change24hPct ?? undefined} />
+          <div className="ix-chg"><Change v={d.change24hPct ?? undefined} /> <span>24h · NAV per token</span></div>
         </div>
-      </div>
-      {d.description && (
-        <div className="sub" style={{ whiteSpace: 'pre-line' }} data-testid="creator-description">
-          <span className="eyebrow" style={{ display: 'block', marginBottom: 4 }}>From the index's creator, not Inphinity</span>
-          {d.description}
-        </div>
-      )}
-      <div className="navbig">
-        <div className="stat">Total NAV<b>{usdK(d.navUsd)}</b></div>
-        <div className="stat">Volume 24h<b>{usdK(d.vol24hUsd)}</b></div>
-        <div className="stat">Index fee<b>{bps(d.feeBps)}</b></div>
-        <div className="stat" title="Largest trade the basket takes at 2% price impact">Strength<b>{usdK(d.strengthUsd)}</b></div>
       </div>
       {tradable && d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
       {tradable && d.status.sellsBlocked && <div className="alert">Sells are paused: {d.status.sellsBlocked}. Redeeming still works.</div>}
@@ -189,7 +181,28 @@ export function IndexPage({ address }: { address: string }) {
       {!d.status.marketOpen && d.stockBearing && !d.status.navStale && (
         <div className="info">US market closed: stocks are priced from 24-hour-market quotes (or, at weekends, their own onchain pools). Trades still fill within each stock's off-hours price band.</div>
       )}
-          <div className="eyebrow sect">A / what one token holds</div>
+      <section className="ix-sect">
+        <div className="ix-h"><span>What one token holds</span><span className="ix-k">Each block is a stock, sized by its share</span></div>
+        <BasketMap parts={active} />
+      </section>
+        {/* Phones: the ticket sits below the holdings, so a bar that stays in view jumps to it. */}
+        <a href="#trade" className="btn signal jump" data-testid="jump-to-trade">{tradable ? `Buy or sell ${d.symbol}` : `Redeem ${d.symbol}`} ↓</a>
+      </div>
+      <div className="ix-rest">
+      <div className="ix-facts">
+        <div><b>{reb.word}</b><span>{reb.text}</span></div>
+        <div><b>{bps(d.feeBps)}</b><span>fee on each buy and sell</span></div>
+        <div><b>Free</b><span>to redeem for the stocks, anytime</span></div>
+        <div><b>{usdK(d.navUsd)}</b><span>held in the basket · <a href={`${EXPLORER}/token/${d.address}`} target="_blank" rel="noopener noreferrer">contract ↗</a></span></div>
+      </div>
+      {d.description && (
+        <details className="ix-fold" data-testid="creator-description">
+          <summary>About this index <span>from its creator, not Inphinity</span></summary>
+          <div className="ix-desc">{d.description}</div>
+        </details>
+      )}
+      <details className="ix-fold" data-testid="index-details">
+        <summary>Weights, prices and how it works</summary>
           <table className="board">
             <thead><tr><th className="no hide-sm">No.</th><th>Token</th><th className="r">Target</th><th className="r">Now</th><th className="hide-sm">Share of basket</th><th className="r hide-sm">Price</th><th className="r">Value</th></tr></thead>
             <tbody>
@@ -212,10 +225,12 @@ export function IndexPage({ address }: { address: string }) {
               ))}
             </tbody>
           </table>
-          <div className="box" style={{ marginTop: 28 }}>
-            <h3><span>B / how this index works</span></h3>
+          <div className="box" style={{ marginTop: 20 }}>
+            <h3><span>How this index works</span></h3>
             <div className="in">
               <KV k="Rebalancing">{mode}</KV>
+              <KV k="Volume 24h">{usdK(d.vol24hUsd)}</KV>
+              <KV k="Strength"><span title="Largest trade the basket takes at 2% price impact">{usdK(d.strengthUsd)}</span></KV>
               <KV k="Fee split">Bankr {bps(d.fees.bankrBps)} · creator {bps(d.fees.creatorBps)} · holders {bps(d.fees.holdersBps)}</KV>
               <KV k="Creator"><a href={`${EXPLORER}/address/${d.creator}`} target="_blank" rel="noopener noreferrer">{short(d.creator)}</a></KV>
               <KV k="Contract"><a href={`${EXPLORER}/token/${d.address}`} target="_blank" rel="noopener noreferrer">{short(d.address)} ↗</a></KV>
@@ -226,8 +241,8 @@ export function IndexPage({ address }: { address: string }) {
               </div>
             </div>
           </div>
-        {/* Phones: the ticket sits below the holdings, so a bar that stays in view jumps to it. */}
-        <a href="#trade" className="btn signal jump" data-testid="jump-to-trade">{tradable ? `Buy or sell ${d.symbol}` : `Redeem ${d.symbol}`} ↓</a>
+      </details>
+      </div>
       </div>
         <div className="pane side aside" id="trade">
           {tradable ? <TradeBox detail={d} /> : <RedeemBox index={d.address} symbol={d.symbol} decimals={18} />}
@@ -239,6 +254,41 @@ export function IndexPage({ address }: { address: string }) {
             </div>
           </div>
         </div>
+    </div>
+  )
+}
+
+/**
+ * The basket as a picture: a block per stock, as large as its current share. Two or three rows, largest first, each
+ * row as tall as the share it holds.
+ */
+function BasketMap({ parts }: { parts: IndexDetail['components'] }) {
+  const list = [...parts].filter((c) => c.currentBps > 0).sort((a, b) => b.currentBps - a.currentBps)
+  if (list.length === 0) return <div className="empty">No holdings to show yet.</div>
+  const total = list.reduce((n, c) => n + c.currentBps, 0)
+  const want = list.length <= 3 ? 1 : list.length <= 8 ? 2 : 3
+  const rows: (typeof list)[] = []
+  let row: typeof list = []
+  let acc = 0
+  for (const c of list) {
+    row.push(c); acc += c.currentBps
+    if (rows.length < want - 1 && acc >= (total / want) * (rows.length + 1)) { rows.push(row); row = [] }
+  }
+  if (row.length) rows.push(row)
+  let n = 0
+  return (
+    <div className="ix-map" data-testid="basket-map" role="img" aria-label={`Basket: ${list.map((c) => `${c.isStock ? ticker(c.symbol) : c.symbol} ${bps(c.currentBps)}`).join(', ')}`}>
+      {rows.map((r, i) => (
+        <div key={i} className="ix-map-row" style={{ flexGrow: r.reduce((x, c) => x + c.currentBps, 0) }}>
+          {r.map((c) => (
+            <div key={c.address} className={`ix-blk f${n++ % 3}`} style={{ flexGrow: c.currentBps }} title={`${c.name}: ${bps(c.currentBps)} now, target ${bps(c.targetBps)}, ${usdN(c.priceUsd)}`}>
+              <b>{c.isStock ? ticker(c.symbol) : c.symbol}</b>
+              <span><i>{bps(c.currentBps)}</i>{c.currentBps >= 1000 && <em>{usdN(c.priceUsd)}</em>}</span>
+              {c.state !== 'ok' && <u>{c.state.replace(/_/g, ' ')}</u>}
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   )
 }

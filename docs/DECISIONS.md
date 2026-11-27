@@ -1430,3 +1430,35 @@ the modal falls back to the system font. No other new violations with the 2.23.1
 
 **Not tested here:** a real phone and a real wallet app (deep-link hand-off and the return to the browser). Ramit
 tests on iPhone Safari and Android Chrome against staging.
+
+## 31. Index page: price, the basket as a map, four facts, and a ticket you can tap (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit asked for the index page to follow board B2 of the design canvas. A phone review the day before found
+this page the worst one on mobile: 3.5 screens long, with the buy ticket 2.5 screens down behind the creator's
+description, a stats strip, a table and a spec box.
+
+**What it shows now.**
+
+- **Top:** a back link, the ticker as the title, the name and stock count on one line, the NAV per token as the large
+  figure with its 24h change.
+- **What one token holds:** a map, a block per stock sized by its current share, largest first in two or three rows,
+  each block with its ticker, share and price.
+- **Four facts as large words:** the rebalancing rule, the fee, "Free" to redeem, and the dollars held in the basket
+  with the contract link.
+- **Folded away, closed by default:** the creator's description ("About this index"), and "Weights, prices and how
+  it works" (the full table, the fee split, creator, contract, created date, 24h volume, Strength, and the rebalance
+  note). Nothing was deleted; Volume and Strength moved from the stats strip into this fold.
+- **Ticket:** four quick amounts ($25 / $50 / $100 / $250) under the amount; "Where it goes", the amount split across
+  the basket at its current weights in dollars (labelled "about, before the fee"); the button reads
+  "Buy $50 of COMPUTE" once an amount is in.
+
+**Phone and tablet (under 961px).** The order becomes price and map, then the ticket, then the facts and folds, so
+the ticket is about one screen down instead of two and a half. The pinned "Buy or sell" bar only shows while the
+price and map are on screen.
+
+**Not built from B2:** the price chart and its 1D / 1W / 1M / All switch. The app has no price history for an
+index; a drawn line would be a made-up figure.
+
+**Kept unchanged:** every alert and notice (paused, stale prices, not stock-only, market closed), the ticket's
+checks, steps, eligibility box and notes, and the Redeem-only fallbacks.
+
