@@ -303,16 +303,30 @@ main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44p
 .ix-sect { margin-top: 20px; }
 .ix-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; font: 600 16px var(--sans); }
 .ix-k { font: 400 13px var(--sans); color: var(--muted); }
-.ix-chart .ix-h { align-items: center; }
+.ix-chart { border: var(--rule); }
+.ix-chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-bottom: var(--rule); }
+.ix-chart-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font: 400 13px var(--sans); color: var(--muted); min-width: 0; }
+.ix-chart-t b { font: 700 16px var(--mono); color: var(--ink); }
+.ix-chart-t i { font-style: normal; font-weight: 400; font-size: 13px; font-family: var(--sans); color: var(--muted); }
 .chips.ix-range { margin: 0; gap: 0; }
+.chips.ix-range .chip { min-width: 52px; }
 .chips.ix-range .chip + .chip { margin-left: -1px; }
-.ix-plot { position: relative; height: 160px; border: var(--rule); }
-.ix-plot svg { display: block; width: 100%; height: 100%; color: var(--ink); }
-.ix-noplot { display: flex; align-items: center; justify-content: center; border-style: dashed; font: 400 14px var(--sans); color: var(--muted); }
-.ix-hi, .ix-lo { position: absolute; right: 0; padding: 2px 6px; background: var(--paper); font: 700 11px var(--mono); }
-.ix-hi { top: 0; border-left: var(--rule); border-bottom: var(--rule); }
-.ix-lo { bottom: 0; border-left: var(--rule); border-top: var(--rule); }
-.ix-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font: 400 12px var(--sans); color: var(--muted); }
+.ix-plot { position: relative; height: 200px; overflow: hidden; cursor: crosshair; touch-action: pan-y; user-select: none; }
+.ix-plot > * { pointer-events: none; }
+.ix-plot svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--ink); }
+.ix-area { position: absolute; inset: 0; background-image: radial-gradient(var(--ink) .8px, transparent 1px); background-size: 6px 6px; opacity: .55; }
+.ix-grid { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
+.ix-grid i { border-top: 1px dotted var(--ink); opacity: .45; }
+.ix-noplot { display: flex; align-items: center; justify-content: center; cursor: default; font: 400 14px var(--sans); color: var(--muted); }
+.ix-hi, .ix-lo { position: absolute; right: 0; padding: 2px 6px; background: var(--paper); font: 700 11px var(--mono); border-left: var(--rule); }
+.ix-hi { top: 0; border-bottom: var(--rule); }
+.ix-lo { bottom: 0; border-top: var(--rule); }
+.ix-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink); }
+.ix-dot { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; box-sizing: border-box; background: var(--paper); border: 2px solid var(--ink); border-radius: 50%; }
+.ix-tip { position: absolute; top: 6px; margin-left: 8px; padding: 4px 8px; background: var(--ink); color: #fff; font: 400 11px var(--mono); white-space: nowrap; display: flex; flex-direction: column; gap: 2px; }
+.ix-tip.left { margin-left: 0; transform: translateX(calc(-100% - 8px)); }
+.ix-tip b { font-size: 13px; }
+.ix-axis { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: var(--rule); font: 400 12px var(--sans); color: var(--muted); }
 .ix-map { display: flex; flex-direction: column; height: 240px; border: var(--rule); }
 .ix-map-row { display: flex; flex-basis: 0; min-height: 64px; border-bottom: var(--rule); }
 .ix-map-row:last-child { border-bottom: 0; }
@@ -361,7 +375,8 @@ main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44p
 @media (max-width: 760px) {
   .ix-hero { gap: 12px; margin-bottom: 14px; }
   .ix-map { height: 200px; }
-  .ix-plot { height: 120px; }
+  .ix-plot { height: 150px; }
+  .ix-axis span:nth-child(2) { display: none; }
   .ix-blk { padding: 8px; }
   .ix-blk i { font-size: 16px; }
   .ix-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

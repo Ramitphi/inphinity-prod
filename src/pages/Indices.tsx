@@ -315,44 +315,66 @@ function NavChip({ address }: { address: Address }) {
 const when = (t: number, range: NavRange) => new Date(t).toLocaleString('en-GB', range === 'hours' ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: range === 'weeks' ? '2-digit' : undefined })
 
 /**
- * NAV per token as a line: hourly for 48 hours or daily for up to 60 days, read onchain (useNavHistory). Shows the
- * low and high of the range and its first and last times; with fewer than two points it says so instead of drawing.
+ * NAV per token as a chart (design canvas B2): a boxed panel with the range switch, the line over a dotted fill,
+ * dotted guide lines, and a reader: move the pointer (or a finger) across and a vertical line shows the exact price
+ * and time at that point. Read onchain (useNavHistory); with fewer than two points it says so instead of drawing.
  */
 function NavChart({ address, createdAt }: { address: Address; createdAt: string }) {
   const [range, setRange] = useState<NavRange>('hours')
+  const [at, setAt] = useState<number | null>(null)
   const q = useNavHistory(address, createdAt, range)
   const pts = q.data ?? []
-  const W = 600
-  const H = 160
   const lo = Math.min(...pts.map((p) => p.nav))
   const hi = Math.max(...pts.map((p) => p.nav))
-  const pad = (hi - lo || hi * 0.01 || 1) * 0.12
-  const x = (i: number) => (pts.length > 1 ? (i / (pts.length - 1)) * W : W / 2)
-  const y = (v: number) => H - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * H
+  const pad = (hi - lo || hi * 0.01 || 1) * 0.15
+  // Positions as percentages of the plot, so the line, the fill and the reader share one scale.
+  const x = (i: number) => (pts.length > 1 ? (i / (pts.length - 1)) * 100 : 50)
+  const y = (v: number) => 100 - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * 100
   const first = pts[0]
   const last = pts[pts.length - 1]
   const move = first && last && first.nav > 0 ? ((last.nav - first.nav) / first.nav) * 100 : undefined
+  const span = RANGES.find((r) => r.id === range)!.span
+  const cur = at !== null ? pts[Math.min(at, pts.length - 1)] : undefined
+  const exact = (v: number) => `$${v.toFixed(4)}`
+  const seek = (e: { clientX: number; currentTarget: HTMLElement }) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    if (r.width > 0 && pts.length > 1) setAt(Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left) / r.width) * (pts.length - 1)))))
+  }
   return (
     <section className="ix-sect ix-chart" data-testid="nav-chart">
-      <div className="ix-h">
-        <span>Price per token {move !== undefined && pts.length > 1 && <span className="ix-k" data-testid="nav-chart-move">{move >= 0 ? '▲ +' : '▼ −'}{Math.abs(move).toFixed(2)}% over this chart</span>}</span>
-        <div className="chips ix-range" role="group" aria-label="Chart range">
-          {RANGES.map((r) => <button key={r.id} type="button" className={`chip ${range === r.id ? 'on' : ''}`} aria-pressed={range === r.id} data-testid={`nav-range-${r.id}`} onClick={() => setRange(r.id)}>{r.label}</button>)}
+      <div className="ix-chart-head">
+        <span className="ix-chart-t">
+          Price per token
+          {cur
+            ? <b data-testid="nav-chart-read">{exact(cur.nav)} <i>{when(cur.t, range)}</i></b>
+            : move !== undefined && pts.length > 1 && <i data-testid="nav-chart-move">{move >= 0 ? '▲ +' : '▼ −'}{Math.abs(move).toFixed(2)}% over this chart</i>}
+        </span>
+        <div className="chips ix-range" role="group" aria-label="Chart resolution">
+          {RANGES.map((r) => <button key={r.id} type="button" className={`chip ${range === r.id ? 'on' : ''}`} aria-pressed={range === r.id} data-testid={`nav-range-${r.id}`} onClick={() => { setRange(r.id); setAt(null) }}>{r.label}</button>)}
         </div>
       </div>
       {q.isLoading ? <div className="ix-plot"><span className="skel" style={{ display: 'block', width: '100%', height: '100%' }} /></div>
         : pts.length < 2 ? <div className="ix-plot ix-noplot" data-testid="nav-chart-empty">{q.error ? 'Couldn’t read the price history from Base right now.' : 'Not enough history to draw yet.'}</div>
           : (
             <>
-              <div className="ix-plot">
-                <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-                  aria-label={`NAV per token, ${RANGES.find((r) => r.id === range)!.span}: from ${usdN(first.nav)} to ${usdN(last.nav)}, low ${usdN(lo)}, high ${usdN(hi)}`}>
-                  <polyline points={pts.map((p, i) => `${x(i).toFixed(1)},${y(p.nav).toFixed(1)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              <div className="ix-plot" data-testid="nav-chart-plot" onPointerMove={seek} onPointerDown={seek} onPointerLeave={() => setAt(null)} onPointerCancel={() => setAt(null)}>
+                <div className="ix-grid" aria-hidden="true"><i /><i /><i /></div>
+                <div className="ix-area" aria-hidden="true" style={{ clipPath: `polygon(0% 100%, ${pts.map((p, i) => `${x(i).toFixed(2)}% ${y(p.nav).toFixed(2)}%`).join(', ')}, 100% 100%)` }} />
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+                  aria-label={`NAV per token, ${span}: from ${usdN(first.nav)} to ${usdN(last.nav)}, low ${usdN(lo)}, high ${usdN(hi)}`}>
+                  <polyline points={pts.map((p, i) => `${x(i).toFixed(2)},${y(p.nav).toFixed(2)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
                 </svg>
-                <span className="ix-hi">{usdN(hi)}</span>
-                <span className="ix-lo">{usdN(lo)}</span>
+                {cur && at !== null
+                  ? (
+                    <>
+                      <span className="ix-cross" style={{ left: `${x(at)}%` }} />
+                      <span className="ix-dot" style={{ left: `${x(at)}%`, top: `${y(cur.nav)}%` }} />
+                      <span className={`ix-tip ${x(at) > 60 ? 'left' : ''}`} style={{ left: `${x(at)}%` }}><b>{exact(cur.nav)}</b>{when(cur.t, range)}</span>
+                    </>
+                  )
+                  : <><span className="ix-hi">{usdN(hi)}</span><span className="ix-lo">{usdN(lo)}</span></>}
               </div>
-              <div className="ix-axis"><span>{when(first.t, range)}</span><span>{pts.length} points · NAV, {RANGES.find((r) => r.id === range)!.span}</span><span>{when(last.t, range)}</span></div>
+              <div className="ix-axis"><span>{when(first.t, range)}</span><span>{pts.length} points · NAV, {span}</span><span>{when(last.t, range)}</span></div>
             </>
           )}
     </section>
