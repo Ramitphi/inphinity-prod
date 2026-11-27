@@ -269,7 +269,7 @@ function Rules({ m, editing, setEditing, update, universe, flash }: {
               ))}
             </div>
           </div>
-          <div className="rq">
+          <div className="rq grid6">
             <div className="rq-h">Anything you never want to hold?</div>
             <div className="chips">
               {universe.map((s) => (
@@ -278,7 +278,7 @@ function Rules({ m, editing, setEditing, update, universe, flash }: {
               ))}
             </div>
           </div>
-          <div className="rq">
+          <div className="rq grid6">
             <div className="rq-h" id="cap-label">The most you want in one stock</div>
             <div className="chips" role="radiogroup" aria-labelledby="cap-label">
               {[...new Set([...CAPS, m.maxWeightBps])].sort((x, y) => x - y).map((c) => (

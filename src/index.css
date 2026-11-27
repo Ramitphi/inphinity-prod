@@ -371,6 +371,12 @@ a.chip.src-link:hover { background: var(--wash); }
   .rule { display: none; }
   .rules-mini { display: block; }
   .rules-sum .btn { margin: 8px; }
+  /* The editor on a phone: tickers and caps sit on a six-column grid (two rows, one row), so it stays about one screen short. */
+  .rules-edit { padding: 12px; gap: 14px; }
+  .rq-h { margin-bottom: 6px; }
+  .rq .chip { min-height: 34px; padding: 0 10px; }
+  .rq.grid6 .chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .rq.grid6 .chip { padding: 0; font-size: 11px; letter-spacing: 0; }
   .feed-tabs button { min-height: 48px; padding: 0 12px; }
   .feed-tab-n { font-size: 16px; }
   .card { grid-template-columns: minmax(0, 1fr); }
