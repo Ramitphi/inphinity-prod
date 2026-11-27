@@ -7,7 +7,7 @@ export type PnlPosition = {
   sharesRaw: string; costUsd: number; realisedUsd: number; paidUsd: number; receivedUsd: number
   moves: number; estimated: boolean; incomplete: boolean; firstAt: string; lastAt: string
 }
-export type PnlResponse = { wallet: string; positions: PnlPosition[]; syncedBlock: number | null; syncedAt: string | null }
+export type PnlResponse = { wallet: string; positions: PnlPosition[]; syncedBlock: number | null; syncedAt: string | null; caughtUp?: boolean }
 
 /**
  * The wallet's cost basis and realised P&L from the indexer. Undefined data (not an error state in the UI) when the
@@ -17,7 +17,8 @@ export function usePnl(wallet: Address | undefined) {
   return useQuery({
     queryKey: ['pnl', wallet?.toLowerCase()],
     enabled: !!wallet,
-    refetchInterval: 60_000,
+    // Every 10 s while the indexer is catching up (a fresh database), else every minute.
+    refetchInterval: (q) => (q.state.data && q.state.data.caughtUp === false ? 10_000 : 60_000),
     retry: 1,
     queryFn: async (): Promise<PnlResponse | null> => {
       const res = await fetch(`/api/pnl?wallet=${wallet}`)

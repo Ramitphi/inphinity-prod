@@ -1272,3 +1272,23 @@ the indexer reads Base through the server-side `RPC_URL` Secret (with `RPC_SECRE
 columns sit in the ledger-style Portfolio (`src/lib/pnl.ts` joins live positions with the ledger); a fall is an ink
 chip with ▼, a rise an outlined chip with ▲ (no red or green). `VITE_API_URL` is gone: the API is same-origin.
 `scripts/pnl-wallet.ts` computes one wallet's P&L straight from the chain without a database, to check the numbers.
+
+**Catch-up fix (26 Nov; found on staging by Ramit).** With a fresh Neon database, Ramit's Portfolio on
+base.inphinity.trade showed MAG7 and 3M as "history incomplete". Cause: a fresh database needs several sync rounds
+(replayed locally: 2, 22, 25, then 6 of the 55 stock-index transactions, ~7 s each). `/api/pnl` ran one round per
+request and stamped `synced_at` even after a partial round, so the next round waited a minute; Vercel Cron does not
+run on Preview deployments, so on staging nothing else syncs. The newest trades (Ramit's) are indexed last. The data
+filled after enough page views; by 12:09 UTC the API matched `scripts/pnl-wallet.ts` exactly. Options weighed:
+1. **Keep syncing until caught up, inline and then in the background with `waitUntil` (chosen).** One request fills a
+   fresh database (replayed: all 55 transactions in 5.8 s). Works on Preview, needs no secret or manual step.
+2. Ask Ramit to call `/api/sync` once after connecting a database. A manual step on every new database, and staging
+   still has no cron to keep up.
+3. A daily or 15-minute cron only. Doesn't run on Preview.
+Also: `idx_state.pending` records what the last round left; `/api/pnl` and `/api/stats` return `caughtUp`, answer
+`no-store` while it is false, and the Portfolio shows "syncing…" (no cost, P&L or realised) until it is true, so a
+part-read history (a prefix that happens to match the balance) can never show wrong numbers. Rounds read six
+transactions in parallel and write them in block order; a round that fails stops the catch-up and the next request
+waits a minute (no request pays for a broken RPC each time). The lease now stores its expiry (60 s), renewed every
+round. `api/pnl.ts` and `api/stats.ts` get `maxDuration: 60`.
+Known gap, not fixed: a transaction indexed before a new stock index was listed by Bankr is never re-read for that
+index (it is keyed by hash). Not seen so far (3M's trades only touch 3M); the balance check would flag it.
