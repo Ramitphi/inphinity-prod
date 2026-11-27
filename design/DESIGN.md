@@ -90,7 +90,12 @@ folded away. The ticket has four quick amounts, shows where the money goes as a 
 the amount. Under 961px the ticket follows the map. The price chart is one ink line, hourly or daily, read onchain,
 with its low, high and end times printed; no fill, no colour for direction.
 
-**Portfolio** — no signal colour. One total, holdings table, a creator block (fee, earnings), a ledger.
+**Portfolio** (from 28 Nov; DECISIONS §30; canvas B4) — one figure (your index tokens at NAV) with the two P&L
+chips under it; beside it, where the money sits as one bar with a legend, and the USDC balance with the page's one
+signal action, Buy an index. Then a card per holding, largest first: ticker, name and token count, the value, P&L
+and cost, the basket bar, and Buy / Sell / Redeem as three buttons (Sell and Redeem open the index page on that
+tab). An index you created is tagged Yours. A creator also gets an "Earned as a creator" card: fees ready to claim,
+earned per index, and Claim. No value chart and no lock timer until there is data behind them.
 
 **Feed** (from 27 Nov; DECISIONS §28) — the rules are a four-cell strip at the top (one line on a phone). A card
 is story left, move right (stacked on a phone). The story is a headline, tickers and two short lines shown without

@@ -23,7 +23,11 @@ const deadlineIn = (seconds: number) => BigInt(Math.floor(Date.now() / 1000) + s
 
 export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const index = d.address
-  const [side, setSide] = useState<Side>('buy')
+  // /index/<address>?side=sell|redeem (from a Portfolio holding) opens that tab; anything else opens Buy.
+  const [side, setSide] = useState<Side>(() => {
+    const v = new URLSearchParams(window.location.search).get('side')
+    return v === 'sell' || v === 'redeem' ? v : 'buy'
+  })
   // /index/<address>?buy=50 (from a Feed proposal) pre-fills the buy amount.
   const [amount, setAmount] = useState(() => {
     const v = new URLSearchParams(window.location.search).get('buy') ?? ''

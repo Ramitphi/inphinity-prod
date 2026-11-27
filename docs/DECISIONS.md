@@ -1431,6 +1431,43 @@ the modal falls back to the system font. No other new violations with the 2.23.1
 **Not tested here:** a real phone and a real wallet app (deep-link hand-off and the return to the browser). Ramit
 tests on iPhone Safari and Android Chrome against staging.
 
+## 30. Portfolio as cards: one figure, one bar, a card per holding (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit asked for Portfolio to match board B4 of the design canvas, after the Indexes list (§26) and the Feed
+(§28) moved to the visual direction. Portfolio was still the ledger table.
+
+**What it shows now.**
+
+- **Top, left:** "Your index tokens" as the one large figure (at NAV), with Unrealised and Realised P&L under it
+  when the P&L indexer answers.
+- **Top, right:** "Where it sits": one bar split by the value of each holding, a legend with percentages, then the
+  USDC balance as "ready to invest" with **Buy an index**, the page's only signal button.
+- **Holdings:** a card each, largest first: ticker, name and token count; the value and the NAV per token; P&L and
+  cost; the basket bar (target weights, the same call the Indexes cards make); **Buy / Sell / Redeem**.
+- **Yours** tag on an index whose creator is the connected wallet.
+
+**New behaviour.** `/index/<address>?side=sell` and `?side=redeem` open the trade ticket on that tab
+(`src/components/Trade.tsx`); any other value opens Buy as before. The holdings table's "No." and "Open" columns
+are gone; the card's ticker links to the index.
+
+**Changed figure.** The old strip led with Total (index tokens plus USDC). The large figure is now index tokens
+only, with USDC shown beside it, as on the board. The sum of the two is no longer printed.
+
+**Drawn on B4 but not built, because the app has no data for them** (a made-up value would be a false figure):
+
+- the value chart and its 1W / 1M / All switch (no stored history of a wallet's value);
+- the 24-hour lock bar on a first buy (the lock's end time is not read anywhere in the app);
+- "Earned as a creator" (creator fee earnings are not read anywhere in the app).
+
+**Kept word for word:** the note under the holdings on how values and P&L are worked out.
+
+**Creator fees card with Claim (28 Nov, asked by Ramit).** The B4 board's "Earned as a creator" card is built:
+what the wallet can claim now (Bankr's FeeSplitter `claimable`, read onchain for USDC and WETH), what each index it
+created has earned and the creator's share of every buy and sell (Bankr's `/indexes/fees`, display only), a share
+link, and one Claim step (`claim(token)`, or `claimMany(you, tokens)` when both currencies have fees). The claim
+always targets the fixed `BANKR.feeSplitter`, never an address from the API (same rule as H-1), and is simulated
+first like every write. Shown when the wallet created a listed index or has fees to claim. The holders' part of the
+fee is not claimable: it stays in the basket and raises NAV.
 ## 31. Index page: price, the basket as a map, four facts, and a ticket you can tap (28 Nov 2026; asked by Ramit, built as a draft PR)
 
 **Why.** Ramit asked for the index page to follow board B2 of the design canvas. A phone review the day before found

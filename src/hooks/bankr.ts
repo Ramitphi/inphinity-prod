@@ -111,7 +111,7 @@ export const WEIGHTS_FOR = 12
  * Unlike `useIndexBaskets` this fills in index by index: an entry appears once its own detail has loaded, so a
  * slow or failed call leaves only that card without weights. Shares the index page's cache.
  */
-export function useIndexWeights(list: IndexSummary[] | undefined) {
+export function useIndexWeights(list: Pick<IndexSummary, 'address'>[] | undefined) {
   const first = (list ?? []).slice(0, WEIGHTS_FOR)
   const details = useQueries({
     queries: first.map((i) => ({
