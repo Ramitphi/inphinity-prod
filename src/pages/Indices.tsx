@@ -1,71 +1,102 @@
+import { useState } from 'react'
 import { type Address } from 'viem'
 import { Link } from '../lib/router'
-import { EXPLORER, ago, bps, short, ticker, units, usdK, usdN } from '../lib/format'
-import { useIndex, useIndexes, useShareBalance } from '../hooks/bankr'
-import { Change, KV, Num } from '../components/ui'
+import { EXPLORER, bps, short, ticker, units, usdK, usdN } from '../lib/format'
+import { useIndex, useIndexes, useIndexWeights, useShareBalance } from '../hooks/bankr'
+import { BasketBar, Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
 import { BankrApiError, isStockOnly, type IndexDetail } from '../lib/bankr'
+import { MAG7 } from '../lib/mag7'
+
+type Sort = 'held' | 'move' | 'new'
+const SORTS: { id: Sort; label: string }[] = [
+  { id: 'held', label: 'Most held' },
+  { id: 'move', label: 'Biggest move' },
+  { id: 'new', label: 'Newest' },
+]
+/** Mag 7 at equal weights as a Create link: basis points that sum to 10000 (1429 ×4, 1428 ×3). */
+const MAG7_LINK = `/create?basket=${MAG7.map((s, i) => `${s.symbol}:${Math.floor(10000 / MAG7.length) + (i < 10000 % MAG7.length ? 1 : 0)}`).join(',')}`
 
 export function Indices() {
   const { data, isLoading, error } = useIndexes()
-  const shown = data ?? []
+  const [sort, setSort] = useState<Sort>('held')
+  const shown = [...(data ?? [])].sort((a, b) =>
+    sort === 'held' ? (b.navUsd ?? -1) - (a.navUsd ?? -1)
+      : sort === 'move' ? Math.abs(b.change24hPct ?? 0) - Math.abs(a.change24hPct ?? 0)
+        : Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const weights = useIndexWeights(shown)
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="eyebrow">01 / indexes{data ? ` — ${shown.length} live on Base` : ''}</div>
-          <h2 className="title">One token,{' '}<br />a whole basket.</h2>
-          <div className="sub">
-            Each index holds Coinbase-issued tokenized stocks on Base, mints and burns against its basket, and can always be
-            redeemed for the tokenized stocks it holds.
-          </div>
+      <div className="page-top">
+        <h2 className="title">One token, a whole basket.</h2>
+        <div className="sub">{data ? `${shown.length} ${shown.length === 1 ? 'index' : 'indexes'} of tokenized stocks, live on Base` : 'Indexes of tokenized stocks, live on Base'}</div>
+        <div className="chips sort" role="group" aria-label="Sort indexes">
+          {SORTS.map((s) => (
+            <button key={s.id} type="button" className={`chip ${sort === s.id ? 'on' : ''}`} aria-pressed={sort === s.id} data-testid={`sort-${s.id}`} onClick={() => setSort(s.id)}>{s.label}</button>
+          ))}
         </div>
-        <Link to="/create" className="btn signal">Build your own →</Link>
       </div>
       {error && <div className="alert">Could not load indexes: {error.message}</div>}
-      <div className="scroll-x">
-        <table className="board">
-          <thead>
-            <tr>
-              <th className="no hide-sm">No.</th><th>Index</th><th className="hide-sm">Basket</th><th className="r">Total NAV</th><th className="r">24h</th>
-              <th className="r hide-sm">Volume 24h</th><th className="r hide-sm" title="Largest trade the basket takes at 2% price impact">Strength</th>
-              <th className="hide-sm"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && <tr><td colSpan={8}><span className="skel" style={{ width: '100%' }} /></td></tr>}
-            {!isLoading && !error && shown.length === 0 && (
-              <tr><td colSpan={8} className="muted">No stock indexes yet. <Link to="/create">Create the first one →</Link></td></tr>
-            )}
-            {shown.map((i) => (
-              <tr key={i.address} className="click" data-testid={`index-${i.symbol}`}>
-                <td className="no hide-sm"></td>
-                <td>
-                  <Link to={`/index/${i.address}`} style={{ textDecoration: 'none' }}>
-                    <span className="idx-sym">{i.symbol}</span>{' '}
-                    <span className="idx-name">{i.name !== i.symbol ? i.name : ''}</span>
-                  </Link>
-                  <div className="eyebrow">{i.componentCount} stocks · created {ago(i.createdAt)}</div>
-                </td>
-                <td className="hide-sm mono">
-                  {i.componentsPreview.map((c) => ticker(c.symbol)).join(' · ')}{i.componentCount > i.componentsPreview.length ? ' …' : ''}
-                </td>
-                <td className="r mono"><b>{usdK(i.navUsd)}</b></td>
-                <td className="r"><Change v={i.change24hPct ?? undefined} /></td>
-                <td className="r mono hide-sm">{usdK(i.vol24hUsd)}</td>
-                <td className="r mono hide-sm">{usdK(i.strengthUsd)}</td>
-                <td className="r hide-sm"><Link to={`/index/${i.address}`} className="btn">Open →</Link></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="cards" data-testid="index-cards">
+        {isLoading && [0, 1, 2].map((n) => (
+          <div key={n} className="icard" aria-hidden="true">
+            <span className="skel" style={{ width: '40%', height: 24 }} />
+            <span className="skel" style={{ width: '60%', height: 40 }} />
+            <span className="skel" style={{ width: '100%', height: 40 }} />
+          </div>
+        ))}
+        {shown.map((i) => (
+          <article key={i.address} className="icard" data-testid={`index-${i.symbol}`}>
+            <div className="icard-head">
+              <Link to={`/index/${i.address}`} className="icard-id">
+                <span className="idx-sym">{i.symbol}</span>
+                <span className="icard-sub">{i.name !== i.symbol ? `${i.name} · ` : ''}{i.componentCount} {i.componentCount === 1 ? 'stock' : 'stocks'}</span>
+              </Link>
+              <Change v={i.change24hPct ?? undefined} />
+            </div>
+            <div className="icard-fig">
+              <div>
+                <Num value={usdK(i.navUsd)} className="icard-nav" />
+                <div className="icard-sub">held in the basket</div>
+              </div>
+              <dl className="icard-meta">
+                <div><dt>24h volume</dt><dd>{usdK(i.vol24hUsd)}</dd></div>
+                <div title="Largest trade the basket takes at 2% price impact"><dt>Strength</dt><dd>{usdK(i.strengthUsd)}</dd></div>
+              </dl>
+            </div>
+            <BasketBar
+              parts={weights.get(i.address.toLowerCase())}
+              tickers={i.componentsPreview.map((c) => c.symbol)}
+              more={Math.max(0, i.componentCount - i.componentsPreview.length)}
+            />
+            <div className="icard-foot">
+              <Link to={`/index/${i.address}`}>What's inside →</Link>
+              {i.tradingPaused
+                ? <Link to={`/index/${i.address}`} className="btn">Paused · view</Link>
+                : <Link to={`/index/${i.address}`} className="btn signal" data-testid={`buy-${i.symbol}`}>Buy</Link>}
+            </div>
+          </article>
+        ))}
+        {!isLoading && !error && (
+          <article className="icard build" data-testid="build-card">
+            <div>
+              <div className="icard-build-title">{shown.length === 0 ? 'No stock indexes yet. Build the first one' : 'Build your own'}</div>
+              <div className="icard-sub">Pick the stocks, set the weights, launch it as one token.</div>
+            </div>
+            <div className="bbar pending" aria-hidden="true"><span style={{ flexGrow: 3 }}>+</span><span style={{ flexGrow: 2 }}>+</span><span style={{ flexGrow: 2 }}>+</span><span>+</span></div>
+            <div className="icard-foot start">
+              <Link to={MAG7_LINK} className="btn solid" data-testid="build-mag7">Start with Mag 7</Link>
+              <Link to="/create" className="btn" data-testid="build-blank">Start blank</Link>
+            </div>
+          </article>
+        )}
       </div>
       <div className="note">
         Only indexes made entirely of tokenized stocks are listed; a listing is not a recommendation. They are created by
         their creators on Bankr's index-token contracts on Base. NAV is the
         basket at Chainlink or Bankr-signed prices. Every buy and sell pays the index's fee (0.25–1%) plus the basket's pool
-        costs; redeeming for the basket is free.
+        costs; redeeming for the basket is free. Each index can always be redeemed for the tokenized stocks it holds.
       </div>
     </>
   )

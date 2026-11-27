@@ -269,6 +269,45 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 28px; border: 0; bord
 .page-top .sub { margin: 0; flex: 1 1 22rem; max-width: 46rem; font-size: .9375rem; color: var(--muted); }
 .narrow { max-width: 62rem; }
 .jump { display: none; }
+
+/* ===== INDEX CARDS (design canvas B1; DECISIONS §26) =====
+   The Indexes list as cards: one index per card with its name, what it holds in dollars, its direction, and the basket
+   drawn as a bar. Labels are sentence case in the text face; mono is kept for tickers and figures. */
+.page-top .chips.sort { margin: 0 0 0 auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 20px; margin-bottom: 20px; }
+.icard { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 20px; border: var(--rule); background: var(--paper); }
+.icard-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+main.body a.icard-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-decoration: none; }
+.icard-id .idx-sym { font-size: 22px; line-height: 1.1; }
+.icard-sub { font: 400 13px var(--sans); color: var(--muted); }
+.icard-fig { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.num.icard-nav { display: block; margin-bottom: 6px; font: 600 40px var(--sans); letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.icard-meta { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.icard-meta div { display: flex; justify-content: flex-end; align-items: baseline; gap: 10px; }
+.icard-meta dt { font: 400 12px var(--sans); color: var(--muted); }
+.icard-meta dd { margin: 0; font: 700 13px var(--mono); font-variant-numeric: tabular-nums; }
+.icard-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; }
+.icard-foot > a:not(.btn) { font: 500 14px var(--sans); }
+.icard-foot .btn { min-height: 48px; }
+.icard-foot .btn.signal { min-width: 120px; }
+.icard-foot.start { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.icard.build { justify-content: space-between; min-height: 240px; border-style: dashed; }
+.icard-build-title { margin-bottom: 6px; font: 600 22px var(--sans); letter-spacing: -.02em; }
+.icard .skel { display: block; }
+/* Basket bar: a segment per stock, as wide as its weight. Three fills in turn keep neighbours apart without colour. */
+.bbar { display: flex; height: 40px; border: var(--rule); overflow: hidden; }
+.bbar span { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; border-right: var(--rule); font: 700 11px var(--mono); }
+.bbar span:last-child { border-right: 0; }
+.bbar .f0 { background: var(--ink); color: #fff; }
+.bbar .f1 { background: var(--paper); color: var(--ink); }
+.bbar .f2 { background: #d9d9d6; color: var(--ink); }
+/* Weights not loaded (or the empty basket on the Build card): dashed, so it does not read as to scale. */
+.bbar.pending { border-style: dashed; }
+.bbar.pending span { border-right-style: dashed; color: var(--muted); }
+@media (max-width: 760px) {
+  .page-top .chips.sort { margin-left: 0; }
+  .num.icard-nav { font-size: 34px; }
+}
 .skel { display: inline-block; min-width: 60px; height: 1em; background: var(--wash); }
 
 /* ===== FEED: rules strip, then story left, one move right ===== */

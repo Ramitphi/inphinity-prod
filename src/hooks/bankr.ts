@@ -103,6 +103,31 @@ export function useIndexBaskets() {
   return { baskets, error }
 }
 
+/** How many index cards load their basket weights; each costs one detail call against a per-IP rate limit. */
+export const WEIGHTS_FOR = 12
+
+/**
+ * Target weights of each listed index, for drawing its basket (one detail call each, for the first `WEIGHTS_FOR`).
+ * Unlike `useIndexBaskets` this fills in index by index: an entry appears once its own detail has loaded, so a
+ * slow or failed call leaves only that card without weights. Shares the index page's cache.
+ */
+export function useIndexWeights(list: IndexSummary[] | undefined) {
+  const first = (list ?? []).slice(0, WEIGHTS_FOR)
+  const details = useQueries({
+    queries: first.map((i) => ({
+      queryKey: ['bankr', 'index', i.address.toLowerCase()],
+      queryFn: () => bankrApi.getIndex(i.address),
+      staleTime: 5 * 60_000,
+    })),
+  })
+  const weights = new Map<string, { symbol: string; bps: number }[]>()
+  first.forEach((i, n) => {
+    const d = details[n]?.data
+    if (d) weights.set(i.address.toLowerCase(), d.components.filter((c) => c.targetBps > 0).map((c) => ({ symbol: c.symbol, bps: c.targetBps })))
+  })
+  return weights
+}
+
 export function useIndex(address: string | undefined) {
   return useQuery({
     queryKey: ['bankr', 'index', address?.toLowerCase()],

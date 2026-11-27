@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ConnectKitButton } from 'connectkit'
-import { pct } from '../lib/format'
+import { bps, pct, ticker } from '../lib/format'
 import type { TxPhase } from '../lib/txlock'
 
 /** Opens the wallet picker. Shown where the next action needs a wallet, in place of a disabled submit button. */
@@ -9,6 +9,33 @@ export function ConnectButton({ className = 'block signal', testId }: { classNam
     <ConnectKitButton.Custom>
       {({ show }) => <button type="button" className={`btn ${className}`} data-testid={testId} onClick={show}>Connect wallet</button>}
     </ConnectKitButton.Custom>
+  )
+}
+
+/**
+ * A basket drawn as one bar: a segment per stock, as wide as its weight, largest first. A segment shows its ticker
+ * where it is wide enough. With `parts` undefined (weights not loaded) it shows `tickers` as equal dashed segments,
+ * which reads as "these stocks, not to scale".
+ */
+export function BasketBar({ parts, tickers = [], more = 0 }: { parts?: { symbol: string; bps: number }[]; tickers?: string[]; more?: number }) {
+  if (!parts || parts.length === 0) {
+    return (
+      <div className="bbar pending" role="img" aria-label={`Basket: ${tickers.map(ticker).join(', ')}${more > 0 ? ` and ${more} more` : ''}`}>
+        {tickers.map((t) => <span key={t}>{ticker(t)}</span>)}
+        {more > 0 && <span>+{more}</span>}
+      </div>
+    )
+  }
+  const sorted = [...parts].sort((a, b) => b.bps - a.bps)
+  const total = sorted.reduce((a, p) => a + p.bps, 0) || 1
+  return (
+    <div className="bbar" role="img" aria-label={`Basket: ${sorted.map((p) => `${ticker(p.symbol)} ${bps(p.bps)}`).join(', ')}`}>
+      {sorted.map((p, i) => (
+        <span key={p.symbol} className={`f${i % 3}`} style={{ flexGrow: p.bps }} title={`${ticker(p.symbol)} ${bps(p.bps)}`}>
+          {p.bps / total >= 0.09 ? ticker(p.symbol) : ''}
+        </span>
+      ))}
+    </div>
   )
 }
 
