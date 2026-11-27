@@ -376,8 +376,9 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
   const fact = item.facts[0]?.text || item.facts[0]?.quote || item.summary
   const read = item.opinions[0]
   const weak = cta.level === 'weak' && (p.kind === 'buy' || p.kind === 'create')
-  const kicker = p.kind === 'buy' ? (weak ? (cta.why === 'low-exposure' ? 'Loose fit' : 'Close call') : 'An index fits')
-    : p.kind === 'create' ? (weak ? 'Close call' : 'No index fits yet')
+  // A close call is said once, by the squares; the label says what the move is.
+  const kicker = p.kind === 'buy' ? (weak && cta.why === 'low-exposure' ? 'Loose fit' : weak ? 'An index holds this' : 'An index fits')
+    : p.kind === 'create' ? 'No index fits yet'
       : p.kind === 'blocked' ? 'Blocked by your rules' : 'Nothing to do'
   return (
     <article className={`card k-${weak ? 'pass' : p.kind}`} data-cta={cta.level}>
