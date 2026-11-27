@@ -11,7 +11,7 @@ import { Link } from '../lib/router'
 import { EXPLORER, parse, pct, ticker, toNum, units, usdN } from '../lib/format'
 import { received } from '../lib/funding'
 import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
-import { AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
+import { shade, AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from './Flow'
 import { FundingPanel, useFunding } from './Funding'
 import { costVsNav, MAX_EXTRA_COST, tooCostly as overCost } from '../lib/tradecost'
@@ -303,7 +303,7 @@ function Goes({ usd, parts }: { usd: number; parts: IndexDetail['components'] })
       <div className="goes-h">Where it goes <span>about, before the fee</span></div>
       <div className="goes-bar">
         {list.map((c, i) => (
-          <span key={c.address} className={`f${i % 3}`} style={{ flexGrow: c.currentBps }} title={`${c.name}: about $${((usd * c.currentBps) / total).toFixed(2)}`}>
+          <span key={c.address} style={{ flexGrow: c.currentBps, ...shade(i, list.length) }} title={`${c.name}: about $${((usd * c.currentBps) / total).toFixed(2)}`}>
             {c.currentBps / total >= 0.13 && <><b>{c.isStock ? ticker(c.symbol) : c.symbol}</b><i>${((usd * c.currentBps) / total).toFixed(2)}</i></>}
           </span>
         ))}

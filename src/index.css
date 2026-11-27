@@ -330,11 +330,8 @@ main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44p
 .ix-map { display: flex; flex-direction: column; height: 240px; border: var(--rule); }
 .ix-map-row { display: flex; flex-basis: 0; min-height: 64px; border-bottom: var(--rule); }
 .ix-map-row:last-child { border-bottom: 0; }
-.ix-blk { flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 10px 12px; border-right: var(--rule); }
+.ix-blk { border-color: var(--ink); flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 10px 12px; border-right: var(--rule); }
 .ix-blk:last-child { border-right: 0; }
-.ix-blk.f0 { background: var(--ink); color: #fff; border-right-color: #fff; }
-.ix-blk.f1 { background: var(--paper); }
-.ix-blk.f2 { background: #d9d9d6; }
 .ix-blk b { font: 700 14px var(--mono); }
 .ix-blk span { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
 .ix-blk i { font: 700 20px var(--mono); font-style: normal; }
@@ -362,7 +359,6 @@ main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44p
 .goes-bar { display: flex; height: 48px; border: var(--rule); }
 .goes-bar span { flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-right: var(--rule); font: 700 11px var(--mono); }
 .goes-bar span:last-child { border-right: 0; }
-.goes-bar .f0 { background: var(--ink); color: #fff; border-right-color: #fff; } .goes-bar .f1 { background: var(--paper); } .goes-bar .f2 { background: #d9d9d6; }
 .goes-bar i { font-style: normal; font-weight: 400; }
 @media (max-width: 960px) {
   /* One column: price and the basket, then the ticket, then the facts and the fine print. */

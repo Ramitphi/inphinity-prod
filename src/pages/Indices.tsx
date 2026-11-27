@@ -3,7 +3,7 @@ import { type Address } from 'viem'
 import { Link } from '../lib/router'
 import { EXPLORER, bps, short, ticker, units, usdK, usdN } from '../lib/format'
 import { useIndex, useIndexes, useIndexWeights, useNavChange24h, useNavHistory, useShareBalance, type NavRange } from '../hooks/bankr'
-import { BasketBar, Change, KV, Num } from '../components/ui'
+import { BasketBar, Change, KV, Num, shade } from '../components/ui'
 import { TradeBox } from '../components/Trade'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
 import { BankrApiError, isStockOnly, type IndexDetail } from '../lib/bankr'
@@ -285,7 +285,7 @@ function BasketMap({ parts }: { parts: IndexDetail['components'] }) {
       {rows.map((r, i) => (
         <div key={i} className="ix-map-row" style={{ flexGrow: r.reduce((x, c) => x + c.currentBps, 0) }}>
           {r.map((c) => (
-            <div key={c.address} className={`ix-blk f${n++ % 3}`} style={{ flexGrow: c.currentBps }} title={`${c.name}: ${bps(c.currentBps)} now, target ${bps(c.targetBps)}, ${usdN(c.priceUsd)}`}>
+            <div key={c.address} className="ix-blk" style={{ flexGrow: c.currentBps, ...shade(n++, list.length) }} title={`${c.name}: ${bps(c.currentBps)} now, target ${bps(c.targetBps)}, ${usdN(c.priceUsd)}`}>
               <b>{c.isStock ? ticker(c.symbol) : c.symbol}</b>
               <span><i>{bps(c.currentBps)}</i>{c.currentBps >= 1000 && <em>{usdN(c.priceUsd)}</em>}</span>
               {c.state !== 'ok' && <u>{c.state.replace(/_/g, ' ')}</u>}
