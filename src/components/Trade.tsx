@@ -14,11 +14,10 @@ import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from 
 import { AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from './Flow'
 import { FundingPanel, useFunding } from './Funding'
+import { costVsNav, MAX_EXTRA_COST, tooCostly as overCost } from '../lib/tradecost'
 
 type Side = 'buy' | 'sell' | 'redeem'
 const SLIPPAGE_BPS = 100 // 1% below the quote
-/** Bankr's own app refuses trades costing more than the index fee plus 1.5%; Inphinity does the same. */
-const MAX_EXTRA_COST = 1.5
 /** Unix time `seconds` from now, for the router deadline. */
 const deadlineIn = (seconds: number) => BigInt(Math.floor(Date.now() / 1000) + seconds)
 
@@ -80,14 +79,8 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   // so buys and sells wait for it (redeem doesn't use it).
   const navPerShare = d.navPerShareUsd
   const noNav = side !== 'redeem' && navPerShare === null
-  let cost: number | undefined
-  if (quote.data && side !== 'redeem' && debounced > 0n && navPerShare !== null && navPerShare > 0) {
-    const out = quote.data as bigint
-    cost = side === 'buy'
-      ? 100 * (1 - (toNum(out, 18) * navPerShare) / toNum(debounced, 6))
-      : 100 * (1 - toNum(out, 6) / (toNum(debounced, 18) * navPerShare))
-  }
-  const tooCostly = cost !== undefined && cost > d.feeBps / 100 + MAX_EXTRA_COST
+  const cost = quote.data !== undefined && side !== 'redeem' ? costVsNav(side, debounced, quote.data as bigint, navPerShare) : undefined
+  const tooCostly = overCost(cost, d.feeBps)
 
   const blocked = side === 'buy' ? (d.status.buysBlocked ?? (pass.data ? 'this index requires a Bankr pass to buy' : null))
     : side === 'sell' ? d.status.sellsBlocked : null
@@ -119,6 +112,10 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     const swap = async (): Promise<Raw> => {
       flow.say('Getting a fresh quote…')
       const fresh = await quoteSwap(tx.client!, pool.data!, currencyIn, a)
+      // The cost line was checked on the quote on screen; prices can move before the wallet opens, so check again.
+      if (overCost(costVsNav(s, a, fresh, navPerShare), d.feeBps)) {
+        throw new Error(`The price moved: this trade now costs more than the index fee plus ${MAX_EXTRA_COST}%. Nothing was sent. Try a smaller amount or try again shortly.`)
+      }
       return { to: BANKR.universalRouter, data: encodeSwap(pool.data!, currencyIn, a, withSlippage(fresh, SLIPPAGE_BPS), deadlineIn(600)) }
     }
     const verb = s === 'buy' ? 'Buy' : 'Sell'

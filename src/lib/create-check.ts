@@ -57,13 +57,16 @@ const usdc = (raw: bigint) => `${Number(raw) / 1e6} USDC`
 
 /**
  * Validates `built` against the request `body` from `account`. `quotedShares` (from quote-create) bounds the factory
- * call's minimum shares. Returns the steps to sign, or a plain reason to refuse.
+ * call's minimum shares. Required: with no quote there is nothing to check the minimum against, so the build is refused (security review,
+ * 26 Nov 2026). Returns the steps to sign, or a plain reason to refuse.
  */
-export function checkBuildCreate(built: BuildCreate, body: CreateBody, account: Address, quotedShares?: bigint): CreateCheck {
+export function checkBuildCreate(built: BuildCreate, body: CreateBody, account: Address, quotedShares: bigint | undefined): CreateCheck {
   const refuse = (why: string): CreateCheck => ({ ok: false, reason: `Inphinity stopped this before your wallet: ${why} Nothing was sent. Try again later.` })
   const txs = Array.isArray(built?.transactions) ? built.transactions : []
   if (txs.length < 1 || txs.length > 3) return refuse(`Bankr returned ${txs.length} transactions; an index needs one to three.`)
   if (body.firstBuy.token !== 'stable') return refuse('only a first buy in USDC is supported.')
+  // Without a quote the minimum-shares guard can't be checked, so a first buy could fill at any price.
+  if (quotedShares === undefined || quotedShares <= 0n) return refuse('there is no current quote to check the first buy against.')
   const firstBuy = BigInt(body.firstBuy.amountRaw)
   const cap = firstBuy + approvalMargin(firstBuy)
 
@@ -75,6 +78,7 @@ export function checkBuildCreate(built: BuildCreate, body: CreateBody, account: 
     if (value !== 0n) return refuse('a transaction would send ETH.')
     if (Number(t.chainId) !== BASE_CHAIN_ID) return refuse('a transaction is not for Base.')
     if (typeof t.data !== 'string' || !/^0x[0-9a-fA-F]*$/.test(t.data)) return refuse('a transaction has unreadable data.')
+    if (typeof t.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(t.to)) return refuse('a transaction has an unreadable address.')
     const tx = { to: t.to, data: t.data, value }
 
     if (same(t.to, BANKR.usdc)) {
@@ -115,7 +119,7 @@ type Params = {
 }
 
 /** Why the decoded factory call differs from the request, or null when it matches. */
-function paramsMismatch(p: Params, body: CreateBody, account: Address, firstBuy: bigint, quotedShares?: bigint): string | null {
+function paramsMismatch(p: Params, body: CreateBody, account: Address, firstBuy: bigint, quotedShares: bigint): string | null {
   if (p.name !== body.name) return 'the index name is not the one you entered.'
   if (p.symbol !== body.symbol) return 'the ticker is not the one you entered.'
   if (p.components.length !== body.components.length || p.weightsBps.length !== p.components.length) return 'the basket is not the one you picked.'
@@ -134,7 +138,7 @@ function paramsMismatch(p: Params, body: CreateBody, account: Address, firstBuy:
   if (p.creatorBuyAmount !== firstBuy) return 'the first buy is not the amount you entered.'
   if (p.deadMintAmount > approvalMargin(firstBuy)) return 'the setup amount is larger than expected.'
   if (p.creatorBuyMinShares === 0n) return 'the first buy has no minimum, so it could fill at any price.'
-  if (quotedShares !== undefined && p.creatorBuyMinShares * 10_000n < quotedShares * MIN_SHARES_BPS) return 'the first buy\'s minimum is far below the quote.'
+  if (p.creatorBuyMinShares * 10_000n < quotedShares * MIN_SHARES_BPS) return 'the first buy\'s minimum is far below the quote.'
   return null
 }
 
