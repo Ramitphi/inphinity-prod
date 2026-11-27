@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { type Address } from 'viem'
 import { Link } from '../lib/router'
 import { EXPLORER, bps, short, ticker, units, usdK, usdN } from '../lib/format'
-import { useIndex, useIndexes, useIndexWeights, useNavHistory, useShareBalance, type NavRange } from '../hooks/bankr'
+import { useIndex, useIndexes, useIndexWeights, useNavChange24h, useNavHistory, useShareBalance, type NavRange } from '../hooks/bankr'
 import { BasketBar, Change, KV, Num } from '../components/ui'
 import { TradeBox } from '../components/Trade'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
@@ -21,9 +21,12 @@ const MAG7_LINK = `/create?basket=${MAG7.map((s, i) => `${s.symbol}:${Math.floor
 export function Indices() {
   const { data, isLoading, error } = useIndexes()
   const [sort, setSort] = useState<Sort>('held')
+  // 24h change of NAV per token, read from the chain (not Bankr's pool-price change), so it agrees with the index page.
+  const moves = useNavChange24h((data ?? []).map((i) => i.address))
+  const move = (address: string) => moves.data?.[address.toLowerCase()]
   const shown = [...(data ?? [])].sort((a, b) =>
     sort === 'held' ? (b.navUsd ?? -1) - (a.navUsd ?? -1)
-      : sort === 'move' ? Math.abs(b.change24hPct ?? 0) - Math.abs(a.change24hPct ?? 0)
+      : sort === 'move' ? Math.abs(move(b.address) ?? 0) - Math.abs(move(a.address) ?? 0)
         : Date.parse(b.createdAt) - Date.parse(a.createdAt))
   const weights = useIndexWeights(shown)
   return (
@@ -53,7 +56,7 @@ export function Indices() {
                 <span className="idx-sym">{i.symbol}</span>
                 <span className="icard-sub">{i.name !== i.symbol ? `${i.name} · ` : ''}{i.componentCount} {i.componentCount === 1 ? 'stock' : 'stocks'}</span>
               </Link>
-              <Change v={i.change24hPct ?? undefined} />
+              {moves.isLoading ? <span className="chg flat">…</span> : <Change v={move(i.address)} />}
             </div>
             <div className="icard-fig">
               <div>
@@ -157,7 +160,7 @@ export function IndexPage({ address }: { address: string }) {
         </div>
         <div className="hero-fig">
           <Num big value={usdN(d.navPerShareUsd)} />
-          <div className="ix-chg"><Change v={d.change24hPct ?? undefined} /> <span>24h · NAV per token</span></div>
+          <NavChip address={d.address} />
         </div>
       </div>
       {tradable && d.status.buysBlocked && <div className="alert">Buys are paused: {d.status.buysBlocked}. Redeeming still works.</div>}
@@ -295,10 +298,21 @@ function BasketMap({ parts }: { parts: IndexDetail['components'] }) {
 }
 
 const RANGES: { id: NavRange; label: string; span: string }[] = [
-  { id: 'hours', label: 'Hourly', span: 'last 48 hours' },
-  { id: 'days', label: 'Daily', span: 'last 60 days' },
+  { id: 'hours', label: 'Hour', span: 'hourly, last 48 hours' },
+  { id: 'days', label: 'Day', span: 'daily, last 60 days' },
+  { id: 'weeks', label: 'Week', span: 'weekly, last 52 weeks' },
 ]
-const when = (t: number, range: NavRange) => new Date(t).toLocaleString('en-GB', range === 'hours' ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+
+/** The 24h change of NAV per token, from the chain (useNavChange24h); a dash when the index has under a day of NAV. */
+function NavChip({ address }: { address: Address }) {
+  const q = useNavChange24h([address])
+  return (
+    <div className="ix-chg" data-testid="nav-24h">
+      {q.isLoading ? <span className="chg flat">…</span> : <Change v={q.data?.[address.toLowerCase()]} />} <span>24h · NAV per token</span>
+    </div>
+  )
+}
+const when = (t: number, range: NavRange) => new Date(t).toLocaleString('en-GB', range === 'hours' ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: range === 'weeks' ? '2-digit' : undefined })
 
 /**
  * NAV per token as a line: hourly for 48 hours or daily for up to 60 days, read onchain (useNavHistory). Shows the
@@ -338,7 +352,7 @@ function NavChart({ address, createdAt }: { address: Address; createdAt: string 
                 <span className="ix-hi">{usdN(hi)}</span>
                 <span className="ix-lo">{usdN(lo)}</span>
               </div>
-              <div className="ix-axis"><span>{when(first.t, range)}</span><span>{pts.length} points · read onchain</span><span>{when(last.t, range)}</span></div>
+              <div className="ix-axis"><span>{when(first.t, range)}</span><span>{pts.length} points · NAV, {RANGES.find((r) => r.id === range)!.span}</span><span>{when(last.t, range)}</span></div>
             </>
           )}
     </section>

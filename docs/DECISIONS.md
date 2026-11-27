@@ -1464,9 +1464,17 @@ two ranges: **Hourly** (one point an hour, last 48 hours) and **Daily** (one a d
 index was created). The points go out as one JSON-RPC batch; a point where the lens could not price the whole
 basket is dropped, not guessed. The chart states its own low, high, first and last time and the move across it.
 
-**Open with Bankr:** the API's `change24hPct` for COMPUTE was +2.57% while the lens NAV moved +0.40% over the same
-24 hours (1.3029 → 1.3082). The chart labels its move "over this chart" so it is not read as the 24h chip. Ramit is
-asking Bankr how `change24hPct` is worked out and whether a history endpoint exists.
+**24h change from NAV (decided by Ramit, 28 Nov).** Bankr's `change24hPct` follows the index token's own USD pool;
+the page's price and chart are NAV per token, which comes from the stocks held. For COMPUTE the two read +2.6% and
++0.4% over the same day. Ramit chose to work the 24h change out from NAV ourselves, so the chip, the price and the
+chart agree: `useNavChange24h` reads the lens now and at the block 24 hours ago. It is used on the index page and on
+every card of the Indexes list, where "Biggest move" now sorts by it. An index with under a day of complete NAV
+shows a dash. Bankr's `change24hPct` is no longer shown anywhere.
+
+**Chart resolutions (asked by Ramit):** Hour (hourly points, 48 hours), Day (daily, up to 60 days) and Week (weekly,
+up to 52 weeks), all NAV per token.
+
+**Still open with Bankr:** whether the candle data their own app charts has a public endpoint.
 
 **Kept unchanged:** every alert and notice (paused, stale prices, not stock-only, market closed), the ticket's
 checks, steps, eligibility box and notes, and the Redeem-only fallbacks.
