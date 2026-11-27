@@ -139,7 +139,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
-| ~19:55 (14:25) | **Finding + fix: WalletConnect from a phone browser** (reported by Ramit; DECISIONS §28). Production `www` serves an old build with the injected connector only (no WalletConnect); staging has WalletConnect. Fix on staging: `@walletconnect/*` overridden from 2.21.1 to 2.23.10 (relay stall and reconnect fixes for a phone returning from the wallet app); `api.web3modal.org` added to `connect-src` for ConnectKit's mobile "More" button. Typecheck, oxlint, build, `bun test src/lib server` (184 pass) clean; Playwright (iPhone 14, Pixel 7, desktop) on a local build with `vercel.json` headers: no CSP violations except Reown's font (left blocked). Relay and a real wallet not testable from the session. No transactions sent | PR (draft, link below) |
+| ~19:55 (14:25) | **Finding + fix: WalletConnect from a phone browser** (reported by Ramit; DECISIONS §28). Production `www` serves an old build with the injected connector only (no WalletConnect); staging has WalletConnect. Fix on staging: `@walletconnect/*` overridden from 2.21.1 to 2.23.10 (relay stall and reconnect fixes for a phone returning from the wallet app); `api.web3modal.org` added to `connect-src` for ConnectKit's mobile "More" button. Typecheck, oxlint, build, `bun test src/lib server` (184 pass) clean; Playwright (iPhone 14, Pixel 7, desktop) on a local build with `vercel.json` headers: no CSP violations except Reown's font (left blocked). Relay and a real wallet not testable from the session. No transactions sent | [PR #40](https://github.com/Ramitphi/inphinity-prod/pull/40) (draft) |
 
 ## Open items
 
