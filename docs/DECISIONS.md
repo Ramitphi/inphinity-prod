@@ -1375,3 +1375,58 @@ story first; the two lines put their label above the text; type and bars step do
 **Not decided.** Whether the fix button should be the signal colour: it spends nothing, but it changes a standing
 rule. Built as signal (as before); Ramit to confirm.
 
+## 29. WalletConnect from a phone browser (27 Nov 2026; reported by Ramit, built as a draft PR)
+
+**Report:** connecting a wallet through WalletConnect from a phone browser doesn't work.
+
+**What the live sites serve (checked 27 Nov, read-only):**
+- `www.inphinity.trade` (production) still serves an old build whose wagmi config has the injected connector only:
+  no WalletConnect, no Coinbase Wallet, and no CSP header. On production a phone can only connect from inside a
+  wallet app's browser. Fix: promote a current deployment in Vercel (Ramit).
+- `base.inphinity.trade` (staging) has the WalletConnect connector with a project ID compiled in, and the enforced CSP.
+
+**How ConnectKit 1.9.2 connects on a phone (read from `node_modules/connectkit`):** when the modal opens it calls
+`connectAsync(walletConnect)` and waits for the relay to hand back a pairing URI (`display_uri`). Until that arrives,
+the "Other wallets" list is greyed out and ignores taps. A wallet tap then sets `window.location.href` to the
+wallet's deep link synchronously, so iOS popup blocking is not the problem. The "More" button builds a second
+WalletConnect connector with Reown's own modal (`showQrModal: true`).
+
+**Root cause (found 27 Nov, reproduced on live staging, fixed):** `src/config.ts` sends reads to the relative URL
+`/api/rpc` (§18). wagmi's `walletConnect` connector passes the first transport URL to WalletConnect as its RPC
+(`extractRpcUrls` → `rpcMap`), and WalletConnect's `HttpConnection` throws on anything but an absolute http(s) URL.
+So the pairing worked, the wallet approved and the session was acknowledged, and then `connect()` threw
+`Provided URL is not compatible with HTTP connection: /api/rpc` and the app never showed the address. It broke
+**every** WalletConnect connection (iPhone, Android and the desktop QR code alike), not just phones.
+- **Fix:** the transport URL is now absolute (`${window.location.origin}/api/rpc`). `src/lib/wallet-rpc.test.ts`
+  fails if any transport URL WalletConnect could pick is relative (checked: it fails without the fix).
+- **How it was found:** a throwaway test wallet (WalletConnect `sign-client` in a second browser tab, random key,
+  never funded, nothing signed) paired with the URI from ConnectKit's deep link and approved. Live staging failed on
+  iPhone 14, Pixel 7 and desktop emulation with the error above; this branch shows the address within half a second
+  on all three, and also after the page goes offline for 15 s during the approval.
+- Also ruled out on live staging: the Reown allowlist (the relay accepted `base.inphinity.trade`, Verify answered
+  200, the pairing URI arrived in about 3 s) and the CSP (no violations up to the hand-off).
+
+**Other causes weighed:**
+
+| Cause | Evidence | Action |
+|---|---|---|
+| Production serves an old build | Live bundle: `connectors:[injected]` | Ramit promotes a current deployment |
+| Site not on the Reown project's domain allowlist | Ruled out for staging: the relay accepted the origin | Ramit checks the www and apex hosts are listed too |
+| iOS suspends the relay WebSocket while the user is in the wallet app, so the approval never reaches the page | WalletConnect 2.21.1 is pinned by `@wagmi/connectors` 6.2.0; fixes landed in 2.21.3 (relayer init), 2.21.6 (pending pairings), 2.23.3 / 2.23.5 / 2.23.9 (stalled transport restarts with backoff, reconnect loop) | **Override `@walletconnect/*` to 2.23.10** (hardening; not the cause seen) |
+| "More" can't load Reown's wallet list | `api.web3modal.org` was not in `connect-src` | **Add it** (exact host) |
+| Popup blocked after an await | Not the code path (see above) | None |
+
+**Versions:** connectkit 1.9.2 is the latest release and needs wagmi 2; wagmi 2.19.5 / `@wagmi/connectors` 6.2.0 are
+the last v2 releases and pin `@walletconnect/ethereum-provider` 2.21.1 exactly (wagmi declined to bump it in 6.x,
+wevm/wagmi#4851). Options: (A) bun `overrides` for the `@walletconnect/*` packages; (B) swap the connector for
+`@walletconnect/wagmi-connector`; (C) move to wagmi 3, which ConnectKit doesn't support yet (family/connectkit PR
+#514, unreleased). **Chosen: A, at 2.23.10** (24 Jun 2026; it pulls `@reown/appkit` 1.8.19). Not 2.23.3–2.23.9,
+which depend on an AppKit prerelease, and not 2.26.1, published a day earlier. The provider API wagmi calls is
+unchanged; typecheck and build pass.
+
+**CSP:** `connect-src` gains `https://api.web3modal.org` (Reown's wallet list and logos for the "More" button; logos
+arrive as `blob:` URLs, already in `img-src`). Reown's brand font from `fonts.reown.com` stays blocked on purpose:
+the modal falls back to the system font. No other new violations with the 2.23.10 build.
+
+**Not tested here:** a real phone and a real wallet app (deep-link hand-off and the return to the browser). Ramit
+tests on iPhone Safari and Android Chrome against staging.
