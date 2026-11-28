@@ -1775,3 +1775,53 @@ MetaMask EIP-7702 account:
 suffix inside the call rather than at the end of the user operation's `callData`; whether Base counts those is not
 confirmed. If not, bring back batching for wallets that support `dataSuffix` (option A) for it only.
 
+## 41. WalletConnect on phones: a fresh relay socket after the wallet app (29 Nov 2026; reported by Ramit, built as a draft PR)
+
+**Report (Ramit, Rainbow in a phone browser):** the approval goes through in Rainbow, then the buy never shows in
+Rainbow. The app sits on "Confirm in your wallet…" and taps do nothing; after a 4–5 minute pause it works.
+
+**Root cause (read from `@walletconnect/core` 2.23.10, reproduced against live staging):**
+- Nothing on the page opens Rainbow for a transaction. ConnectKit deep-links only at connect time, and WalletConnect's
+  own request deep link needs `WALLETCONNECT_DEEPLINK_CHOICE`, which only Reown's modal sets. Every request reaches
+  the wallet over the relay WebSocket.
+- While the user is in the wallet app, the phone suspends the browser page and the relay socket can die without a
+  `close` event. WalletConnect counts the relay as connected while `readyState === 1`, and its stall check
+  (`pingTimeout` → `socket.terminate()`) only works in Node: a browser WebSocket has no `terminate()`. Nothing in
+  2.23.10 listens for `visibilitychange` either.
+- So the second request goes into a dead socket. By the code, the publish times out after 15 s, retries on the same
+  socket and gives up at 60 s; the flow's one-click lock is held meanwhile, so taps do nothing. A retry goes into
+  the same dead socket. Once the browser finally drops it, WalletConnect reconnects and a fresh try works. That
+  probably explains the pause Ramit saw; the harness below watched 45 s, not the full 4–5 minutes.
+- The first step works because it's sent right after a tap while the page is in the foreground and the socket is
+  alive.
+
+**Reproduction (`scratchpad` harness, not committed).** iPhone 14 emulation on `base.inphinity.trade`, connected
+through ConnectKit → Other → Rainbow to a test wallet (WalletConnect `sign-client` in a second tab) that claims
+Uniswap's v4 PoolManager (a contract with no key, holding USDC and ETH so Buy enables), records requests and rejects
+them. Nothing is signed. The page's relay socket goes through Playwright's `routeWebSocket` so it can be held open
+while traffic is dropped, which is what a dead socket looks like to the page. Then the page is hidden for 5 s and Buy
+is tapped:
+
+| Build | Socket | Buy's `eth_sendTransaction` at the wallet |
+|---|---|---|
+| Staging (current) | healthy | ~1 s after the tap |
+| Staging (current) | dead while hidden | **none within 45 s**; button stuck on "Confirm in your wallet… (1 of 3)" |
+| This branch | dead while hidden | 2.8 s after the tap (socket restarted on return) |
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Restart the relay transport when the page returns after ≥2 s hidden, and make every wallet request wait for it** | Fixes the dead socket where it happens; also gets the wallet's answer to the last request (the approve hash) delivered at once | Reaches one level into WalletConnect's provider (`signer.client.core.relayer.restartTransport`, a typed public method) |
+| B. Pause before each later step and wait for a tap | The request goes out while the user is looking at the page | An extra tap per step. Doesn't revive the socket, and the approve's answer can still be stuck |
+| C. Upgrade WalletConnect | — | 2.23.10 is already the override (§29); no release adds browser stall detection |
+
+**Chosen: A.** `src/lib/relay-wake.ts` (pure, unit-tested) tracks hidden → visible. On a return after ≥2 s it calls
+`restartTransport()` on the connected WalletConnect provider's relayer: a new socket resubscribes, and the relay
+redelivers anything un-acked. `useRelayWake()` (mounted in `App`) feeds it `visibilitychange` and the connector, only
+when `connector.type === 'walletConnect'`. `useTx`'s `onBase`, which runs before every wallet request including the
+chain switch, awaits `relayWake.ready()`. A failed restart (offline) is logged and the request goes ahead as before.
+Injected wallets and Coinbase Wallet are untouched.
+
+**Not tested here:** a real iPhone with Rainbow. Ramit retries approve → buy on the staging preview.
+
