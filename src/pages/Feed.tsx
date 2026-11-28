@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useCreateConfig, useIndexBaskets, useStockComponents } from '../hooks/bankr'
 import { Link, navigate } from '../lib/router'
@@ -366,6 +366,33 @@ function Stat({ n, children }: { n: string; children: ReactNode }) {
 
 const plus = (list: string[]) => list.slice(0, 3).map(ticker).join(' + ') + (list.length > 3 ? ` + ${list.length - 3} more` : '')
 
+/**
+ * The two lines of a story: what the source says, and our read. Each shows two lines; when either is cut, "Read all"
+ * opens both in full (and "Show less" closes them), so nothing ends in an ellipsis the reader can't get past.
+ */
+function Lines({ fact, read, url }: { fact: string; read?: string; url?: string }) {
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const ref = useRef<HTMLDListElement>(null)
+  useLayoutEffect(() => {
+    if (open || !ref.current) return
+    setCut([...ref.current.querySelectorAll('dd')].some((d) => d.scrollHeight > d.clientHeight + 1))
+  }, [fact, read, open])
+  return (
+    <>
+      <dl className={`lines ${open ? 'open' : ''}`} ref={ref}>
+        <dt>Source says</dt>
+        <dd data-testid="feed-fact">{fact}</dd>
+        {read && <><dt>Our read · AI</dt><dd className="read" data-testid="feed-read">{read}</dd></>}
+      </dl>
+      <div className="story-acts">
+        {(cut || open) && <button type="button" className="chip" aria-expanded={open} data-testid="feed-read-all" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read all'}</button>}
+        {url && <a className="chip src-link" href={url} target="_blank" rel="noopener noreferrer" data-testid="feed-read-source">Source ↗</a>}
+      </div>
+    </>
+  )
+}
+
 function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
   item: NewsItem; p: Proposal; cta: Cta; m: Mandate; seedUsd: number; blocked: string | null
   onFix: (f: Fix) => void; onSkip: () => void
@@ -397,12 +424,7 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
             ? tags.map(([s]) => <span key={s} className={`tag ${m.exclude.includes(s) ? 'no' : 'ink'}`} title={m.exclude.includes(s) ? `${nameOf(s)}: on your never-hold list` : nameOf(s)}>{ticker(s)}</span>)
             : <span className="tag ghost">No listed stock</span>}
         </div>
-        <dl className="lines">
-          <dt>Source says</dt>
-          <dd data-testid="feed-fact">{fact}</dd>
-          {read && <><dt>Our read · AI</dt><dd className="read" data-testid="feed-read">{read}</dd></>}
-        </dl>
-        {item.source.url && <a className="chip src-link" href={item.source.url} target="_blank" rel="noopener noreferrer" data-testid="feed-read-source">Source ↗</a>}
+        <Lines fact={fact} read={read} url={item.source.url} />
       </div>
 
       <aside className="action">

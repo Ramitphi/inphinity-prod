@@ -12,7 +12,7 @@ import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } f
 import { received } from '../lib/funding'
 import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
 import { MAG7 } from '../lib/mag7'
-import { AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
+import { tone, AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
 import { FundingPanel, useFunding } from '../components/Funding'
 
@@ -140,6 +140,16 @@ export function Create() {
   // Step 1 (basket) and step 2 (name & rules) each gate their own Next button.
   const nameOk = name.trim().length > 0 && /^[A-Z0-9]{2,10}$/.test(sym) && tickerFree.data !== false
   const basketOk = picks.length >= 2 && picks.length <= 20 && total === 10000 && picks.every((p) => p.bps >= 100)
+  // Why a Next button is off, in the order the user can fix it; null when it is on.
+  const basketWhy = picks.length < 2 ? 'Pick at least 2 stocks to continue.'
+    : picks.length > 20 ? 'An index holds at most 20 stocks. Remove some to continue.'
+      : !picks.every((p) => p.bps >= 100) ? 'Every stock needs at least 1%. Raise it or remove the stock.'
+        : total !== 10000 ? `Weights add up to ${(total / 100).toFixed(2)}%. They need to total 100%.`
+          : null
+  const nameWhy = name.trim().length === 0 ? 'Give your index a name to continue.'
+    : !/^[A-Z0-9]{2,10}$/.test(sym) ? 'The ticker needs 2 to 10 letters or digits.'
+      : tickerFree.data === false ? `The ticker ${sym} is taken. Try another.`
+        : null
 
   const firstBuyRaw = parse(firstBuy, 6)
   const body: CreateBody = {
@@ -229,7 +239,7 @@ export function Create() {
   const bankrPart = feeBps * BANKR_FEE_SHARE_PCT
   const holdersPart = Math.round(((feeBps * 100 - bankrPart) * holderPct) / 100)
   const creatorPart = feeBps * 100 - bankrPart - holdersPart
-  const steps = ['1 · Basket', '2 · Name & rules', '3 · Review & create']
+  const steps = ['1 · Basket', '2 · Rules', '3 · Review']
   const rebalanceText = rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]
 
   return (
@@ -303,6 +313,7 @@ export function Create() {
               )}
               <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000. <Link to="/stocks" data-testid="all-stocks-link">All eligible stocks →</Link></div>
               <div className="row-actions pin">
+                {basketWhy && <div className="row-why" data-testid="next-rules-why">{basketWhy}</div>}
                 <button className="btn" disabled={picks.length === 0} onClick={() => { setPreset(null); setPicks(splitEqually(picked.map((c) => c.address))) }}>Split equally</button>
                 <button className="btn signal" data-testid="next-rules" disabled={!basketOk} onClick={() => setStep(2)}>Next: name & rules →</button>
               </div>
@@ -355,6 +366,7 @@ export function Create() {
               <div className="note">Bankr keeps 40% of the fee; you split the rest with holders.</div>
               <div className="permanent">The fee can never be changed later.</div>
               <div className="row-actions pin">
+                {nameWhy && <div className="row-why" data-testid="next-review-why">{nameWhy}</div>}
                 <button className="btn" onClick={() => setStep(1)}>Back</button>
                 <button className="btn signal" data-testid="next-review" disabled={!nameOk} onClick={() => setStep(3)}>Next: review & create →</button>
               </div>
@@ -414,7 +426,7 @@ export function Create() {
           <div className="in">
             {picked.length > 0 && (
               <div className="wbar" title="Weights">
-                {picked.map((c, i) => <span key={c.address} className={i % 2 ? 'dz' : ''} style={{ width: `${bpsOf(c.address) / 100}%` }} />)}
+                {picked.map((c, i) => <span key={c.address} style={{ width: `${bpsOf(c.address) / 100}%`, background: tone(i, picked.length) }} />)}
               </div>
             )}
             <KV k="Name">{name || '—'}</KV>
