@@ -738,7 +738,7 @@ main.body:focus, main.body:focus-visible { outline: none; }
 .mnotice-t i { display: inline-block; width: .3em; height: .3em; margin-left: 3px; background: var(--signal); }
 .mnotice-card p { margin: 0; font: 400 15px/1.45 var(--sans); color: var(--body2, #2b2b2b); }
 .mnotice-card .btn { width: 100%; min-height: 48px; margin-top: 4px; }
-@keyframes mnotice-in { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mnotice-in { from { transform: translateY(12px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .mnotice-card { animation: none; } }
 @media (min-width: 761px) { .mnotice { display: none; } }
 

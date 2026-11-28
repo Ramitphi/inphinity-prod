@@ -18,10 +18,11 @@ export function MobileNotice() {
   const close = () => { remember(); setOpen(false) }
   useEffect(() => {
     if (!open) return
-    button.current?.focus()
+    // After the app shell has focused the page area (App.tsx does that on mount), so the button keeps focus.
+    const t = window.setTimeout(() => button.current?.focus(), 0)
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => { window.clearTimeout(t); window.removeEventListener('keydown', onKey) }
   }, [open])
   if (!open) return null
   return (
