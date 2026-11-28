@@ -46,9 +46,10 @@ button { font: inherit; color: inherit; }
 
 /* Header: row 1 brand + status + wallet, row 2 the tab bar */
 .mast { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px var(--pad); border-bottom: var(--rule); }
-/* The logo mark and the name in the text face; no ink box, so it does not compete with the wallet button. */
-.brand, main.body a.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 700 18px var(--sans); letter-spacing: -.02em; }
-.brand img { display: block; width: 32px; height: 32px; }
+/* The wordmark: the name in the text face, ending in the logo's blue square as its full stop (the "IN." mark is the
+   app icon; at header size its dots blur). No ink box, so it does not compete with the wallet button. */
+.brand, main.body a.brand { display: inline-flex; align-items: baseline; gap: 3px; color: var(--ink); text-decoration: none; font: 700 22px/1 var(--sans); letter-spacing: -.035em; }
+.brand i { display: inline-block; width: .3em; height: .3em; background: var(--signal); }
 .mast .right { display: flex; align-items: center; justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; }
 .status { display: inline-flex; align-items: center; gap: 8px; font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .status .dot { width: 8px; height: 8px; flex: none; border: 1px solid var(--muted); border-radius: 50%; }
@@ -585,8 +586,7 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   /* Phone header: the mark and name, a light wallet button, and the market status as one short sentence-case line. */
   .mast { padding: 10px var(--pad); gap: 6px 12px; }
   .mast .right { display: contents; }
-  .brand { order: 1; margin-right: auto; font-size: 17px; gap: 8px; }
-  .brand img { width: 28px; height: 28px; }
+  .brand { order: 1; margin-right: auto; font-size: 20px; }
   .wallet { order: 2; min-width: 0; min-height: 40px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; }
   .wallet.solid { background: var(--paper); color: var(--ink); }
   .wallet.solid:hover:not(:disabled) { background: var(--wash); }

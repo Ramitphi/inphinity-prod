@@ -1661,8 +1661,9 @@ contract addresses (public contracts, not people). `/disclosures` → Data says 
 Connect wallet) sat side by side, with a two-line uppercase status under them.
 
 **What.**
-- The brand is the "IN." mark (32px, 28px on a phone; `public/mark.png`, cropped from the supplied logo) and
-  "Inphinity" in the text face, with no ink box.
+- The brand is a wordmark: "Inphinity" in the text face, ending in the logo's blue square as its full stop. A first
+  try put the "IN." mark beside the name; Ramit found it odd too (at 28px the dotted letters blur to a grey tile, and
+  "IN." next to "Inphinity" reads as a stutter). The full mark stays as the app icon.
 - On a phone, Connect wallet is outlined, not filled, and 40px tall, so the name and the button no longer compete.
   Desktop keeps the filled button.
 - The market status gets a round dot (green when the US market is open, hollow when closed). On a phone it is one

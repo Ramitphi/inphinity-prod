@@ -42,7 +42,7 @@ export function Header() {
   return (
     <>
       <header className="mast">
-        <Link to="/" className="brand" aria-label="Inphinity, home"><img src="/mark.png" alt="" width="32" height="32" /><span>Inphinity</span></Link>
+        <Link to="/" className="brand" aria-label="Inphinity, home">Inphinity<i aria-hidden="true" /></Link>
         <div className="right">
           <span className="status" data-testid="market-status" title={`${marketLine(nyse.open, paused)} · Base`}>
             <i className={`dot ${nyse.open ? 'on' : ''}`} aria-hidden="true" />
