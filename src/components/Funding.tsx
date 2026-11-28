@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { track } from '../lib/analytics'
 import { toast } from 'sonner'
 import type { Address } from 'viem'
 import { useAccount, useBytecode, useReadContract } from 'wagmi'
@@ -54,6 +55,9 @@ export function FundingPanel({ funding, address, purpose, usdc }: {
 }) {
   const { chainId: walletChain } = useAccount()
   const { needs, eth, smart, feeText } = funding
+  const need = needs.usdc && needs.eth ? 'both' : needs.usdc ? 'usdc' : needs.eth ? 'eth' : null
+  // Once per panel shown, per kind of need: what stops people at their first trade.
+  useEffect(() => { if (need) track('funding_needed', { need, action: purpose }) }, [need, purpose])
   if (!needs.usdc && !needs.eth) return null
   const onBase = walletChain === chainId
   const asset = needs.usdc ? 'USDC' : 'ETH'
@@ -82,15 +86,15 @@ export function FundingPanel({ funding, address, purpose, usdc }: {
       <ol>
         <li>
           <b>Buy it with a card or bank account</b>:{' '}
-          <a {...ext} href={onrampUrl(address, ONRAMP_APP_ID, asset)} data-testid="fund-onramp">
+          <a {...ext} href={onrampUrl(address, ONRAMP_APP_ID, asset)} data-testid="fund-onramp" onClick={() => track('funding_link_clicked', { to: ONRAMP_APP_ID ? 'onramp' : 'coinbase-guide', action: purpose })}>
             {ONRAMP_APP_ID ? `Coinbase Onramp (${asset} on Base)` : `how to buy ${asset} on Coinbase`} ↗
           </a>
           . Pick the Base network.
         </li>
         <li>
           <b>Bridge from another network</b>:{' '}
-          <a {...ext} href={BASE_BRIDGE_URL} data-testid="fund-bridge">Base's list of bridges to Base ↗</a>
-          {' · '}<a {...ext} href={BASE_GET_FUNDS_URL}>Getting funds onto Base (Base docs) ↗</a>
+          <a {...ext} href={BASE_BRIDGE_URL} data-testid="fund-bridge" onClick={() => track('funding_link_clicked', { to: 'bridge', action: purpose })}>Base's list of bridges to Base ↗</a>
+          {' · '}<a {...ext} href={BASE_GET_FUNDS_URL} onClick={() => track('funding_link_clicked', { to: 'base-guide', action: purpose })}>Getting funds onto Base (Base docs) ↗</a>
         </li>
         <li>
           <b>Send from an exchange</b>: withdraw {what} to your address below and choose the <b>Base</b> network. Sending on

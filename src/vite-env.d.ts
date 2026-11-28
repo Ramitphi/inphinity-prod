@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_WALLETCONNECT_PROJECT_ID?: string
   /** Coinbase Developer Platform Onramp app id. Optional: without it the funding panel links to Coinbase's guide. */
   readonly VITE_ONRAMP_APP_ID?: string
+  /** Properties per custom analytics event: 2 on Vercel Pro (default), 8 with Web Analytics Plus. */
+  readonly VITE_ANALYTICS_PROPS?: string
 }

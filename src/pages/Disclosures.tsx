@@ -93,7 +93,9 @@ export function Disclosures() {
           No account and no personal data. Your browser stores your eligibility confirmation, and a short-lived cookie holds
           your approximate country (from your IP address) so trading can be turned off where it is not allowed.
           Transactions carry a public onchain code (a Base Builder Code) that attributes them to Inphinity; it contains no
-          personal data.
+          personal data. We count page visits and actions in the app (for example a buy started, finished or cancelled,
+          and which wallet app was used) with Vercel Web Analytics, without cookies and without wallet addresses,
+          transaction hashes or exact amounts.
         </p>
       </Section>
 

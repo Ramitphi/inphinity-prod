@@ -8,6 +8,7 @@ import { SHARE_ORIGIN, shareIntent, shareLink } from '../lib/funding'
 import { useFlow, useTx, type StepDef } from '../lib/tx'
 import { Stepper } from './Flow'
 import { TxButton } from './ui'
+import { track, usdBucket } from '../lib/analytics'
 
 /**
  * Creator fees: every buy and sell of an index pays its fee; Bankr keeps 40% and the creator's part collects in
@@ -68,7 +69,7 @@ export function CreatorFeesCard({ created, onClaimed }: { created: Created[]; on
         : tx.write({ address: BANKR.feeSplitter, abi: feeSplitterAbi, functionName: 'claimMany', args: [address, tokens] }, phase)
     },
   }])
-  const claim = () => void flow.go(plan, () => { fees.refetch(); onClaimed?.() }, {})
+  const claim = () => void flow.go(plan, () => { fees.refetch(); onClaimed?.() }, {}, { flow: 'fees_claim', props: { usd: usdBucket(Number(usdc) / 1e6) } })
 
   return (
     <article className="icard fees" data-testid="creator-fees">
@@ -93,7 +94,7 @@ export function CreatorFeesCard({ created, onClaimed }: { created: Created[]; on
       <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={() => flow.reset()} />
       <div className="icard-foot">
         {lead
-          ? <a href={shareIntent('x', `I created ${lead.symbol}, an index of tokenized stocks on Base, on Inphinity. Not available in the US or the UK.`, shareLink(SHARE_ORIGIN, lead.address, 'x', 'fees'))} target="_blank" rel="noopener noreferrer" data-testid="fees-share">Share {lead.symbol} →</a>
+          ? <a href={shareIntent('x', `I created ${lead.symbol}, an index of tokenized stocks on Base, on Inphinity. Not available in the US or the UK.`, shareLink(SHARE_ORIGIN, lead.address, 'x', 'fees'))} target="_blank" rel="noopener noreferrer" data-testid="fees-share" onClick={() => track('share_clicked', { channel: 'x', kind: 'creator' })}>Share {lead.symbol} →</a>
           : <span />}
         {!flow.failed && (
           <TxButton
