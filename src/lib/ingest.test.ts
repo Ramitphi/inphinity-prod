@@ -254,6 +254,33 @@ describe('runIngest', () => {
     expect(ok.outcomes.stored).toBe(1)
   })
 
+  test('the state records the last run, its error count and when the current error streak began (for /api/feed)', async () => {
+    const store = memoryStore()
+    const empty = { filings: { recent: { accessionNumber: [], acceptanceDateTime: [], form: [], items: [], primaryDocument: [], reportDate: [] } } }
+    const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions: empty, fail: /\/v1\/systemone$/, failStatus: 402 }
+    const at = (i: number) => () => new Date(NOW.getTime() + i * 900_000)
+    const state = () => store.data[KEYS.state] as StateDoc
+    for (let i = 0; i < 3; i++) {
+      await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(i), secPerSecond: 1000, llmPerSecond: 1000 })
+      expect(state().lastRunAt).toBe(at(i)().toISOString())
+      expect(state().lastRunErrors).toBe(1)
+      expect(state().failingSince).toBe(at(0)().toISOString()) // the streak keeps its start
+    }
+    m.fail = undefined
+    await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(3), secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(state()).toMatchObject({ lastRunAt: at(3)().toISOString(), lastRunErrors: 0, failingSince: null })
+    // A quiet run (nothing new) is clean too, and leaves the stories' updatedAt alone.
+    const updatedAt = (store.data[KEYS.stories] as StoriesDoc).updatedAt
+    await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(4), secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(state()).toMatchObject({ lastRunAt: at(4)().toISOString(), lastRunErrors: 0, failingSince: null })
+    expect((store.data[KEYS.stories] as StoriesDoc).updatedAt).toBe(updatedAt)
+    // A new streak starts at its own first run.
+    m.fail = /\/v1\/systemone$/
+    m.rss = RSS(rssItems.slice(2, 3))
+    await runIngest({ store, env: ENV, fetch: mockFetch(m), now: at(5), secPerSecond: 1000, llmPerSecond: 1000 })
+    expect(state().failingSince).toBe(at(5)().toISOString())
+  })
+
   test('out of credits (402) and a refused key (403) never give an item up either', async () => {
     const store = memoryStore()
     const m: Mock = { calls: [], rss: RSS(rssItems.slice(0, 1)), submissions: { filings: { recent: { accessionNumber: [], acceptanceDateTime: [], form: [], items: [], primaryDocument: [], reportDate: [] } } }, fail: /\/v1\/systemone$/, failStatus: 402 }
@@ -409,11 +436,12 @@ describe('routes', () => {
     delete process.env.BLOB_STORE_ID
     const { GET } = await import('../../api/feed.ts')
     const res = await GET()
-    const body = (await res.json()) as { tagger: string; source: string; note: string; items: { sample: boolean }[] }
+    const body = (await res.json()) as { tagger: string; source: string; note: string; items: { sample: boolean }[]; lastRunAt: unknown }
     expect(body.tagger).toBe('sample')
     expect(body.source).toBe('sample')
     expect(body.note).toContain('BLOB_STORE_ID')
     expect(body.items.every((i) => i.sample)).toBe(true)
+    expect(body).toMatchObject({ lastRunAt: null, lastRunErrors: null, failingSince: null })
     if (saved) process.env.BLOB_READ_WRITE_TOKEN = saved
     if (savedId) process.env.BLOB_STORE_ID = savedId
   })
