@@ -168,7 +168,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 ## Open items
 
 - [ ] Analytics (DECISIONS §35): Ramit enables Web Analytics in Vercel (project → Analytics → Enable) for Production and Preview; optionally buys Web Analytics Plus and sets `VITE_ANALYTICS_PROPS=8`
-- [ ] PostHog (DECISIONS §35): Ramit sets `VITE_POSTHOG_KEY` (the `phc_…` project key) in Vercel for Production and Preview and redeploys; in PostHog → Settings → Project → Web analytics turns on **cookieless tracking / cookieless server hash mode** (without it, every event is dropped); builds the first funnel (page view → wallet_connected → eligibility_confirmed → trade_started → trade_completed)
+- [ ] PostHog (DECISIONS §35): Ramit sets `VITE_POSTHOG_KEY` (the `phc_…` project key) in Vercel for Production and Preview and redeploys. Cookieless tracking is already on in the PostHog project (set to Stateful through the PostHog connector on 29 Nov, `cookieless_server_hash_mode: 2`). Then build the first funnel (page view → wallet_connected → eligibility_confirmed → trade_started → trade_completed)
 - [x] Security review (26 Nov): WAF rule covers `/api/feed`, `/api/pnl`, `/api/stats`, `/api/nav-change` and `/api/nav-history`; production checked after the 28 Nov release (headers present)
 - [ ] Security review: Ramit decides HSTS `includeSubDomains`, and says where the S-0…S-10 findings are recorded
 - [ ] Vercel: set the production branch (Settings → Environments → Production → Branch Tracking) so merges deploy without a manual promote
