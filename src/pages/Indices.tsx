@@ -7,7 +7,6 @@ import { BasketBar, Change, KV, Num, shade } from '../components/ui'
 import { TradeBox } from '../components/Trade'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
 import { BankrApiError, isStockOnly, type IndexDetail } from '../lib/bankr'
-import { MAG7 } from '../lib/mag7'
 
 type Sort = 'held' | 'move' | 'new'
 const SORTS: { id: Sort; label: string }[] = [
@@ -15,8 +14,6 @@ const SORTS: { id: Sort; label: string }[] = [
   { id: 'move', label: 'Biggest move' },
   { id: 'new', label: 'Newest' },
 ]
-/** Mag 7 at equal weights as a Create link: basis points that sum to 10000 (1429 ×4, 1428 ×3). */
-const MAG7_LINK = `/create?basket=${MAG7.map((s, i) => `${s.symbol}:${Math.floor(10000 / MAG7.length) + (i < 10000 % MAG7.length ? 1 : 0)}`).join(',')}`
 
 export function Indices() {
   const { data, isLoading, error } = useIndexes()
@@ -89,8 +86,7 @@ export function Indices() {
             </div>
             <div className="bbar pending" aria-hidden="true"><span style={{ flexGrow: 3 }}>+</span><span style={{ flexGrow: 2 }}>+</span><span style={{ flexGrow: 2 }}>+</span><span>+</span></div>
             <div className="icard-foot start">
-              <Link to={MAG7_LINK} className="btn solid" data-testid="build-mag7">Start with Mag 7</Link>
-              <Link to="/create" className="btn" data-testid="build-blank">Start blank</Link>
+              <Link to="/create" className="btn solid" data-testid="build-blank">Build an index →</Link>
             </div>
           </article>
         )}
@@ -353,7 +349,12 @@ function NavChart({ address, createdAt }: { address: Address; createdAt: string 
           {RANGES.map((r) => <button key={r.id} type="button" className={`chip ${range === r.id ? 'on' : ''}`} aria-pressed={range === r.id} data-testid={`nav-range-${r.id}`} onClick={() => { setRange(r.id); setAt(null) }}>{r.label}</button>)}
         </div>
       </div>
-      {q.isLoading ? <div className="ix-plot"><span className="skel" style={{ display: 'block', width: '100%', height: '100%' }} /></div>
+      {q.isLoading || q.isPlaceholderData ? (
+        <>
+          <div className="ix-plot ix-loading" data-testid="nav-chart-loading" aria-busy="true"><div className="ix-grid" aria-hidden="true"><i /><i /><i /></div><span>Loading {span}…</span></div>
+          <div className="ix-axis" aria-hidden="true"><span className="skel" /><span className="skel" /></div>
+        </>
+      )
         : pts.length < 2 ? <div className="ix-plot ix-noplot" data-testid="nav-chart-empty">{q.error ? 'Couldn’t read the price history from Base right now.' : 'Not enough history to draw yet.'}</div>
           : (
             <>

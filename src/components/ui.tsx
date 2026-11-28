@@ -13,10 +13,15 @@ export function ConnectButton({ className = 'block signal', testId }: { classNam
 }
 
 /**
- * A basket drawn as one bar: a segment per stock, as wide as its weight, largest first. A segment shows its ticker
- * where it is wide enough. With `parts` undefined (weights not loaded) it shows `tickers` as equal dashed segments,
+ * A basket drawn as one bar: a segment per stock, as wide as its weight, largest first, in greys that lighten to
+ * white (never ink, which is kept for actions and selected states). A segment shows its ticker and its weight where
+ * it is wide enough. With `parts` undefined (weights not loaded) it shows `tickers` as equal dashed segments,
  * which reads as "these stocks, not to scale".
  */
+/** A fill for segment `i` of `n` in a distribution bar: greys from mid (the largest) to white (the smallest). */
+export const tone = (i: number, n: number) => `hsl(0 0% ${n <= 1 ? 100 : Math.round(66 + (i / (n - 1)) * 34)}%)`
+const pct0 = (share: number) => `${(share * 100).toFixed(share * 100 % 1 < 0.05 || share * 100 % 1 > 0.95 ? 0 : 1)}%`
+
 export function BasketBar({ parts, tickers = [], more = 0 }: { parts?: { symbol: string; bps: number }[]; tickers?: string[]; more?: number }) {
   if (!parts || parts.length === 0) {
     return (
@@ -31,8 +36,9 @@ export function BasketBar({ parts, tickers = [], more = 0 }: { parts?: { symbol:
   return (
     <div className="bbar" role="img" aria-label={`Basket: ${sorted.map((p) => `${ticker(p.symbol)} ${bps(p.bps)}`).join(', ')}`}>
       {sorted.map((p, i) => (
-        <span key={p.symbol} className={`f${i % 3}`} style={{ flexGrow: p.bps }} title={`${ticker(p.symbol)} ${bps(p.bps)}`}>
-          {p.bps / total >= 0.09 ? ticker(p.symbol) : ''}
+        <span key={p.symbol} style={{ flexGrow: p.bps, background: tone(i, sorted.length) }} title={`${ticker(p.symbol)} ${bps(p.bps)}`}>
+          {p.bps / total >= 0.09 && <b>{ticker(p.symbol)}</b>}
+          {p.bps / total >= 0.12 && <i>{pct0(p.bps / total)}</i>}
         </span>
       ))}
     </div>

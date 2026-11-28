@@ -7,7 +7,7 @@ import type { IndexSummary } from '../lib/bankr'
 import { usePnl } from '../hooks/pnl'
 import { CreatorFeesCard } from '../components/CreatorFees'
 import { withPnl } from '../lib/pnl'
-import { BasketBar, ConnectButton, Num } from '../components/ui'
+import { BasketBar, ConnectButton, Num, tone } from '../components/ui'
 
 /** A value, or why there isn't one. Never "$0.00" for a non-zero holding. */
 function Value({ usd, nav, pending }: { usd: number | undefined; nav: ResolvedNav; pending: boolean }) {
@@ -89,10 +89,10 @@ export function Portfolio() {
             <>
               <div className="pf-k">Where it sits</div>
               <div className="bbar" role="img" aria-label={`Your index tokens by value: ${split.map((p) => `${p.index.symbol} ${share(p.valueUsd)}`).join(', ')}`} data-testid="portfolio-split">
-                {split.map((p, i) => <span key={p.index.address} className={`f${i % 3}`} style={{ flexGrow: p.valueUsd }}>{(p.valueUsd ?? 0) / investedUsd >= 0.14 && p.index.symbol}</span>)}
+                {split.map((p, i) => <span key={p.index.address} style={{ flexGrow: p.valueUsd, background: tone(i, split.length) }}>{(p.valueUsd ?? 0) / investedUsd >= 0.14 && <><b>{p.index.symbol}</b><i>{share(p.valueUsd)}</i></>}</span>)}
               </div>
               <ul className="pf-legend">
-                {split.map((p, i) => <li key={p.index.address}><span><i className={`f${i % 3}`} />{p.index.symbol}</span><b>{share(p.valueUsd)}</b></li>)}
+                {split.map((p, i) => <li key={p.index.address}><span><i style={{ background: tone(i, split.length) }} />{p.index.symbol}</span><b>{share(p.valueUsd)}</b></li>)}
               </ul>
             </>
           )}
