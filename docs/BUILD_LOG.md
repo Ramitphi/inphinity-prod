@@ -159,6 +159,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
 | ~01:50 (20:20, 28 Nov) | **Price chart and 24h change cached for everyone** (asked by Ramit; DECISIONS §34). New `/api/nav-history` and `/api/nav-change` read the chain once per window and the CDN serves the answer; the browser asks them first and falls back to its own chain read. No onchain action (read-only calls). | branch `perf/nav-cache`; `src/lib/nav.ts`, `api/nav-history.ts`, `api/nav-change.ts`, `src/lib/nav.test.ts` (7 pass) |
+| ~02:00 (20:30, 28 Nov) | **Fix: `/api/nav-change` reads only Bankr stock indexes** (security note on PR #50; DECISIONS §34 follow-up). Made-up addresses are dropped before any chain read and can't create cache entries. The stock-index list comes from Bankr and is kept 10 min per instance, reloaded at most once a minute for an unknown address. Tests: 6 new cases in `server/nav-change.test.ts`. Live: all 5 Bankr stock indexes answered; a made-up address is left out. No transactions sent. | branch `claude/nav-change-known-indexes` |
 
 ## Open items
 

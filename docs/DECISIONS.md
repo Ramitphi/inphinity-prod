@@ -1592,3 +1592,17 @@ so that is a fraction of a step. The large price on the page is still read live.
 **Not done.** Storing points in Postgres. The CDN and the chain are enough until history is needed that the RPC
 no longer serves (very old blocks) or the reads become slow; the route's shape would not change.
 
+**Follow-up (29 Nov, security note on PR #50): `/api/nav-change` reads only Bankr stock indexes.** The route read two
+NAVs for *any* address it was given, so one request with 40 made-up addresses cost about 81 calls on the paid
+`RPC_URL` and missed every cache. Options weighed:
+
+| Option | For | Against |
+|---|---|---|
+| **A. Keep Bankr's stock-index list per instance (10 min); drop unknown addresses before any read** | Junk costs nothing; the cache key is only known addresses, so junk can't make new entries | One Bankr API call per instance per 10 min; a brand-new index waits for a reload |
+| B. Check each address onchain first (the hook's `poolsOf` reverts for non-vaults) | No dependency on Bankr's API | Still one RPC call per junk address |
+| C. Rely on the WAF rule only | Nothing to build | Each allowed request can still cost ~81 RPC calls |
+
+**Built: A.** An address not on the list reloads it at most once a minute, so a new index shows up within a minute.
+If Bankr's API is down the route answers 503 and the browser falls back to its own reads, as before. The WAF rule
+(60/min per IP) stays as the outer limit.
+
