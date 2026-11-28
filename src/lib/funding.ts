@@ -139,15 +139,15 @@ export const shareLink = (origin: string, index: Address, channel: ShareChannel,
   `${origin.replace(/\/+$/, '')}/index/${index}?ref=${channel}-${id}`
 
 /**
- * The prefilled post: what the user did, in plain words. No prices, returns or endorsements, and the availability
- * notice, because the post travels without the app's disclosures.
+ * The prefilled post: what the user did, in plain words. No prices, returns or endorsements. No availability notice
+ * (Ramit, 29 Nov; DECISIONS §38): the linked page and the app carry it.
  */
 export function shareText(kind: TradeKind, symbol: string, stocks: number): string {
   const what = `${symbol}, an index of ${stocks} tokenized stock${stocks === 1 ? '' : 's'} on Base`
   const lead = kind === 'create' ? `I just created ${what}, on Inphinity.`
     : kind === 'buy' ? `I just bought ${what}, on Inphinity.`
     : `Have a look at ${what}, on Inphinity.`
-  return `${lead} Not available in the US or the UK.`
+  return lead
 }
 
 /** Inphinity's account on X. The X composer adds "via @inphinitytrade" to the post, so it mentions the account. */

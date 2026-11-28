@@ -106,11 +106,11 @@ describe('share', () => {
     expect(SHARE_ORIGIN).toBe('https://inphinity.trade')
     expect(shareLink(SHARE_ORIGIN, TOKEN, 'farcaster', 'abc123')).toBe(`https://inphinity.trade/index/${TOKEN}?ref=farcaster-abc123`)
   })
-  test('text has no price or return words and keeps the availability notice', () => {
+  test('text has no price or return words and no availability notice', () => {
     for (const k of ['buy', 'sell', 'redeem', 'create'] as const) {
       const t = shareText(k, 'MAG7', 7)
       expect(t).toContain('MAG7')
-      expect(t).toContain('Not available in the US or the UK')
+      expect(t).not.toMatch(/not available/i)
       expect(t).not.toMatch(/\$|%|return|profit|gain|up |moon|endorse|coinbase/i)
     }
   })

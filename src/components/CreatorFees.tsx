@@ -94,7 +94,7 @@ export function CreatorFeesCard({ created, onClaimed }: { created: Created[]; on
       <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={() => flow.reset()} />
       <div className="icard-foot">
         {lead
-          ? <a href={shareIntent('x', `I created ${lead.symbol}, an index of tokenized stocks on Base, on Inphinity. Not available in the US or the UK.`, shareLink(SHARE_ORIGIN, lead.address, 'x', 'fees'))} target="_blank" rel="noopener noreferrer" data-testid="fees-share" onClick={() => track('share_clicked', { channel: 'x', kind: 'creator' })}>Share {lead.symbol} →</a>
+          ? <a href={shareIntent('x', `I created ${lead.symbol}, an index of tokenized stocks on Base, on Inphinity.`, shareLink(SHARE_ORIGIN, lead.address, 'x', 'fees'))} target="_blank" rel="noopener noreferrer" data-testid="fees-share" onClick={() => track('share_clicked', { channel: 'x', kind: 'creator' })}>Share {lead.symbol} →</a>
           : <span />}
         {!flow.failed && (
           <TxButton
