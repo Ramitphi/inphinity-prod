@@ -9,6 +9,7 @@ import { BANKR, permit2Abi } from './bankr'
 import { friendlyError, type ErrorContext } from './errors'
 import { approvalsNeeded, canBatch, PERMIT2_LIFETIME } from './funding'
 import { createTxLock, IDLE, type TxPhase } from './txlock'
+import { failureReason, track, type EventName, type Props } from './analytics'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
 export type Raw = { to: Address; data: Hex; value?: bigint }
@@ -138,8 +139,8 @@ export function useFlow() {
     onPhase: setPhase,
     onError: (e) => { console.error(e); toast.error(friendlyError(e), { duration: 10000 }) },
   }))
-  // The running action's steps, results, error context and finish, shared by go and retry.
-  type Running = { defs: StepDef[]; results: Done[]; ctx: ErrorContext; finish: (r: Done[]) => void | Promise<void> }
+  // The running action's steps, results, error context, finish and analytics, shared by go and retry.
+  type Running = { defs: StepDef[]; results: Done[]; ctx: ErrorContext; finish: (r: Done[]) => void | Promise<void>; track?: FlowTrack }
   const ref = useRef<Running>({ defs: [], results: [], ctx: {}, finish: () => {} })
 
   const patch = (i: number, p: Partial<Step>) => setSteps((s) => s.map((x, k) => (k === i ? { ...x, ...p } : x)))
@@ -165,10 +166,12 @@ export function useFlow() {
       } catch (e) {
         console.error(e)
         patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
+        trackFailure(run.track, def.id, e)
         return false
       }
     }
     await run.finish(run.results)
+    if (run.track) track(FLOW_EVENTS[run.track.flow].completed, { ...run.track.props, ...run.track.completed?.(run.results) })
     return true
   }
 
@@ -177,12 +180,13 @@ export function useFlow() {
    * does nothing: work out the steps with `plan` (reads only; null stops quietly, a thrown error stops with a toast),
    * show them and run them. `onDone` gets every step's result once the last one succeeds.
    */
-  const go = (plan: () => Promise<StepDef[] | null>, onDone: (r: Done[]) => void | Promise<void>, errCtx: ErrorContext = {}) =>
+  const go = (plan: () => Promise<StepDef[] | null>, onDone: (r: Done[]) => void | Promise<void>, errCtx: ErrorContext = {}, flowTrack?: FlowTrack) =>
     lock.flow(async ({ steps: count }) => {
       let list: StepDef[] | null
-      try { list = await plan() } catch (e) { console.error(e); toast.error(friendlyError(e, errCtx), { duration: 10000 }); return false }
+      try { list = await plan() } catch (e) { console.error(e); toast.error(friendlyError(e, errCtx), { duration: 10000 }); trackFailure(flowTrack, 'plan', e); return false }
       if (!list || list.length === 0) return false
-      ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx }
+      if (flowTrack) track(FLOW_EVENTS[flowTrack.flow].started, flowTrack.props)
+      ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx, track: flowTrack }
       setSteps(list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
       return runFrom(0, count)
     })
@@ -203,6 +207,28 @@ export function useFlow() {
     /** Shows an in-between step on the button, e.g. "Getting a fresh quote…". */
     say: lock.say,
   }
+}
+
+/**
+ * Analytics for one user action run through `useFlow` (src/lib/analytics.ts): `<flow>_started` once the wallet steps
+ * are known, `<flow>_completed` after the last step and the finish, and on a failed step `<flow>_cancelled` when the
+ * user rejected it in the wallet (trade and create) or `<flow>_failed` with a reason category and the step.
+ */
+export type FlowTrack = { flow: keyof typeof FLOW_EVENTS; props?: Props; completed?: (results: Done[]) => Props }
+
+const FLOW_EVENTS = {
+  trade: { started: 'trade_started', completed: 'trade_completed', failed: 'trade_failed', cancelled: 'trade_cancelled' },
+  create: { started: 'create_started', completed: 'create_completed', failed: 'create_failed', cancelled: 'create_cancelled' },
+  redeem: { started: 'redeem_started', completed: 'redeem_completed', failed: 'redeem_failed', cancelled: undefined },
+  fees_claim: { started: 'fees_claim_started', completed: 'fees_claim_completed', failed: 'fees_claim_failed', cancelled: undefined },
+} as const satisfies Record<string, { started: EventName; completed: EventName; failed: EventName; cancelled: EventName | undefined }>
+
+function trackFailure(t: FlowTrack | undefined, step: string, err: unknown) {
+  if (!t) return
+  const e = FLOW_EVENTS[t.flow]
+  const reason = failureReason(err)
+  if (reason === 'rejected' && e.cancelled) track(e.cancelled, { ...t.props, step })
+  else track(e.failed, { ...t.props, reason, step })
 }
 
 /** Plain text for why each kind of step is needed. */

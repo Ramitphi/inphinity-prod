@@ -721,3 +721,9 @@ main.body:focus, main.body:focus-visible { outline: none; }
   /* While the rules are being edited the block is tall, so it scrolls with the page instead of covering the stories. */
   .stick:has(.rules-edit) { position: static; }
 }
+
+/* Analytics choice (DECISIONS §35): a bar at the bottom, once per browser. */
+.consent { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 50; max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 16px; border: var(--rule); background: var(--paper); box-shadow: 0 6px 24px rgba(0, 0, 0, .12); }
+.consent p { flex: 1 1 320px; margin: 0; font: 400 14px/1.45 var(--sans); }
+.consent-acts { display: flex; gap: 8px; }
+.consent-acts .btn { min-height: 44px; }
