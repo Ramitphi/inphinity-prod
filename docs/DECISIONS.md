@@ -1735,8 +1735,8 @@ sanctioned places (`src/lib/geo.ts`). The posts still carry no prices, returns o
 **Why.** Most visitors will not read the launch thread that says mobile is still coming. A notice on the site
 catches everyone the post misses.
 
-**What.** On screens 760px wide or narrower, a small card at the bottom of the screen over a light scrim: "Best on
-desktop, for now" and "Inphinity works best on desktop right now. Mobile is on the way.", with one button,
+**What.** On screens 760px wide or narrower, a small card at the bottom of the screen over a light scrim: the
+name as a title and "It works best on desktop right now. Mobile app is on the way." (Ramit's wording), with one button,
 **Continue anyway**. Continue, a tap on the scrim, or Escape closes it. It is remembered per browser
 (`localStorage`, key `inphinity.mobile-notice.v1`), so it shows once, not on every visit or page. Nothing is blocked:
 the whole app stays usable on a phone. Wider screens never see it.
