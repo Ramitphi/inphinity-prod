@@ -10,7 +10,7 @@ import { erc20Abi, formatEther, isAddressEqual, parseEventLogs, type Address, ty
 export type TradeKind = 'buy' | 'sell' | 'redeem' | 'create'
 
 /**
- * Every transaction's gas limit is the app's own `eth_estimateGas` plus this much (DECISIONS §39). A buy or sell runs
+ * Every transaction's gas limit is the app's own `eth_estimateGas` plus this much (DECISIONS §40). A buy or sell runs
  * one swap per basket token several calls deep (router → pool manager → Bankr's hook → each stock), and each call can
  * pass on only 63/64 of its gas, so a limit sized from gas *used* plus a small margin runs out: a MetaMask sell of
  * COMPUTE on 28 Nov had a 2.58M limit and needed 2.63M. 35% sits in the 30–40% Ramit asked for; unused gas is not

@@ -39,7 +39,7 @@ export function useTx() {
   const { sendCallsAsync } = useSendCalls()
   const { address, chainId } = useAccount()
   const { switchChainAsync } = useSwitchChain()
-  // Batching (EIP-5792) is off for now (DECISIONS §39): wallets that don't support the `dataSuffix` capability, MetaMask
+  // Batching (EIP-5792) is off for now (DECISIONS §40): wallets that don't support the `dataSuffix` capability, MetaMask
   // among them, dropped the Builder Code from batches, and size a batch's gas themselves. Every flow sends plain
   // transactions, each with the code at the end of its calldata and an app-set gas limit. `writeBatch` stays for later.
   const batching = false as boolean
@@ -64,7 +64,7 @@ export function useTx() {
 
   /**
    * A contract call, simulated at the latest block first. The gas limit is our own estimate (with the Builder Code
-   * suffix) plus 35% (`withGasBuffer`, DECISIONS §39), so the wallet's own sizing can't leave it short.
+   * suffix) plus 35% (`withGasBuffer`, DECISIONS §40), so the wallet's own sizing can't leave it short.
    */
   const write = (call: Call, phase: Phase) => exec(async () => {
     const { request } = await client!.simulateContract({ ...call, account: address, blockTag: 'latest' } as never)
@@ -74,7 +74,7 @@ export function useTx() {
 
   /**
    * A prepared transaction (a swap, or a checked Bankr build-create transaction), simulated with eth_call first, then
-   * sent with our gas estimate plus 35% as its limit (DECISIONS §39).
+   * sent with our gas estimate plus 35% as its limit (DECISIONS §40).
    */
   const writeRaw = (tx: Raw, phase: Phase) => exec(async () => {
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
