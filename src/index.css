@@ -13,6 +13,10 @@
   --on-ink-muted: #c9c9c9;
   /* The signal colour is not final (alternates: #C8F031 and #FF5A1F, both with #0A0A0A text). Change these two only. */
   --signal: #1A1AFF; --on-signal: #FFFFFF;
+  /* Gain and loss, for changes in value only (DECISIONS §33). Deep and slightly muted so they sit with ink on paper;
+     both are 5:1 or better as text on paper, wash and their own tint. */
+  --gain: #17794A; --gain-wash: #EAF4EE;
+  --loss: #B3372B; --loss-wash: #F9ECE9;
   --rule: 1px solid var(--ink);
   --rule-dash: 1px dashed var(--ink);
   --sans: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -32,7 +36,7 @@ button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
-/* .up / .down no longer colour anything: direction is carried by the chip style and its arrow. */
+/* .up / .down colour nothing on their own; a change in value is coloured through .chg, .gain and .loss. */
 .up, .down { color: inherit; }
 /* Passive fill: black dot dither on white. */
 .dz { background-color: var(--paper); background-image: radial-gradient(var(--ink) 1px, transparent 1.2px); background-size: 5px 5px; }
@@ -97,8 +101,11 @@ table.board { width: 100%; border-collapse: collapse; }
 .name { color: var(--muted); font-size: 13px; }
 /* 24h change: a fall is ink-filled, a rise is outlined. The arrow carries the direction as well. */
 .chg { display: inline-block; padding: 4px 8px; border: var(--rule); font: 700 12px var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.chg.up { background: var(--paper); color: var(--ink); }
-.chg.down { background: var(--ink); color: #fff; }
+.chg.up { background: var(--gain-wash); color: var(--gain); border-color: var(--gain); }
+.chg.down { background: var(--loss-wash); color: var(--loss); border-color: var(--loss); }
+.chg.zero { background: var(--paper); color: var(--ink); }
+.gain { color: var(--gain); }
+.loss { color: var(--loss); }
 .chg.flat { background: var(--paper); color: var(--muted); border-style: dashed; }
 .note { font: 400 11px var(--mono); letter-spacing: .04em; color: var(--muted); margin-top: 12px; line-height: 1.7; max-width: 60rem; }
 

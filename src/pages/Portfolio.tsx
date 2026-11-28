@@ -20,10 +20,11 @@ function Value({ usd, nav, pending }: { usd: number | undefined; nav: ResolvedNa
   )
 }
 
-/** Signed dollars as a chip (a fall is ink-filled with ▼, a rise outlined with ▲), with the percentage of cost. */
+/** Signed dollars as a chip (a gain green with ▲, a loss red with ▼, nothing either way plain), with the percentage of cost. */
 function Pnl({ usd, pct }: { usd: number | undefined; pct?: number | null }) {
   if (usd === undefined || !Number.isFinite(usd)) return <span className="muted">—</span>
-  const up = usd > -0.005
+  if (Math.abs(usd) < 0.005) return <span className="chg zero">$0.00{pct !== undefined && pct !== null && <> (0.00%)</>}</span>
+  const up = usd > 0
   return (
     <span className={`chg ${up ? 'up' : 'down'}`}>
       {up ? '▲ +' : '▼ −'}{usdN(Math.abs(usd))}

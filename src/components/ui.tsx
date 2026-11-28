@@ -65,8 +65,10 @@ export function Flash({ value, children, as: Tag = 'span', className = '' }: { v
 
 export function Change({ v }: { v: number | undefined }) {
   if (v === undefined || !Number.isFinite(v)) return <span className="chg flat">—</span>
-  // Unchanged counts as up. A fall is an ink-filled chip, a rise an outlined one; the arrow says which.
-  const up = v > -0.005
+  // A rise is green with ▲, a fall red with ▼ (the arrow and the sign say it too, so colour is never the only cue).
+  // A change that rounds to 0.00% is neither: it is a plain ink chip.
+  if (Math.abs(v) < 0.005) return <span className="chg zero">0.00%</span>
+  const up = v > 0
   return <span className={`chg ${up ? 'up' : 'down'}`}>{up ? '▲' : '▼'} {pct(up ? Math.abs(v) : v)}</span>
 }
 

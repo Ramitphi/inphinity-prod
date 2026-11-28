@@ -12,7 +12,10 @@ inline styles; they load a canvas runtime (`support.js`) and do not render on th
    (Build your own, Buy, Next, Create onchain). A screen with no next action has none (Portfolio).
 3. Selected and current states are ink (black fill, white text), never the signal colour: nav tab, Buy/Sell/Redeem
    tab, picked stock tile, picked option.
-4. No red or green. A fall is an ink chip (white on black) with ▼ and the sign; a rise is an outlined chip with ▲.
+4. Green and red are for a change in value and nothing else (from 28 Nov; DECISIONS §33): a rise is a green chip
+   with ▲ and +, a fall a red chip with ▼ and −, no change a plain ink chip. The shades are deep and slightly muted
+   (`--gain`, `--loss`) with a light tint behind them, so they sit with ink on paper. Never on buttons, tags,
+   alerts or states; the arrow and sign always accompany the colour.
 5. Passive fills (weight bars, tracks) are black dot dither on white, with a solid ink fill for the value.
 6. Numbers are always mono and tabular. The dot-matrix face is for the one hero number per screen.
 7. Rows are numbered like a ledger (001, 002 / 01, 02). Spec lists are dashed-rule rows, label left, value right.
