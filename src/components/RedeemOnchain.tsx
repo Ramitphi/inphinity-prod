@@ -121,7 +121,7 @@ export function RedeemBox({ index, symbol, decimals }: { index: Address; symbol:
           args: [a, account, ts, amounts.map((x) => withSlippage(x, REDEEM_SLIPPAGE_BPS)), []],
         }, phase)
       },
-    }]), () => { setAmount(''); void shares.refetch(); toast.success(`Redeemed ${symbol}. The basket tokens are in your wallet.`) })
+    }]), () => { setAmount(''); void shares.refetch(); toast.success(`Redeemed ${symbol}. The basket tokens are in your wallet.`) }, {}, { flow: 'redeem', props: { index: symbol } })
   }
 
   return (

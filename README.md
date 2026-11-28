@@ -40,6 +40,11 @@ the activity is attributed to Inphinity onchain.
 readable (`src/lib/geo.ts`). Everyone else confirms, before their first transaction, that they are 18+, not a US person
 and not in a restricted place (a self-attestation, stored per browser). Full text: `/disclosures`.
 
+**Product analytics.** Vercel Web Analytics and PostHog get page views and the custom events in `src/lib/analytics.ts`
+(wallet, eligibility, funding, trades, Create, fee claims, shares, Feed), with no addresses or exact amounts. PostHog
+adds per-person funnels, paths and masked session replay after the visitor allows it in the analytics bar; until then
+it stores nothing (DECISIONS §35).
+
 ## Run locally
 
 Requires [bun](https://bun.sh) (npm fails on a peer-range conflict).
