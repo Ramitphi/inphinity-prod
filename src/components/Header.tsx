@@ -2,7 +2,7 @@ import { ConnectKitButton } from 'connectkit'
 import { useAccount, useSwitchChain } from 'wagmi'
 import { appChain } from '../config'
 import { Link, usePath } from '../lib/router'
-import { marketLine, nyseStatus } from '../lib/market'
+import { marketLine, marketShort, nyseStatus } from '../lib/market'
 import { short, units } from '../lib/format'
 import { useIndexes, useUsdcBalance } from '../hooks/bankr'
 import { useNow } from './ui'
@@ -42,9 +42,13 @@ export function Header() {
   return (
     <>
       <header className="mast">
-        <Link to="/" className="brand">INPHINITY</Link>
+        <Link to="/" className="brand" aria-label="Inphinity, home"><img src="/mark.png" alt="" width="32" height="32" /><span>Inphinity</span></Link>
         <div className="right">
-          <span className="status" data-testid="market-status">{nyse.open ? '■' : '□'} {marketLine(nyse.open, paused)} · Base</span>
+          <span className="status" data-testid="market-status" title={`${marketLine(nyse.open, paused)} · Base`}>
+            <i className={`dot ${nyse.open ? 'on' : ''}`} aria-hidden="true" />
+            <span className="hide-sm">{marketLine(nyse.open, paused)} · Base</span>
+            <span className="show-sm">{marketShort(nyse.open, paused)}</span>
+          </span>
           <Wallet />
         </div>
       </header>
