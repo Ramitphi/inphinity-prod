@@ -23,11 +23,11 @@ describe('og', () => {
     expect(indexAddressOf('/index/0x123')).toBeNull()
     expect(indexAddressOf('/feed')).toBeNull()
   })
-  test('index preview text: facts, tickers, the notice, no prices', () => {
+  test('index preview text: facts and tickers, no prices, no notice', () => {
     const p = indexPreview({ address: MAG7, symbol: 'MAG7', name: 'Magnificent 7', components: ['AAPLc', 'NVDAc', 'MSFTc', 'GOOGLc', 'AMZNc', 'METAc', 'TSLAc'] })
     expect(p.title).toBe('MAG7 (Magnificent 7): an index of 7 tokenized stocks on Base')
     expect(p.description).toContain('AAPL, NVDA, MSFT, GOOGL, AMZN, META and 1 more.')
-    expect(p.description).toContain('Not available to US persons. Not an offer.')
+    expect(p.description).not.toMatch(/not available|not an offer/i)
     expect(p.url).toBe(`https://inphinity.trade/index/${MAG7}`)
   })
   test('html escapes names and carries the large image card', () => {

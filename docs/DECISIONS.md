@@ -1722,3 +1722,10 @@ shared trade and create posts link to index pages.
 4. The middleware no longer runs on `/ingest` (PostHog forwarding) or `/og.png`.
 
 C stays an option after launch if per-index images are worth it.
+
+**Update (29 Nov, Ramit): no availability notice in what gets shared.** The posts the app prefills for X and Farcaster
+(after a trade, and from the creator-fees card), the link card's text and `og.png` no longer say "Not available in the
+US or the UK" / "Not available to US persons". Ramit's call: it reads badly in a post and adds nothing there. The
+notice stays everywhere in the app (header line, the location gate before Buy and Create, Disclosures, the Feed
+footer) and in the search-engine `description`; buying and creating are still blocked in the US, the UK and
+sanctioned places (`src/lib/geo.ts`). The posts still carry no prices, returns or endorsement.

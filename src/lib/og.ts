@@ -30,14 +30,14 @@ const ticker = (symbol: string) => symbol.replace(/c$/, '')
 
 export type IndexMeta = { address: string; symbol: string; name?: string | null; components: string[] }
 
-/** The index's preview text. Plain facts only: no prices, returns or endorsement, and the availability notice. */
+/** The index's preview text. Plain facts only: no prices, returns or endorsement. The availability notice stays in the app, not in the shared card (DECISIONS §38). */
 export function indexPreview(i: IndexMeta) {
   const tickers = i.components.map(ticker).filter(Boolean)
   const n = tickers.length
   const shown = n > 6 ? `${tickers.slice(0, 6).join(', ')} and ${n - 6} more` : tickers.join(', ')
   const name = i.name && i.name !== i.symbol ? ` (${i.name})` : ''
   const title = `${i.symbol}${name}: an index of ${n} tokenized stock${n === 1 ? '' : 's'} on Base`
-  const description = `${shown ? `${shown}. ` : ''}One token holds the basket. Buy, sell, or redeem it for the stocks on Inphinity. Not available to US persons. Not an offer.`
+  const description = `${shown ? `${shown}. ` : ''}One token holds the basket. Buy, sell, or redeem it for the stocks on Inphinity.`
   return { title, description, url: `${SITE}/index/${i.address}` }
 }
 
