@@ -1729,3 +1729,17 @@ US or the UK" / "Not available to US persons". Ramit's call: it reads badly in a
 notice stays everywhere in the app (header line, the location gate before Buy and Create, Disclosures, the Feed
 footer) and in the search-engine `description`; buying and creating are still blocked in the US, the UK and
 sanctioned places (`src/lib/geo.ts`). The posts still carry no prices, returns or endorsement.
+
+## 39. A one-time notice on phones: best on desktop for now (29 Nov 2026; asked by Ramit)
+
+**Why.** Most visitors will not read the launch thread that says mobile is still coming. A notice on the site
+catches everyone the post misses.
+
+**What.** On screens 760px wide or narrower, a small card at the bottom of the screen over a light scrim: the
+name as a title and "It works best on desktop right now. Mobile app is on the way." (Ramit's wording), with one button,
+**Continue anyway**. Continue, a tap on the scrim, or Escape closes it. It is remembered per browser
+(`localStorage`, key `inphinity.mobile-notice.v1`), so it shows once, not on every visit or page. Nothing is blocked:
+the whole app stays usable on a phone. Wider screens never see it.
+
+**Not done.** No analytics event for it (Ramit can ask for one), and no "open on desktop" link or email-me option.
+

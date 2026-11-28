@@ -730,3 +730,15 @@ main.body:focus, main.body:focus-visible { outline: none; }
   /* While the rules are being edited the block is tall, so it scrolls with the page instead of covering the stories. */
   .stick:has(.rules-edit) { position: static; }
 }
+
+/* Phone notice (MobileNotice.tsx): a small card at the bottom of the screen over a light scrim. Phones only. */
+.mnotice { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center; padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); background: rgba(10, 10, 10, .28); }
+.mnotice-card { width: 100%; max-width: 420px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--paper); border: var(--rule); animation: mnotice-in .18s ease-out; }
+.mnotice-t { font: 700 18px/1.2 var(--sans); letter-spacing: -.02em; }
+.mnotice-t i { display: inline-block; width: .3em; height: .3em; margin-left: 3px; background: var(--signal); }
+.mnotice-card p { margin: 0; font: 400 15px/1.45 var(--sans); color: var(--body2, #2b2b2b); }
+.mnotice-card .btn { width: 100%; min-height: 48px; margin-top: 4px; }
+@keyframes mnotice-in { from { transform: translateY(12px); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mnotice-card { animation: none; } }
+@media (min-width: 761px) { .mnotice { display: none; } }
+

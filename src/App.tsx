@@ -5,6 +5,7 @@ import { config } from './config'
 import { track } from './lib/analytics'
 import { pageTitle } from './lib/og'
 import { Header, Footer } from './components/Header'
+import { MobileNotice } from './components/MobileNotice'
 import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
 import { Indices, IndexPage } from './pages/Indices'
@@ -55,6 +56,7 @@ export default function App() {
       <Header />
       <main className="body" ref={main} tabIndex={-1}><PageBoundary key={path}><Route path={path} /></PageBoundary></main>
       <Footer />
+      <MobileNotice />
     </div>
   )
 }
