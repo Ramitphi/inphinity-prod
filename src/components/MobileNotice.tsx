@@ -28,8 +28,8 @@ export function MobileNotice() {
   return (
     <div className="mnotice" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
       <div className="mnotice-card" role="dialog" aria-modal="true" aria-labelledby="mnotice-t" aria-describedby="mnotice-d" data-testid="mobile-notice">
-        <div className="mnotice-t" id="mnotice-t">Inphinity<i aria-hidden="true" /></div>
-        <p id="mnotice-d">It works best on desktop right now. Mobile app is on the way.</p>
+        <div className="mnotice-t" id="mnotice-t">Best on desktop, for now<i aria-hidden="true" /></div>
+        <p id="mnotice-d">Inphinity works best on desktop right now. Mobile app is on the way.</p>
         <button ref={button} type="button" className="btn solid" data-testid="mobile-notice-continue" onClick={close}>Continue anyway</button>
       </div>
     </div>
