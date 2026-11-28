@@ -6,8 +6,12 @@
  *   browser (no cookies, no local or session storage); it counts a visitor with a hash of IP and user agent and a salt
  *   that changes daily, computed on PostHog's servers. So there is nothing to ask consent for, and no popup. The cost:
  *   a visitor is one "person" for a day on one device; there is no session replay and no wallet linking.
- * - **Through our own domain:** requests go to `/ingest`, which vercel.json forwards to PostHog US. The CSP stays
- *   `'self'` and ad blockers don't drop the events.
+ * - **Through our own domain, and only for events:** requests go to `/ingest`, which vercel.json forwards to PostHog
+ *   US for the event endpoints (`/e/`, `/i/v0/e/`, `/batch/`) and versioned static scripts only; nothing else under
+ *   `/ingest` reaches PostHog (security review N-2, N-3). The CSP stays `'self'` and ad blockers don't drop events.
+ * - **No unpinned scripts:** `require_subresource_integrity` makes posthog-js load only its versioned, hash-pinned
+ *   scripts and refuse remote config and the toolbar, so nothing PostHog serves later runs as our code on the pages
+ *   that build transactions (N-1). Feature flags are off (unused), so no `/flags` calls.
  * - **No on-screen text:** autocapture is off (it would record element text, including amounts); heatmap click
  *   positions are on.
  * - **URLs lose their query** (amounts from the Feed, share tags), keeping only the share channel (`cleanUrl`).
@@ -37,13 +41,17 @@ export function startPosthog() {
     capture_dead_clicks: false,
     disable_session_recording: true,
     disable_surveys: true,
+    require_subresource_integrity: true,
+    advanced_disable_flags: true,
+    // Every URL-valued property loses its query string ($current_url, $referrer, $session_entry_url, $initial_*,
+    // heatmap URLs…), keeping only the share channel (N-4).
     before_send: (event) => {
       if (!event) return null
-      const p = event.properties as Record<string, unknown> | undefined
-      if (p) {
-        for (const k of ['$current_url', '$referrer', '$prev_pageview_pathname']) {
-          const v = p[k]
-          if (typeof v === 'string' && /^https?:/.test(v)) p[k] = cleanUrl(v)
+      for (const bag of [event.properties, (event as { $set?: unknown }).$set, (event as { $set_once?: unknown }).$set_once]) {
+        if (!bag || typeof bag !== 'object') continue
+        const p = bag as Record<string, unknown>
+        for (const [k, v] of Object.entries(p)) {
+          if (typeof v === 'string' && /^https?:\/\//.test(v)) p[k] = cleanUrl(v)
         }
       }
       return event
