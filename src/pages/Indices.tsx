@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type Address } from 'viem'
 import { Link } from '../lib/router'
+import { pageTitle } from '../lib/og'
 import { EXPLORER, bps, short, ticker, units, usdK, usdN } from '../lib/format'
 import { useIndex, useIndexes, useIndexWeights, useNavChange24h, useNavHistory, useShareBalance, type NavRange } from '../hooks/bankr'
 import { BasketBar, Change, KV, Num, shade } from '../components/ui'
@@ -111,6 +112,7 @@ const MODE: Record<IndexDetail['rebalance']['mode'], string> = { off: 'Off (weig
 export function IndexPage({ address }: { address: string }) {
   const { data: d, isLoading, error } = useIndex(address)
   const shares = useShareBalance(address as Address)
+  useEffect(() => { if (d?.symbol) document.title = pageTitle(`/index/${address}`, d.symbol) }, [d?.symbol, address])
   if (isLoading) return <div className="empty"><span className="skel" style={{ width: '60%' }} /></div>
   if (error || !d) {
     const notListed = error instanceof BankrApiError && error.status === 404
