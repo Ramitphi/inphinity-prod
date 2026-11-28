@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Analytics } from '@vercel/analytics/react'
 import { Header, Footer } from './components/Header'
 import { redirect, usePath, Link } from './lib/router'
 import { Indices, IndexPage } from './pages/Indices'
@@ -33,6 +34,7 @@ export default function App() {
       <Header />
       <main className="body"><Route path={path} /></main>
       <Footer />
+      <Analytics />
     </div>
   )
 }
