@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Attribution } from 'ox/erc8021'
-import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useSendCalls } from 'wagmi'
+import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useSendCalls, type Connector } from 'wagmi'
 import { waitForCallsStatus } from 'wagmi/actions'
 import { concat, encodeFunctionData, erc20Abi, type Abi, type Address, type Hex, type Log } from 'viem'
 import { appChain } from '../config'
@@ -10,6 +10,7 @@ import { friendlyError, type ErrorContext } from './errors'
 import { approvalsNeeded, PERMIT2_LIFETIME, withGasBuffer } from './funding'
 import { createTxLock, IDLE, type TxPhase } from './txlock'
 import { failureReason, track, type EventName, type Props } from './analytics'
+import { createRelayWake, relayerOf } from './relay-wake'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
 export type Raw = { to: Address; data: Hex; value?: bigint }
@@ -19,6 +20,27 @@ export const BUILDER_SUFFIX: Hex | undefined = (() => {
   const code = import.meta.env.VITE_BUILDER_CODE?.trim()
   return code ? Attribution.toDataSuffix({ codes: [code] }) : undefined
 })()
+
+// ── WalletConnect relay after the page was in the background (DECISIONS §41) ────────────────────────────────────────
+let wcConnector: Connector | undefined
+const relayWake = createRelayWake({
+  relayer: async () => (wcConnector ? relayerOf(await wcConnector.getProvider()) : undefined),
+  log: (e) => console.warn('WalletConnect relay restart failed', e),
+})
+
+/**
+ * Mount once (App): with a WalletConnect wallet connected, a page that comes back from the background (the user was in
+ * their wallet app) gets a fresh relay socket before it asks the wallet for anything else. See `relay-wake.ts`.
+ */
+export function useRelayWake() {
+  const { connector } = useAccount()
+  useEffect(() => { wcConnector = connector?.type === 'walletConnect' ? connector : undefined }, [connector])
+  useEffect(() => {
+    const on = () => (document.visibilityState === 'hidden' ? relayWake.hidden() : relayWake.visible())
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+}
 
 /** What a finished step leaves behind: its transaction hash and the logs it emitted. */
 export type Done = { hash: Hex; logs: readonly Log[] }
@@ -46,6 +68,8 @@ export function useTx() {
 
   async function onBase(phase: Phase) {
     if (!client || !address) throw new Error('Connect your wallet first.')
+    // Every wallet request (the chain switch included) goes out on a live relay socket.
+    await relayWake.ready()
     if (chainId !== appChain.id) {
       phase('switching')
       await switchChainAsync({ chainId: appChain.id })

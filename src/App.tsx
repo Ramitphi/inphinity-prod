@@ -3,6 +3,7 @@ import { useAccountEffect } from 'wagmi'
 import { getBytecode } from 'wagmi/actions'
 import { config } from './config'
 import { track } from './lib/analytics'
+import { useRelayWake } from './lib/tx'
 import { pageTitle } from './lib/og'
 import { Header, Footer } from './components/Header'
 import { MobileNotice } from './components/MobileNotice'
@@ -35,6 +36,7 @@ function Route({ path }: { path: string }) {
 
 export default function App() {
   const path = usePath()
+  useRelayWake()
   // Which wallets people connect with, and whether they are smart accounts (contract code) or plain ones. Fresh
   // connections only, not the silent reconnect on page load. Never the address.
   useAccountEffect({
