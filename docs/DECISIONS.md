@@ -1540,3 +1540,23 @@ Eight fixes Ramit marked on screenshots of the previews. Each is small; they are
 8. **A disabled Next says why.** Above the pinned buttons on Create's steps 1 and 2: too few or too many stocks, a
    stock under 1%, weights not at 100%, no name, a ticker of the wrong shape, or a ticker that is taken.
 
+## 33. Green and red for changes in value (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit: as a financial app, a percentage increase should read green and a decrease red, in shades that fit
+the theme and do not look abrupt. This reverses rule 4 of `design/DESIGN.md` ("no red or green"), which had marked
+a fall with an ink-filled chip and a rise with an outlined one. People read colour for direction faster than a
+fill style, and expect it in a finance product.
+
+**What.** Two colours, used only for a change in value:
+
+- `--gain` `#17794A` on `--gain-wash` `#EAF4EE`, and `--loss` `#B3372B` on `--loss-wash` `#F9ECE9`. Both are deep
+  and a little muted, close to ink in weight, and 5:1 or better as text on paper, wash and their own tint.
+- The chip keeps its shape, mono figures, ▲ / ▼ and sign, so colour is never the only cue.
+- A change that rounds to 0.00% is a plain ink chip with no arrow (it used to count as a rise).
+
+**Where.** The 24h chip on index cards and the index page, Portfolio's unrealised, realised and per-holding P&L,
+and the move printed in the chart's header.
+
+**Where not.** Buttons, tags, alerts, the blocked state, the chart line and every bar stay ink, grey and the signal
+blue. "Cost vs NAV" in the ticket is a cost, not a change, and stays ink.
+

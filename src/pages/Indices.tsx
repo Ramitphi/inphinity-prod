@@ -343,7 +343,7 @@ function NavChart({ address, createdAt }: { address: Address; createdAt: string 
           Price per token
           {cur
             ? <b data-testid="nav-chart-read">{exact(cur.nav)} <i>{when(cur.t, range)}</i></b>
-            : move !== undefined && pts.length > 1 && <i data-testid="nav-chart-move">{move >= 0 ? '▲ +' : '▼ −'}{Math.abs(move).toFixed(2)}% over this chart</i>}
+            : move !== undefined && pts.length > 1 && <i data-testid="nav-chart-move"><span className={Math.abs(move) < 0.005 ? '' : move > 0 ? 'gain' : 'loss'}>{Math.abs(move) < 0.005 ? '' : move > 0 ? '▲ +' : '▼ −'}{Math.abs(move).toFixed(2)}%</span> over this chart</i>}
         </span>
         <div className="chips ix-range" role="group" aria-label="Chart resolution">
           {RANGES.map((r) => <button key={r.id} type="button" className={`chip ${range === r.id ? 'on' : ''}`} aria-pressed={range === r.id} data-testid={`nav-range-${r.id}`} onClick={() => { setRange(r.id); setAt(null) }}>{r.label}</button>)}
