@@ -21,6 +21,12 @@ export function marketLine(nyseOpen: boolean, p?: { paused: number; total: numbe
   return nyseOpen ? `${market} · redeem anytime` : `${market} · trades fill while prices are fresh · redeem anytime`
 }
 
+/** The same status in a few words, for a phone: whether the US market is open, and how many indexes are paused. */
+export function marketShort(nyseOpen: boolean, p?: { paused: number; total: number }) {
+  const market = nyseOpen ? 'US market open' : 'US market closed'
+  return p && p.paused > 0 ? `${market} · ${p.paused} of ${p.total} paused` : `${market} · redeem anytime`
+}
+
 export const masthead = (now = new Date()) =>
   now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()
 

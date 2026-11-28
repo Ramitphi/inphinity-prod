@@ -1592,3 +1592,80 @@ so that is a fraction of a step. The large price on the page is still read live.
 **Not done.** Storing points in Postgres. The CDN and the chain are enough until history is needed that the RPC
 no longer serves (very old blocks) or the reads become slow; the route's shape would not change.
 
+**Follow-up (29 Nov, security note on PR #50): `/api/nav-change` reads only Bankr stock indexes.** The route read two
+NAVs for *any* address it was given, so one request with 40 made-up addresses cost about 81 calls on the paid
+`RPC_URL` and missed every cache. Options weighed:
+
+| Option | For | Against |
+|---|---|---|
+| **A. Keep Bankr's stock-index list per instance (10 min); drop unknown addresses before any read** | Junk costs nothing; the cache key is only known addresses, so junk can't make new entries | One Bankr API call per instance per 10 min; a brand-new index waits for a reload |
+| B. Check each address onchain first (the hook's `poolsOf` reverts for non-vaults) | No dependency on Bankr's API | Still one RPC call per junk address |
+| C. Rely on the WAF rule only | Nothing to build | Each allowed request can still cost ~81 RPC calls |
+
+**Built: A.** An address not on the list reloads it at most once a minute, so a new index shows up within a minute.
+If Bankr's API is down the route answers 503 and the browser falls back to its own reads, as before. The WAF rule
+(60/min per IP) stays as the outer limit.
+
+## 35. Product analytics: custom events on Vercel Web Analytics (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** custom events for product insights (user behaviour, usage patterns), like PostHog events, but on
+Vercel.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. PostHog | Funnels, retention, session replay, person profiles | A new vendor and script host in the CSP; cookies and person profiles need a consent banner; more personal data than the campaign needs |
+| **B. Vercel Web Analytics custom events** | Already the host; same-origin script (`/_vercel/insights/script.js`), so the CSP is unchanged; no cookies; included on Pro | Two properties per event on Pro (eight with Web Analytics Plus); no person-level funnels or replay |
+| C. Our own events into the Neon database | Full control, joins with P&L | A new write API to secure and rate-limit; dashboards to build |
+
+**Chosen (Ramit): B, then A as well (same day).** Ramit wants per-person funnels and behaviour across pages, which
+Vercel's totals can't show, so the same events also go to PostHog (US cloud). As built:
+1. `<Analytics />` in `src/main.tsx` counts page views, including the app's `pushState` navigation. `beforeSend`
+   removes query strings (amounts from the Feed, share tags), keeping only the share channel (`?ref=x`).
+2. `src/lib/analytics.ts` is the one catalogue (`EVENTS`) and the only caller of `track`. Each event lists its
+   properties most important first; on Pro the first two are sent (`VITE_ANALYTICS_PROPS=8` after buying Web Analytics
+   Plus). Values that look like an address, a hash or an email are dropped; dollar amounts are bucketed (`usdBucket`);
+   failures become a category (`rejected`, `reverted`, `funds`, `network`, `chain`, `other`). Tracking never throws.
+3. Every wallet action that runs through `useFlow` reports `<flow>_started`, `_completed`, and `_failed` (reason, step)
+   or `_cancelled` (rejected in the wallet), for trade (buy/sell/redeem), create, the onchain redeem and the creator
+   fee claim.
+4. Behaviour events: wallet connected (connector, smart or plain account) and disconnected; eligibility confirmed and
+   location blocked (country code); the trade tab and quick amounts; Create presets and steps reached; funding needed
+   (USDC, ETH or both) and which funding link was used; shares (channel, kind); Feed tabs, moves clicked and rules
+   changed.
+
+**What it answers:** where people drop between connect → eligibility → funding → buy; how many first trades fail and
+why; which wallets and how many smart accounts; Create completion by step; which Feed moves get used; whether shares
+bring visitors (page views with `?ref=`).
+
+5. **PostHog** (`src/lib/posthog.ts`, `posthog-js` 1.455.4) gets the same custom events plus page views and page
+   leaves, for funnels, paths and heatmaps. Requests go to `/ingest` on our domain, which
+   `vercel.json` forwards to PostHog US (`us.i.posthog.com`, `us-assets.i.posthog.com`), so the CSP stays `'self'` and ad
+   blockers don't drop them. Autocapture is off (it would record element text, including amounts); heatmap click
+   positions are on. Off when `VITE_POSTHOG_KEY` is unset.
+6. **No consent popup (Ramit, 29 Nov: "I don't want a pop up which they accept for the cookies").** PostHog runs
+   with `cookieless_mode: 'always'`: it never stores anything in the browser, and counts a visitor with a hash of
+   IP, user agent and a daily salt computed on PostHog's servers. With nothing stored, no banner is needed.
+   Trade-offs accepted: a visitor counts as one person per day per device (funnels within a visit or a day work;
+   across days or devices they don't), no session replay, no wallet linking. If those are wanted later, they need
+   the consent bar back (option kept in git history: commit `ff4ece2`).
+
+**Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies or browser storage. Page paths include index
+contract addresses (public contracts, not people). `/disclosures` → Data says so.
+
+## 36. Header: the logo mark, a lighter wallet button on phones, a short status line (29 Nov 2026; asked by Ramit)
+
+**Why.** Ramit, on the phone header: "this looks odd". Two black blocks of the same weight (the INPHINITY box and
+Connect wallet) sat side by side, with a two-line uppercase status under them.
+
+**What.**
+- The brand is a wordmark: "Inphinity" in the text face, ending in the logo's blue square as its full stop. A first
+  try put the "IN." mark beside the name; Ramit found it odd too (at 28px the dotted letters blur to a grey tile, and
+  "IN." next to "Inphinity" reads as a stutter). The full mark stays as the app icon.
+- On a phone, Connect wallet is outlined, not filled, and 40px tall, so the name and the button no longer compete.
+  Desktop keeps the filled button.
+- The market status gets a round dot (green when the US market is open, hollow when closed). On a phone it is one
+  short sentence-case line ("US market closed · redeem anytime", or "· 2 of 5 paused"); the full sentence is its
+  tooltip. Desktop keeps the full line.
+

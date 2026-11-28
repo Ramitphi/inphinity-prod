@@ -14,6 +14,7 @@ import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from 
 import { shade, AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from './Flow'
 import { FundingPanel, useFunding } from './Funding'
+import { track, usdBucket } from '../lib/analytics'
 import { costVsNav, MAX_EXTRA_COST, tooCostly as overCost } from '../lib/tradecost'
 
 type Side = 'buy' | 'sell' | 'redeem'
@@ -187,7 +188,9 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     setSuccess(null)
     const s = side
     const a = amt
-    void flow.go(() => plan(s, a), (r) => done(s, r), errCtx)
+    // Rough dollars for the analytics bucket: USDC in for a buy, tokens at NAV for a sell or redeem.
+    const usd = s === 'buy' ? toNum(a, USDC_DECIMALS) : navPerShare ? toNum(a, SHARE_DECIMALS) * navPerShare : undefined
+    void flow.go(() => plan(s, a), (r) => done(s, r), errCtx, { flow: 'trade', props: { side: s, index: d.symbol }, completed: () => ({ usd: usdBucket(usd) }) })
   }
   const close = () => { setSuccess(null); flow.reset() }
 
@@ -198,7 +201,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     <div className="box">
       <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         {(['buy', 'sell', 'redeem'] as Side[]).map((s) => (
-          <button key={s} className={side === s ? 'on' : ''} disabled={flow.busy} onClick={() => { setSide(s); setAmount(''); close() }}>{s}</button>
+          <button key={s} className={side === s ? 'on' : ''} disabled={flow.busy} onClick={() => { setSide(s); setAmount(''); close(); track('trade_side_selected', { side: s, index: d.symbol }) }}>{s}</button>
         ))}
       </div>
       <div className="in">
@@ -216,7 +219,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
             {side === 'buy' && (
               <div className="chips quick" role="group" aria-label="Quick amounts">
                 {QUICK_USD.map((q) => (
-                  <button key={q} type="button" className={`chip ${amount === String(q) ? 'on' : ''}`} disabled={inFlow} data-testid={`quick-${q}`} onClick={() => setAmount(String(q))}>${q}</button>
+                  <button key={q} type="button" className={`chip ${amount === String(q) ? 'on' : ''}`} disabled={inFlow} data-testid={`quick-${q}`} onClick={() => { setAmount(String(q)); track('quick_amount_used', { amount: q, index: d.symbol }) }}>${q}</button>
                 ))}
               </div>
             )}

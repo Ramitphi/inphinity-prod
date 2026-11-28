@@ -1,4 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { useAccountEffect } from 'wagmi'
+import { getBytecode } from 'wagmi/actions'
+import { config } from './config'
+import { track } from './lib/analytics'
 import { Header, Footer } from './components/Header'
 import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
@@ -29,6 +33,16 @@ function Route({ path }: { path: string }) {
 
 export default function App() {
   const path = usePath()
+  // Which wallets people connect with, and whether they are smart accounts (contract code) or plain ones. Fresh
+  // connections only, not the silent reconnect on page load. Never the address.
+  useAccountEffect({
+    onConnect({ address, connector, isReconnected }) {
+      if (isReconnected) return
+      void getBytecode(config, { address }).then((code) => !!code && code !== '0x').catch(() => null)
+        .then((smart) => track('wallet_connected', { connector: connector.name, kind: smart === null ? null : smart ? 'smart' : 'plain' }))
+    },
+    onDisconnect() { track('wallet_disconnected') },
+  })
   // In the app shell the window does not scroll; the page area does. Give it focus on each page so the keyboard
   // (space, arrows, Page Up/Down) scrolls it without a click first.
   const main = useRef<HTMLElement>(null)

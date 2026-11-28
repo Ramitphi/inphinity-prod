@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
 import { BANKR, bankrApi, describeBlocker, lensAbi, vaultAbi, type CreateBody } from '../lib/bankr'
+import { track, usdBucket } from '../lib/analytics'
 import { useFlow, useTx, WHY, type Done, type StepDef } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
@@ -73,6 +74,7 @@ export function Create() {
   const paneRef = useRef<HTMLDivElement>(null)
   const setStep = (n: number) => {
     setStepRaw(n)
+    track('create_step_reached', { step: n })
     paneRef.current?.scrollTo(0, 0)
     if (window.scrollY > 0) window.scrollTo(0, 0)
   }
@@ -123,9 +125,11 @@ export function Create() {
     // Bankr's Auto mode restores these starting weights; a cap-weighted index should be refreshed by proposal instead.
     setRebalance('manual')
     setPreset('mag7-cap')
+    track('create_preset_used', { preset: 'mag7-cap' })
   }
   const applyMag7Equal = () => {
     setPreset(null)
+    track('create_preset_used', { preset: 'mag7-equal' })
     setPicks(splitEqually(eligible.filter((c) => MAG7_SYMBOLS.includes(c.symbol)).map((c) => c.address)))
   }
 
@@ -229,7 +233,10 @@ export function Create() {
       }
       made.current = { indexAddress: built.indexAddress, sharesOut: built.sharesOut }
       return plan(checked.steps)
-    }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r))
+    }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r), {}, {
+      flow: 'create', props: { stocks: req.components.length, fee: req.fees.feeBps },
+      completed: () => ({ stocks: req.components.length, usd: usdBucket(Number(req.firstBuy.amountRaw) / 1e6) }),
+    })
   }
   const inFlow = flow.steps.length > 0
 
