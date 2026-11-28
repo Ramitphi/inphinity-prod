@@ -31,7 +31,7 @@ if (wcProjectId) {
   connectors.push(walletConnect({
     projectId: wcProjectId,
     showQrModal: false,
-    metadata: { name: APP_NAME, description: 'Index tokens of tokenized stocks on Base', url: origin, icons: [`${origin}/favicon.svg`] },
+    metadata: { name: APP_NAME, description: 'Index tokens of tokenized stocks on Base', url: origin, icons: [`${origin}/icon-192.png`] },
   }))
 }
 
