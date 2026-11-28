@@ -1653,3 +1653,19 @@ bring visitors (page views with `?ref=`).
 
 **Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies or browser storage. Page paths include index
 contract addresses (public contracts, not people). `/disclosures` → Data says so.
+
+## 36. Header: the logo mark, a lighter wallet button on phones, a short status line (29 Nov 2026; asked by Ramit)
+
+**Why.** Ramit, on the phone header: "this looks odd". Two black blocks of the same weight (the INPHINITY box and
+Connect wallet) sat side by side, with a two-line uppercase status under them.
+
+**What.**
+- The brand is a wordmark: "Inphinity" in the text face, ending in the logo's blue square as its full stop. A first
+  try put the "IN." mark beside the name; Ramit found it odd too (at 28px the dotted letters blur to a grey tile, and
+  "IN." next to "Inphinity" reads as a stutter). The full mark stays as the app icon.
+- On a phone, Connect wallet is outlined, not filled, and 40px tall, so the name and the button no longer compete.
+  Desktop keeps the filled button.
+- The market status gets a round dot (green when the US market is open, hollow when closed). On a phone it is one
+  short sentence-case line ("US market closed · redeem anytime", or "· 2 of 5 paused"); the full sentence is its
+  tooltip. Desktop keeps the full line.
+

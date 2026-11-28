@@ -46,16 +46,22 @@ button { font: inherit; color: inherit; }
 
 /* Header: row 1 brand + status + wallet, row 2 the tab bar */
 .mast { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px var(--pad); border-bottom: var(--rule); }
-.brand { background: var(--ink); color: #fff; padding: 6px 10px; font: 700 14px var(--mono); letter-spacing: .06em; text-decoration: none; }
+/* The wordmark: the name in the text face, ending in the logo's blue square as its full stop (the "IN." mark is the
+   app icon; at header size its dots blur). No ink box, so it does not compete with the wallet button. */
+.brand, main.body a.brand { display: inline-flex; align-items: baseline; gap: 3px; color: var(--ink); text-decoration: none; font: 700 22px/1 var(--sans); letter-spacing: -.035em; }
+.brand i { display: inline-block; width: .3em; height: .3em; background: var(--signal); }
 .mast .right { display: flex; align-items: center; justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; }
-.status { font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.status { display: inline-flex; align-items: center; gap: 8px; font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.status .dot { width: 8px; height: 8px; flex: none; border: 1px solid var(--muted); border-radius: 50%; }
+.status .dot.on { background: var(--gain, #17794A); border-color: var(--gain, #17794A); }
+.show-sm { display: none; }
 .wallet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: var(--rule); background: var(--paper); color: var(--ink); padding: 0 16px; font: 700 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
 .wallet:hover:not(:disabled) { background: var(--wash); }
 .wallet.solid, .wallet.warn { background: var(--ink); color: #fff; }
 .wallet.solid:hover:not(:disabled), .wallet.warn:hover:not(:disabled) { background: var(--ink); }
 .nav { display: flex; border-bottom: var(--rule); overflow-x: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
-.nav a { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; border-right: var(--rule); font: 700 15px var(--mono); letter-spacing: .14em; text-transform: uppercase; text-decoration: none; white-space: nowrap; background: var(--paper); color: var(--ink); }
+.nav a { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; border-right: var(--rule); font: 700 15px var(--mono); letter-spacing: .14em; text-transform: uppercase; text-decoration: none; white-space: nowrap; background: var(--paper); color: var(--ink); }
 .nav a:last-child { border-right: 0; }
 .nav a .idx { font-size: 11px; font-weight: 400; letter-spacing: .08em; }
 .nav a.on { background: var(--ink); color: #fff; }
@@ -575,17 +581,20 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
 .feed-foot button.link { font-weight: 700; }
 
 /* Phone */
-.hide-sm {}
 @media (max-width: 760px) {
   :root { --pad: 16px; }
-  .mast { padding: 10px var(--pad); gap: 8px 12px; }
+  /* Phone header: the mark and name, a light wallet button, and the market status as one short sentence-case line. */
+  .mast { padding: 10px var(--pad); gap: 6px 12px; }
   .mast .right { display: contents; }
-  .brand { order: 1; margin-right: auto; }
-  .wallet { order: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .status { order: 3; flex: 1 1 100%; line-height: 1.5; }
+  .brand { order: 1; margin-right: auto; font-size: 20px; }
+  .wallet { order: 2; min-width: 0; min-height: 40px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; }
+  .wallet.solid { background: var(--paper); color: var(--ink); }
+  .wallet.solid:hover:not(:disabled) { background: var(--wash); }
+  .status { order: 3; flex: 1 1 100%; font: 400 12px var(--sans); text-transform: none; letter-spacing: 0; }
   .status .hide-sm { display: none; }
+  .status .show-sm { display: inline; }
   /* All five tabs fit a phone: no index numbers, tighter type. */
-  .nav a { flex: 1 1 auto; justify-content: center; height: 48px; padding: 0 6px; gap: 0; font-size: 11px; letter-spacing: .04em; }
+  .nav a { justify-content: center; height: 48px; padding: 0 2px; gap: 0; font-size: 11px; letter-spacing: .02em; }
   .nav a .idx { display: none; }
   main.body { padding: 24px var(--pad); }
   .split { grid-template-columns: minmax(0, 1fr); }
