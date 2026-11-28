@@ -3,6 +3,7 @@ import { useAccountEffect } from 'wagmi'
 import { getBytecode } from 'wagmi/actions'
 import { config } from './config'
 import { track } from './lib/analytics'
+import { pageTitle } from './lib/og'
 import { Header, Footer } from './components/Header'
 import { PageBoundary } from './components/ErrorBoundary'
 import { redirect, usePath, Link } from './lib/router'
@@ -47,6 +48,8 @@ export default function App() {
   // (space, arrows, Page Up/Down) scrolls it without a click first.
   const main = useRef<HTMLElement>(null)
   useEffect(() => { main.current?.focus({ preventScroll: true }) }, [path])
+  // A title per page, so tabs, history and bookmarks say where you are (index pages add their symbol).
+  useEffect(() => { document.title = pageTitle(path) }, [path])
   return (
     <div className="sheet">
       <Header />
