@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
+import { readNavChange24h, readNavHistory, type NavChange, type NavHistory, type NavPoint, type NavRange, type NavReads } from '../lib/nav'
 import { useAccount, useBalance, useGasPrice, usePublicClient, useReadContract, useReadContracts } from 'wagmi'
 import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address } from 'viem'
 import { appChain } from '../config'
@@ -128,77 +129,76 @@ export function useIndexWeights(list: Pick<IndexSummary, 'address'>[] | undefine
   return weights
 }
 
-export type NavRange = 'hours' | 'days' | 'weeks'
-export type NavPoint = { t: number; nav: number }
-/** Base produces a block every 2 seconds, so a time in the past maps to a block without a lookup. */
-const BLOCK_SECONDS = 2
-const NAV_RANGES: Record<NavRange, { stepSeconds: number; points: number }> = {
-  hours: { stepSeconds: 3600, points: 48 },
-  days: { stepSeconds: 86_400, points: 60 },
-  weeks: { stepSeconds: 604_800, points: 52 },
+export type { NavRange, NavPoint } from '../lib/nav'
+
+/** GET a same-origin JSON route; throws on a non-200 or a body that is not the expected shape (a dev server's HTML). */
+async function getJson<T>(path: string, ok: (body: unknown) => body is T): Promise<T> {
+  const res = await fetch(path, { headers: { accept: 'application/json' } })
+  if (!res.ok) throw new Error(`${path}: ${res.status}`)
+  const body: unknown = await res.json()
+  if (!ok(body)) throw new Error(`${path}: unexpected answer`)
+  return body
+}
+
+/** Chain reads through the browser's own client, for when the cached routes can't answer. */
+function useNavReads(): NavReads | null {
+  const client = usePublicClient({ chainId })
+  return useMemo(() => client ? {
+    head: () => client.getBlockNumber(),
+    navUsdE18: (vault: Address, blockNumber: bigint) => client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [vault], blockNumber }),
+  } : null, [client])
 }
 
 /**
- * NAV per token over time, read from the chain: Bankr's IndexLens `navUsdE18` asked at past blocks (Bankr's API has
- * no history). One point an hour for the last 48 hours, one a day for up to 60 days, or one a week for up to 52
- * weeks, never before the index was created. The calls go out as one JSON-RPC batch. A point is dropped when the lens could not price the whole basket
- * at that block (`complete` false) or the call fails, so the line never shows a made-up value.
+ * The points of an index's price chart (NAV per token; src/lib/nav.ts). Asked from /api/nav-history, which the CDN
+ * keeps for everyone, so opening the page does not read the chain per visitor. If that route can't answer (local
+ * dev, an outage), the browser reads the chain itself. Kept in memory for 30 minutes, so switching resolution and
+ * coming back, or returning to the page, shows the chart at once.
  */
 export function useNavHistory(address: Address, createdAt: string, range: NavRange) {
-  const client = usePublicClient({ chainId })
+  const reads = useNavReads()
   return useQuery({
     queryKey: ['nav-history', address.toLowerCase(), range],
-    enabled: !!client,
     staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
     retry: 1,
     queryFn: async (): Promise<NavPoint[]> => {
-      const { stepSeconds, points } = NAV_RANGES[range]
-      const head = await client!.getBlockNumber()
-      const now = Date.now()
-      const ageSeconds = Math.max(0, (now - (Date.parse(createdAt) || now)) / 1000)
-      const n = Math.min(points, Math.floor(ageSeconds / stepSeconds))
-      const read = await Promise.all(Array.from({ length: n + 1 }, (_, i) => n - i).map(async (back): Promise<NavPoint | null> => {
-        try {
-          const r = await client!.readContract({
-            address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [address],
-            blockNumber: head - BigInt(Math.round((back * stepSeconds) / BLOCK_SECONDS)),
-          })
-          return r[3] && r[2] > 0n ? { t: now - back * stepSeconds * 1000, nav: Number(r[2]) / 1e18 } : null
-        } catch { return null }
-      }))
-      return read.filter((x): x is NavPoint => x !== null)
+      const createdMs = Date.parse(createdAt) || undefined
+      try {
+        const q = new URLSearchParams({ address: address.toLowerCase(), range, ...(createdMs ? { created: String(Math.floor(createdMs / 1000)) } : {}) })
+        const body = await getJson<NavHistory>(`/api/nav-history?${q}`, (b): b is NavHistory => !!b && Array.isArray((b as NavHistory).points))
+        return body.points
+      } catch (e) {
+        if (!reads) throw e
+        return readNavHistory(reads, address, range, createdMs)
+      }
     },
   })
 }
 
 /**
- * The 24-hour change in NAV per token for each index, worked out here from the chain: the lens's NAV now and at the
- * block 24 hours ago. (Bankr's `change24hPct` follows the index token's own USD pool, which can move differently
- * from the basket.) An index with no complete NAV at either block, such as one younger than a day, has no entry.
+ * The 24-hour change in NAV per token for each index, keyed by lowercase address. (Bankr's `change24hPct` follows
+ * the index token's own USD pool, which can move differently from the basket.) Asked from /api/nav-change, cached
+ * for everyone; the browser reads the chain itself only if that route can't answer. An index with under a day of
+ * complete NAV has no entry.
  */
 export function useNavChange24h(addresses: Address[]) {
-  const client = usePublicClient({ chainId })
-  const key = addresses.map((a) => a.toLowerCase()).sort().join(',')
+  const reads = useNavReads()
+  const list = [...new Set(addresses.map((a) => a.toLowerCase() as Address))].sort()
   return useQuery({
-    queryKey: ['nav-24h', key],
-    enabled: !!client && addresses.length > 0,
+    queryKey: ['nav-24h', list.join(',')],
+    enabled: list.length > 0,
     staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
     retry: 1,
     queryFn: async (): Promise<Record<string, number>> => {
-      const head = await client!.getBlockNumber()
-      const past = head - BigInt(86_400 / BLOCK_SECONDS)
-      const nav = async (vault: Address, blockNumber: bigint) => {
-        try {
-          const r = await client!.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [vault], blockNumber })
-          return r[3] && r[2] > 0n ? Number(r[2]) / 1e18 : null
-        } catch { return null }
+      try {
+        const body = await getJson<NavChange>(`/api/nav-change?addresses=${list.join(',')}`, (b): b is NavChange => !!b && typeof (b as NavChange).change === 'object' && (b as NavChange).change !== null)
+        return body.change
+      } catch (e) {
+        if (!reads) throw e
+        return readNavChange24h(reads, list)
       }
-      const out: Record<string, number> = {}
-      await Promise.all(addresses.map(async (a) => {
-        const [now, then] = await Promise.all([nav(a, head), nav(a, past)])
-        if (now !== null && then !== null) out[a.toLowerCase()] = ((now - then) / then) * 100
-      }))
-      return out
     },
   })
 }

@@ -44,3 +44,26 @@ export function memo<T>(ttlMs: number) {
     reset() { hit = null },
   }
 }
+
+/**
+ * `memo` with a key: one value per key for `ttlMs` per instance, at most `max` keys (the oldest is dropped). For
+ * routes whose answer depends on a few query parameters (/api/nav-history), so a burst that misses the CDN cache
+ * shares one chain read per key. A failure is not kept.
+ */
+export function memoBy<T>(ttlMs: number, max = 200) {
+  const hits = new Map<string, { at: number; value: Promise<T> }>()
+  return {
+    get(key: string, load: () => Promise<T>, t = Date.now()): Promise<T> {
+      const hit = hits.get(key)
+      if (hit && t - hit.at < ttlMs) return hit.value
+      const value = load()
+      hits.delete(key)
+      hits.set(key, { at: t, value })
+      if (hits.size > max) hits.delete(hits.keys().next().value as string)
+      value.catch(() => { if (hits.get(key)?.value === value) hits.delete(key) })
+      return value
+    },
+    reset() { hits.clear() },
+  }
+}
+
