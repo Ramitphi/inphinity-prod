@@ -165,7 +165,7 @@ export function useNavHistory(address: Address, createdAt: string, range: NavRan
     queryFn: async (): Promise<NavPoint[]> => {
       const createdMs = Date.parse(createdAt) || undefined
       try {
-        const q = new URLSearchParams({ address: address.toLowerCase(), range, ...(createdMs ? { created: String(Math.floor(createdMs / 1000)) } : {}) })
+        const q = new URLSearchParams({ address: address.toLowerCase(), range })
         const body = await getJson<NavHistory>(`/api/nav-history?${q}`, (b): b is NavHistory => !!b && Array.isArray((b as NavHistory).points))
         return body.points
       } catch (e) {

@@ -1569,7 +1569,10 @@ A thousand visitors meant a thousand copies of the same reads against one RPC ke
 
 **What.** Two server routes whose answer is the same for every visitor, so the CDN keeps it:
 
-- `GET /api/nav-history?address=&range=hours|days|weeks[&created=]`: the chart's points. Kept 10 minutes for hours,
+- `GET /api/nav-history?address=&range=hours|days|weeks`: the chart's points. The index's creation time is looked up
+  from Bankr's API on the server (kept a day per instance), not taken from the caller, so a made-up value cannot
+  widen the read or split the cache. An address Bankr does not know gets a 404 before any chain read, so made-up
+  addresses cost one API call each, not ~50 reads. Kept 10 minutes for hours,
   1 hour for days, 6 hours for weeks, each with a stale-while-revalidate window (30 minutes, 6 hours, 24 hours), so
   a visitor after the window still gets the old chart at once while a new one is read behind it.
 - `GET /api/nav-change?addresses=`: the 24h change for a list of indexes (sorted and lowercase, so everyone shares

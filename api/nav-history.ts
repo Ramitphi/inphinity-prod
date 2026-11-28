@@ -1,6 +1,7 @@
 /**
- * GET /api/nav-history?address=0x…&range=hours|days|weeks[&created=<unix seconds>] → the points of an index's price
- * chart (NAV per token, read from the chain at past blocks; src/lib/nav.ts).
+ * GET /api/nav-history?address=0x…&range=hours|days|weeks → the points of an index's price chart (NAV per token, read
+ * from the chain at past blocks; src/lib/nav.ts). The index's creation time comes from Bankr's API here, not from the
+ * caller, so no block before it is asked for and the cache key is only the address and the range.
  *
  * The answer is the same for every visitor, so the CDN keeps it (10 minutes for hours, an hour for days, six hours
  * for weeks, each with a stale-while-revalidate window) and each instance keeps it per address and range. The chain
@@ -8,13 +9,21 @@
  */
 import type { Address } from 'viem'
 import { rpcClient } from '../server/sync.js'
-import { BANKR, lensAbi } from '../src/lib/bankr.js'
+import { BANKR, bankrApi, lensAbi } from '../src/lib/bankr.js'
 import { NAV_CACHE, isAddressText, isNavRange, readNavHistory, type NavHistory, type NavReads } from '../src/lib/nav.js'
 import { createLimiter, memoBy, tooMany } from '../src/lib/ratelimit.js'
 
 const limiter = createLimiter(60)
 const cached = memoBy<NavHistory>(5 * 60_000)
-export const resetNavHistoryForTests = () => { limiter.reset(); cached.reset() }
+/** When each index was created, per instance for a day (NaN when Bankr gives no usable date). */
+const created = memoBy<number>(86_400_000, 500)
+export const resetNavHistoryForTests = () => { limiter.reset(); cached.reset(); created.reset() }
+
+/**
+ * Creation time in ms from Bankr's index detail. Throws when Bankr does not answer for the address (not an index, or
+ * Bankr is down); the route then reads nothing from the chain, so a made-up address costs one API call, not ~50 reads.
+ */
+const createdMsOf = (vault: Address) => created.get(vault.toLowerCase(), async () => Date.parse((await bankrApi.getIndex(vault)).createdAt))
 
 /** Chain reads through the server's RPC (the `RPC_URL` Secret, or the public Base RPC). */
 export function serverReads(): NavReads {
@@ -35,12 +44,16 @@ export async function GET(req: Request): Promise<Response> {
   if (!isAddressText(address)) return bad('address must be a 0x address')
   if (!isNavRange(range)) return bad('range must be hours, days or weeks')
   const vault: Address = address
-  // When the index was created, so no block before it is asked for. Rounded to the hour to keep the cache key stable.
-  const created = Number(q.get('created'))
-  const createdMs = Number.isFinite(created) && created > 1_600_000_000 && created * 1000 < Date.now() ? Math.floor(created / 3600) * 3_600_000 : undefined
+  let createdMs: number
   try {
-    const body = await cached.get(`${vault.toLowerCase()}:${range}:${createdMs ?? ''}`, async () => ({
-      range, points: await readNavHistory(serverReads(), vault, range, createdMs), generatedAt: new Date().toISOString(),
+    createdMs = await createdMsOf(vault)
+  } catch {
+    // Unknown to Bankr, or Bankr is down: the browser falls back to its own read when it gets a non-200.
+    return Response.json({ error: 'not a known index' }, { status: 404, headers: { 'cache-control': 'public, s-maxage=60' } })
+  }
+  try {
+    const body = await cached.get(`${vault.toLowerCase()}:${range}`, async () => ({
+      range, points: await readNavHistory(serverReads(), vault, range, Number.isFinite(createdMs) ? createdMs : undefined), generatedAt: new Date().toISOString(),
     }))
     if (body.points.length < 2) cached.reset()
     const { fresh, stale } = NAV_CACHE[range]
