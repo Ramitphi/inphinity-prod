@@ -90,7 +90,12 @@ export type StateDoc = {
   seen: Record<string, string>
   attempts: Record<string, number>
   ciks?: { at: string; map: Record<string, number> }
+  /** When the last run finished its write-back (served by /api/feed as "Checked … ago"). */
   lastRunAt?: string
+  /** How many errors the last run reported (a failing source, an item the model call failed on, a missing key). */
+  lastRunErrors?: number
+  /** Start of the current streak of runs with errors; null once a run is clean. */
+  failingSince?: string | null
 }
 export type MetricsDoc = { stories: StoryMetric[]; runs: RunRecord[] }
 
@@ -323,6 +328,8 @@ export async function runIngest(deps: IngestDeps): Promise<RunRecord> {
   const seenCutoff = t0 - SEEN_DAYS * 86_400_000
   state.seen = Object.fromEntries(Object.entries(state.seen).filter(([, at]) => new Date(at).getTime() >= seenCutoff))
   state.lastRunAt = new Date(t0).toISOString()
+  state.lastRunErrors = errors.length
+  state.failingSince = errors.length ? (stateDoc?.lastRunErrors ? stateDoc.failingSince ?? state.lastRunAt : state.lastRunAt) : null
 
   const run: RunRecord = {
     at: state.lastRunAt, durationMs: now().getTime() - t0, universe: live ? 'live' : 'fallback', companies: companies.length,
