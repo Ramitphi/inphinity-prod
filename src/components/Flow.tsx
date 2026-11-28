@@ -3,6 +3,7 @@ import type { Address, Hex } from 'viem'
 import { EXPLORER } from '../lib/format'
 import { Link } from '../lib/router'
 import type { Step } from '../lib/tx'
+import { track } from '../lib/analytics'
 import { SHARE_ORIGIN, shareIntent, shareLink, shareText, type ShareChannel, type TradeKind } from '../lib/funding'
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
@@ -87,8 +88,8 @@ export function SuccessScreen({ info, onClose }: { info: SuccessInfo; onClose: (
         {info.kind === 'create' && <Link className="btn" to={`/index/${info.index}`} onClick={onClose}>Open {info.symbol}</Link>}
       </div>
       <div className="row-actions">
-        <a className="btn" {...ext} href={share('x')} data-testid="share-x">Share on X</a>
-        <a className="btn" {...ext} href={share('farcaster')} data-testid="share-farcaster">Share on Farcaster</a>
+        <a className="btn" {...ext} href={share('x')} data-testid="share-x" onClick={() => track('share_clicked', { channel: 'x', kind: info.kind })}>Share on X</a>
+        <a className="btn" {...ext} href={share('farcaster')} data-testid="share-farcaster" onClick={() => track('share_clicked', { channel: 'farcaster', kind: info.kind })}>Share on Farcaster</a>
         <button className="btn" onClick={onClose} data-testid="success-close">{info.kind === 'create' ? 'Done' : 'New trade'}</button>
       </div>
       <div className="note" style={{ fontSize: 13 }}>The post links to the {info.symbol} page. It never includes your wallet address or amounts; edit it before posting if you like.</div>

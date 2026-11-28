@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { useQuery } from '@tanstack/react-query'
 import { useCreateConfig, useIndexBaskets, useStockComponents } from '../hooks/bankr'
 import { Link, navigate } from '../lib/router'
+import { track } from '../lib/analytics'
 import { useEligibility } from '../lib/compliance'
 import { ago, ticker } from '../lib/format'
 import {
@@ -114,8 +115,9 @@ export function Feed() {
   /** A rule change made from a card ("Raise the cap to 50%"): what it was before, so one tap undoes it. */
   const [undo, setUndo] = useState<{ prev: Mandate; text: string; key: keyof Mandate; tab: FeedTab | null } | null>(null)
   const apply = (patch: Partial<Mandate>) => setM((prev) => { const next = { ...prev, ...patch }; saveMandate(next); return next })
-  const update = (patch: Partial<Mandate>) => { setUndo(null); apply(patch) }
+  const update = (patch: Partial<Mandate>) => { setUndo(null); apply(patch); track('feed_rules_changed', { rule: Object.keys(patch)[0] }) }
   const fix = (f: Fix) => {
+    track('feed_move_clicked', { move: 'fix', tab: picked })
     const cap = f.patch.maxWeightBps
     setUndo({ prev: m, key: cap ? 'maxWeightBps' : 'exclude', tab: picked, text: cap ? `Your cap is now ${pct(cap)}.` : 'Your never-hold list changed.' })
     apply(f.patch)
@@ -172,7 +174,7 @@ export function Feed() {
           <div className="seg feed-tabs" role="tablist" data-testid="feed-tabs">
             {FEED_TABS.map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} data-testid={`feed-tab-${t}`}
-                onClick={() => { setTab(t); setShowMore(false); setUndo(null) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
+                onClick={() => { setTab(t); setShowMore(false); setUndo(null); track('feed_tab_viewed', { tab: t }) }}>{TAB_LABEL[t]} <span className="feed-tab-n">{counts[t]}</span></button>
             ))}
           </div>
         )}
@@ -441,7 +443,7 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
               <div className="cta">
                 {blocked ? <Unavailable where={blocked} />
                   : cta.level === 'strong'
-                    ? <button className="btn signal block" data-testid="feed-primary" onClick={() => navigate(`/index/${p.index.address}?buy=${m.amountUsd}`)}>Buy ${m.amountUsd} of {p.index.symbol}</button>
+                    ? <button className="btn signal block" data-testid="feed-primary" onClick={() => { track('feed_move_clicked', { move: 'buy' }); navigate(`/index/${p.index.address}?buy=${m.amountUsd}`) }}>Buy ${m.amountUsd} of {p.index.symbol}</button>
                     : <Link className="btn block" data-testid="feed-secondary" to={`/index/${p.index.address}`}>See {p.index.symbol} →</Link>}
               </div>
             </>
@@ -462,7 +464,7 @@ function Card({ item, p, cta, m, seedUsd, blocked, onFix, onSkip }: {
                   : weak
                     ? <Link className="btn block" data-testid="feed-secondary" to={`/create?${q}`}>Build this index →</Link>
                     : <>
-                      <button className="btn signal block" data-testid="feed-primary" onClick={() => navigate(`/create?${q}`)}>Create with ${first}</button>
+                      <button className="btn signal block" data-testid="feed-primary" onClick={() => { track('feed_move_clicked', { move: 'create' }); navigate(`/create?${q}`) }}>Create with ${first}</button>
                       {m.amountUsd < seedUsd && <div className="small" data-testid="feed-seed-note">New index: ${seedUsd} minimum first buy</div>}
                     </>}
               </div>
