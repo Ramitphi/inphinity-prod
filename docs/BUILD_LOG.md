@@ -154,6 +154,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~04:15 (22:45, 27 Nov) | **UI enhancements** (Ramit's eight marks on the previews; DECISIONS §32): grey-and-white distribution bars with weights, one button on "Build your own", a legible price on the index page, a loading state on the chart, the weights table's overflow, "Read all" on Feed lines, one-line Create steps, and the reason a Next button is off. No onchain action. | branch `design/ui-enhancements` |
 | ~23:40 (18:10) | **Green and red for changes in value** (asked by Ramit; DECISIONS §33): the 24h chips, Portfolio P&L and the chart's move use a muted green and red with a light tint; no change is a plain chip. No onchain action. | branch `design/gain-loss-colour` |
 
+### Sunday 29 November
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~01:50 (20:20, 28 Nov) | **Price chart and 24h change cached for everyone** (asked by Ramit; DECISIONS §34). New `/api/nav-history` and `/api/nav-change` read the chain once per window and the CDN serves the answer; the browser asks them first and falls back to its own chain read. No onchain action (read-only calls). | branch `perf/nav-cache`; `src/lib/nav.ts`, `api/nav-history.ts`, `api/nav-change.ts`, `src/lib/nav.test.ts` (7 pass) |
+
 ## Open items
 
 - [ ] Security review (26 Nov): add `/api/pnl` and `/api/stats` to the Vercel WAF rate-limit rule (like `/api/feed` and `/api/rpc`); after promoting staging, confirm `curl -sI https://www.inphinity.trade/` shows `content-security-policy` and `x-frame-options: DENY`; decide on HSTS `includeSubDomains`; say where the S-0…S-10 findings are recorded

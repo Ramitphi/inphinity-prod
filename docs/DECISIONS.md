@@ -1560,3 +1560,35 @@ and the move printed in the chart's header.
 **Where not.** Buttons, tags, alerts, the blocked state, the chart line and every bar stay ink, grey and the signal
 blue. "Cost vs NAV" in the ticket is a cost, not a change, and stays ink.
 
+## 34. The price chart and the 24h change are read once for everyone, not once per browser (29 Nov 2026; asked by Ramit, built as a PR)
+
+**Why.** Ramit: the chart loads fresh every time, which will not hold up as users grow. It did: each browser read
+the chain itself, 49 past-block calls for the hourly chart (61 for daily, 53 for weekly) and two per index card for
+the 24h chip, through `/api/rpc`, and kept the answer only in memory, so every visit and every reload paid again.
+A thousand visitors meant a thousand copies of the same reads against one RPC key and a per-IP limit.
+
+**What.** Two server routes whose answer is the same for every visitor, so the CDN keeps it:
+
+- `GET /api/nav-history?address=&range=hours|days|weeks`: the chart's points. The index's creation time is looked up
+  from Bankr's API on the server (kept a day per instance), not taken from the caller, so a made-up value cannot
+  widen the read or split the cache. An address Bankr does not know gets a 404 before any chain read, so made-up
+  addresses cost one API call each, not ~50 reads. Kept 10 minutes for hours,
+  1 hour for days, 6 hours for weeks, each with a stale-while-revalidate window (30 minutes, 6 hours, 24 hours), so
+  a visitor after the window still gets the old chart at once while a new one is read behind it.
+- `GET /api/nav-change?addresses=`: the 24h change for a list of indexes (sorted and lowercase, so everyone shares
+  one entry). Kept 10 minutes, stale up to 30.
+
+Each instance also keeps the answer for 5 minutes per key (`memoBy`), so a burst that misses the CDN shares one
+chain read. Both routes are rate-limited per IP like `/api/stats`, validate their parameters, and do not keep an
+empty answer. The reads themselves moved to `src/lib/nav.ts`, shared by the routes and the browser.
+
+**In the browser.** The hooks ask these routes first and read the chain themselves only if a route cannot answer
+(local dev without the API, an outage). Answers stay in memory 30 minutes, so switching resolution and back, or
+returning to the page, shows the chart without a loading state.
+
+**The trade.** A chart can be up to 10 minutes behind (hours) or an hour behind (days). A point is one step apart,
+so that is a fraction of a step. The large price on the page is still read live.
+
+**Not done.** Storing points in Postgres. The CDN and the chain are enough until history is needed that the RPC
+no longer serves (very old blocks) or the reads become slow; the route's shape would not change.
+
