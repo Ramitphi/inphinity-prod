@@ -161,14 +161,18 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
 | ~01:50 (20:20, 28 Nov) | **Price chart and 24h change cached for everyone** (asked by Ramit; DECISIONS §34). New `/api/nav-history` and `/api/nav-change` read the chain once per window and the CDN serves the answer; the browser asks them first and falls back to its own chain read. No onchain action (read-only calls). | branch `perf/nav-cache`; `src/lib/nav.ts`, `api/nav-history.ts`, `api/nav-change.ts`, `src/lib/nav.test.ts` (7 pass) |
+| ~01:53 (20:23, 28 Nov) | **Released to production: PR #50 (`staging` → `main`, 108 commits, 21 PRs) merged by Ramit and live on https://www.inphinity.trade** (`main` at `e365161`, deployment `last-modified` 28 Nov 20:14 UTC). Before the release Ramit added `/api/pnl`, `/api/stats`, `/api/nav-change` and `/api/nav-history` to the Vercel WAF rate-limit rule (60/min per IP). Production check, both hosts: `/`, `/feed`, `/api/feed` (`"tagger"`, real stories), `/api/stats`, `/api/pnl`, `/api/nav-change` and `/api/nav-history` answer 200; a bad wallet gets 400; `/api/sync`, `/api/cron/ingest` and `/api/metrics` answer 401; `/api/rpc` answers `eth_chainId` and refuses a foreign Origin; `inphinity.trade` answers 308 to www. Production now has the CSP, `X-Frame-Options: DENY` and `nosniff` (security review M-1 and R-5 closed on production). No transactions sent. | [PR #50](https://github.com/Ramitphi/inphinity-prod/pull/50), `e365161` |
+| ~02:00 (20:30, 28 Nov) | **Fix: `/api/nav-change` reads only Bankr stock indexes** (security note on PR #50; DECISIONS §34 follow-up). Made-up addresses are dropped before any chain read and can't create cache entries. The stock-index list comes from Bankr and is kept 10 min per instance, reloaded at most once a minute for an unknown address. Tests: 6 new cases in `server/nav-change.test.ts`. Live: all 5 Bankr stock indexes answered; a made-up address is left out. No transactions sent. | branch `claude/nav-change-known-indexes` |
 
 ## Open items
 
 - [ ] Analytics (DECISIONS §35): Ramit enables Web Analytics in Vercel (project → Analytics → Enable) for Production and Preview; optionally buys Web Analytics Plus and sets `VITE_ANALYTICS_PROPS=8`
 - [ ] PostHog (DECISIONS §35): Ramit sets `VITE_POSTHOG_KEY` (the `phc_…` project key) in Vercel for Production and Preview and redeploys; in PostHog → Settings turns on **cookieless server hash mode** (without it, events from visitors who haven't chosen Allow are dropped) and checks Session replay is on; builds the first funnel (page view → wallet_connected → eligibility_confirmed → trade_started → trade_completed)
-
-- [ ] Security review (26 Nov): add `/api/pnl` and `/api/stats` to the Vercel WAF rate-limit rule (like `/api/feed` and `/api/rpc`); after promoting staging, confirm `curl -sI https://www.inphinity.trade/` shows `content-security-policy` and `x-frame-options: DENY`; decide on HSTS `includeSubDomains`; say where the S-0…S-10 findings are recorded
-- [ ] P&L (DECISIONS §27): Ramit creates Vercel Storage → Postgres and connects it to the project (sets `POSTGRES_URL`); then `/api/pnl` and `/api/stats` fill on first request and Portfolio shows cost and P&L
+- [x] Security review (26 Nov): WAF rule covers `/api/feed`, `/api/pnl`, `/api/stats`, `/api/nav-change` and `/api/nav-history`; production checked after the 28 Nov release (headers present)
+- [ ] Security review: Ramit decides HSTS `includeSubDomains`, and says where the S-0…S-10 findings are recorded
+- [ ] Vercel: set the production branch (Settings → Environments → Production → Branch Tracking) so merges deploy without a manual promote
+- [ ] `/api/nav-change`: read only addresses that are known Bankr stock indexes, so random addresses cost no RPC reads (security note on PR #50; fixed in PR #52)
+- [x] P&L (DECISIONS §27): Ramit creates Vercel Storage → Postgres and connects it to the project (sets `POSTGRES_URL`); then `/api/pnl` and `/api/stats` fill on first request and Portfolio shows cost and P&L (done: `/api/stats` and `/api/pnl` answer from Postgres on production, 28 Nov)
 
 - [x] Ramit decides the direction: build on Bankr indexes (DECISIONS §5 A)
 - [ ] Confirm whether MAG7 (`0x4a2f…591f`, creator `0xf762…0abb`) is Ramit's
