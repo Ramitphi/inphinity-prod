@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Attribution } from 'ox/erc8021'
-import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useCapabilities, useSendCalls } from 'wagmi'
+import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useSendCalls } from 'wagmi'
 import { waitForCallsStatus } from 'wagmi/actions'
 import { concat, encodeFunctionData, erc20Abi, type Abi, type Address, type Hex, type Log } from 'viem'
 import { appChain } from '../config'
 import { BANKR, permit2Abi } from './bankr'
 import { friendlyError, type ErrorContext } from './errors'
-import { approvalsNeeded, canBatch, PERMIT2_LIFETIME } from './funding'
+import { approvalsNeeded, PERMIT2_LIFETIME, withGasBuffer } from './funding'
 import { createTxLock, IDLE, type TxPhase } from './txlock'
 import { failureReason, track, type EventName, type Props } from './analytics'
 
@@ -39,9 +39,10 @@ export function useTx() {
   const { sendCallsAsync } = useSendCalls()
   const { address, chainId } = useAccount()
   const { switchChainAsync } = useSwitchChain()
-  // wallet_getCapabilities; wallets without EIP-5792 throw, which reads as "no batching".
-  const caps = useCapabilities({ query: { enabled: !!address, retry: false, staleTime: 5 * 60_000 } })
-  const batching = canBatch(caps.data, appChain.id)
+  // Batching (EIP-5792) is off for now (DECISIONS §40): wallets that don't support the `dataSuffix` capability, MetaMask
+  // among them, dropped the Builder Code from batches, and size a batch's gas themselves. Every flow sends plain
+  // transactions, each with the code at the end of its calldata and an app-set gas limit. `writeBatch` stays for later.
+  const batching = false as boolean
 
   async function onBase(phase: Phase) {
     if (!client || !address) throw new Error('Connect your wallet first.')
@@ -61,17 +62,25 @@ export function useTx() {
     return { hash, logs: receipt.logs }
   }
 
-  /** A contract call, simulated at the latest block first. */
+  /**
+   * A contract call, simulated at the latest block first. The gas limit is our own estimate (with the Builder Code
+   * suffix) plus 35% (`withGasBuffer`, DECISIONS §40), so the wallet's own sizing can't leave it short.
+   */
   const write = (call: Call, phase: Phase) => exec(async () => {
     const { request } = await client!.simulateContract({ ...call, account: address, blockTag: 'latest' } as never)
-    return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX } as never)
+    const estimate = await client!.estimateContractGas({ ...call, account: address, dataSuffix: BUILDER_SUFFIX })
+    return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX, gas: withGasBuffer(estimate) } as never)
   }, phase)
 
-  /** A prepared transaction (a swap, or a checked Bankr build-create transaction), simulated with eth_call first. */
+  /**
+   * A prepared transaction (a swap, or a checked Bankr build-create transaction), simulated with eth_call first, then
+   * sent with our gas estimate plus 35% as its limit (DECISIONS §40).
+   */
   const writeRaw = (tx: Raw, phase: Phase) => exec(async () => {
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
     await client!.call({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })
-    return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id })
+    const estimate = await client!.estimateGas({ account: address!, to: tx.to, data, value: tx.value })
+    return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id, gas: withGasBuffer(estimate) })
   }, phase)
 
   /**

@@ -1743,3 +1743,35 @@ the whole app stays usable on a phone. Wider screens never see it.
 
 **Not done.** No analytics event for it (Ramit can ask for one), and no "open on desktop" link or email-me option.
 
+## 40. Plain transactions only, with our own gas limit (29 Nov 2026; asked by Ramit)
+
+**Why.** Two findings from the pre-launch check, both on wallets that batch (EIP-5792 `wallet_sendCalls`), such as a
+MetaMask EIP-7702 account:
+- **Gas.** A batch's gas limit is the wallet's call; EIP-5792 calls have no `gas` field. A COMPUTE sell on 28 Nov
+  (approve + Permit2 + sell) got 2,582,386 and needed 2,630,685, so it reverted. A buy or sell is several calls deep
+  (router → pool manager → Bankr's hook → each stock) and each call passes on only 63/64 of its gas, so a limit sized
+  from gas used plus a small margin falls short. MAG7 buys need ~3.9M.
+- **Attribution.** The Builder Code went in the batch's `dataSuffix` capability with `optional: true`. MetaMask
+  drops it, so batched trades never counted on Base's dashboard. Plain transactions carry it at the end of calldata.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep batching; batch only for wallets that list `dataSuffix` | One confirmation where it works | Gas is still the wallet's call; depends on what each wallet advertises |
+| **B. Plain transactions for everyone, gas = our estimate + 35%** | Code always at the end of calldata; the app sizes every limit | Up to three confirmations (approve, allow router, trade) instead of one |
+| C. B plus an unlimited Permit2 approval | Most trades one confirmation | Changes the exact-amount approval policy; Ramit to decide later |
+
+**Chosen: B** (Ramit: "skip the batching for now… use 30–40% more gas as a limit"). As built:
+1. `useTx` (`src/lib/tx.tsx`): `batching` is `false`, so Trade and Create always take their step-by-step path.
+   `writeBatch` and `canBatch` stay for later.
+2. `write` estimates with `estimateContractGas` (with the Builder Code suffix) and `writeRaw` with `estimateGas`, after
+   the existing simulation, and send `gas: withGasBuffer(estimate)` (`GAS_BUFFER_PCT` = 35 in `src/lib/funding.ts`).
+   Each step is estimated just before its wallet prompt, after the previous step confirmed. Unused gas isn't charged.
+3. The ETH check (`gasUnits`, `ethNeeded`) uses measured trade gas (~560k per stock, was 180k) and the buffered
+   limit, since a wallet checks the balance against the limit.
+
+**Notes.** Coinbase Smart Wallet now also gets plain transactions. It turns each into a user operation, with our
+suffix inside the call rather than at the end of the user operation's `callData`; whether Base counts those is not
+confirmed. If not, bring back batching for wallets that support `dataSuffix` (option A) for it only.
+
