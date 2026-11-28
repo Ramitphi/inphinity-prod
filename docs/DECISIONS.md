@@ -1669,7 +1669,33 @@ Connect wallet) sat side by side, with a two-line uppercase status under them.
   short sentence-case line ("US market closed · redeem anytime", or "· 2 of 5 paused"); the full sentence is its
   tooltip. Desktop keeps the full line.
 
-## 37. Link previews: a share image, a title per page, and index-specific previews for crawlers (29 Nov 2026; asked by Ramit)
+## 37. Feed freshness: "checked" vs "new stories" (28 Nov 2026; asked by Ramit after a stale-feed investigation)
+
+**Why.** On 28 Nov the Feed showed "Updated 2 days ago. The news may be out of date" on both hosts. The sources were
+fine; there was simply almost no news (Thanksgiving week: no SEC filings in 72 h, one off-theme Meta post since the
+last stored story). The banner read `updatedAt`, which only moves when a story is stored, so a quiet spell and a
+broken job looked the same, to users and to us.
+
+**Options weighed.**
+- A. Keep the 24 h rule on `updatedAt`. Simple, but cries wolf every quiet weekend and can't spot a broken job sooner.
+- B. Write `stories.json` on every run so `updatedAt` means "last run". One more Blob write per run, and it loses
+  "when did a story last arrive", which the picks cache also keys on.
+- C. **Chosen:** keep `updatedAt` as is; the job also records `lastRunErrors` and `failingSince` in `feed/state.json`
+  (next to the existing `lastRunAt`), and `/api/feed` reads that file too and returns the three fields.
+
+**What the Feed shows** (`feedFreshness` in `src/lib/feed-order.ts`):
+- Job healthy: "Checked 10 minutes ago · newest story 3 hours ago", or "· no new stories since 26 Nov" after 24 h
+  without one (newest = latest `ingestedAt` among the stories). No banner.
+- Banner when the last run is over an hour old ("News checks have stopped, so new stories may be missing.") or
+  every run for over an hour reported errors ("News checks have hit errors for 4 hours, so some new stories may be
+  missing."). One bad run (a feed blip) does not raise it.
+- Without the job fields (an older API, or `state.json` can't be read): the old rule.
+
+**Notes.** Any run error counts, including one newsroom feed being down: if a feed stays down for over an hour the
+banner shows, which is true (that source's stories are missing). Error messages stay in the server log; the API
+returns counts and times only.
+
+## 38. Link previews: a share image, a title per page, and index-specific previews for crawlers (29 Nov 2026; asked by Ramit)
 
 **Why.** The pre-launch review found every shared link unfurled as the same text-only card (`twitter:card` `summary`,
 no `og:image`) and every page had the same browser title. Build in public is a quarter of the campaign score, and

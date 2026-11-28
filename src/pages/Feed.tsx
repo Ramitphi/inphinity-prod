@@ -11,7 +11,7 @@ import {
 } from '../lib/mandate'
 import { SAMPLE_NEWS, type NewsItem } from '../lib/news'
 import { applyPick, mandateKey } from '../lib/recommend'
-import { FEED_TABS, capDominant, ctaPlan, diversify, freshness, openTab, storyExposureBps, tabOf, type Cta, type FeedTab } from '../lib/feed-order'
+import { FEED_TABS, capDominant, ctaPlan, diversify, feedFreshness, openTab, storyExposureBps, tabOf, type Cta, type FeedTab } from '../lib/feed-order'
 import type { FeedResponse } from '../../api/feed'
 import type { PicksResponse } from '../../api/recommend'
 
@@ -44,7 +44,7 @@ function useStories() {
         const res = await fetch('/api/feed')
         if (res.ok && res.headers.get('content-type')?.includes('application/json')) return (await res.json()) as FeedResponse
       } catch { /* no server here: use the samples */ }
-      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note: 'no server', updatedAt: null, generatedAt: new Date().toISOString() }
+      return { items: SAMPLE_NEWS.map((s) => ({ ...s, taggedBy: 'sample' })), tagger: 'sample', source: 'sample', note: 'no server', updatedAt: null, lastRunAt: null, lastRunErrors: null, failingSince: null, generatedAt: new Date().toISOString() }
     },
     staleTime: 5 * 60_000,
   })
@@ -154,7 +154,7 @@ export function Feed() {
   const visible = [...shown, ...(showMore ? more : [])]
   const moreSources = [...new Set(more.map((c) => c.item.source.name))]
   const ctas = ctaPlan(visible.map(cta))
-  const fresh = real ? freshness(stories.data?.updatedAt) : undefined
+  const fresh = real && stories.data ? feedFreshness(stories.data) : undefined
   const off = cards.filter((c) => c.proposal.kind === 'off-interest')
   const lastSkipped = cards.find((c) => c.item.id === skipped[skipped.length - 1])
 
@@ -162,11 +162,9 @@ export function Feed() {
     <>
       <div className="page-top">
         <h2 className="title">Feed</h2>
-        {fresh && !fresh.stale && <div className="sub" data-testid="feed-freshness">{fresh.text}</div>}
+        {fresh && !fresh.alert && <div className="sub" data-testid="feed-freshness">{fresh.text}</div>}
       </div>
-      {fresh?.stale && (
-        <div className="alert" data-testid="feed-freshness">{fresh.text}. The news may be out of date: new stories haven’t arrived for over a day.</div>
-      )}
+      {fresh?.alert && <div className="alert" data-testid="feed-freshness">{fresh.text}. {fresh.alert}</div>}
 
       <div className="stick">
         <Rules m={m} editing={editing} setEditing={setEditing} update={update} universe={universe} flash={undo?.key} />
