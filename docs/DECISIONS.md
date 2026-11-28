@@ -1669,3 +1669,30 @@ Connect wallet) sat side by side, with a two-line uppercase status under them.
   short sentence-case line ("US market closed · redeem anytime", or "· 2 of 5 paused"); the full sentence is its
   tooltip. Desktop keeps the full line.
 
+## 37. Link previews: a share image, a title per page, and index-specific previews for crawlers (29 Nov 2026; asked by Ramit)
+
+**Why.** The pre-launch review found every shared link unfurled as the same text-only card (`twitter:card` `summary`,
+no `og:image`) and every page had the same browser title. Build in public is a quarter of the campaign score, and
+shared trade and create posts link to index pages.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. One static image and tags in `index.html` | Simple; every link gets a large card | Every index link looks the same |
+| **B. A plus index-specific tags for crawlers from `middleware.ts`** | A shared index link names the index and its stocks; no new service | One Bankr API call per crawler visit (cached an hour at the CDN) |
+| C. A generated image per index (`@vercel/og`) | Richest card (live basket bar) | A new runtime dependency and function on the launch path; more to test |
+
+**Chosen: B.** As built:
+1. `public/og.png` (1200×630, the ledger design: wordmark, tagline, a basket bar, "inphinity.trade", "Not available
+   to US persons · Not an offer"), rendered from `design/og-card.html`. `index.html` has the full Open Graph and
+   Twitter tags with `summary_large_image`; images point at `https://www.inphinity.trade/og.png` because the apex
+   308-redirects and some crawlers don't follow that for images.
+2. `middleware.ts` answers link-preview crawlers (X, Farcaster, Telegram, Slack, Discord, WhatsApp, LinkedIn…, by
+   user agent) on `/index/<address>` with a small page whose tags say e.g. "MAG7: an index of 7 tokenized stocks on
+   Base" and list the tickers, plus the availability notice. People never get it. If Bankr is slow (2.5 s timeout),
+   down, or the address is unknown, the normal page with the site-wide tags is served.
+3. `document.title` per page ("Feed · Inphinity", "MAG7 · Inphinity").
+4. The middleware no longer runs on `/ingest` (PostHog forwarding) or `/og.png`.
+
+C stays an option after launch if per-index images are worth it.
