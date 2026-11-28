@@ -1,35 +1,29 @@
 /**
- * PostHog for per-person funnels, paths, retention and session replay (DECISIONS §35). It receives the same custom
- * events as Vercel Web Analytics (src/lib/analytics.ts) plus page views and page leaves.
+ * PostHog for funnels, paths and behaviour across pages (DECISIONS §35). It receives the same custom events as Vercel
+ * Web Analytics (src/lib/analytics.ts) plus page views and page leaves.
  *
- * - **Through our own domain:** requests go to `/ingest`, which vercel.json forwards to PostHog US. The CSP stays
- *   `'self'` and ad blockers don't drop the events.
- * - **Nothing stored until the visitor accepts:** until then (and after "No thanks") PostHog runs in cookieless mode:
- *   no cookies or browser storage, an anonymous ID computed on PostHog's servers, no session replay. "Allow" turns on
- *   normal persistence (funnels across visits), the hashed-wallet link and replay. The choice is kept in this browser.
- * - **Replay masks every input and every number** (`.num`, `.mono`, `[data-ph-mask]`): amounts, balances, addresses.
- * - **No raw wallet address ever:** a connected wallet is linked as `w_` + SHA-256 of a fixed app prefix and the
- *   lower-case address, so the same wallet on a phone and a laptop counts as one person.
+ * - **Cookieless, no banner (Ramit, 29 Nov):** `cookieless_mode: 'always'`. PostHog never stores anything in the
+ *   browser (no cookies, no local or session storage); it counts a visitor with a hash of IP and user agent and a salt
+ *   that changes daily, computed on PostHog's servers. So there is nothing to ask consent for, and no popup. The cost:
+ *   a visitor is one "person" for a day on one device; there is no session replay and no wallet linking.
+ * - **Through our own domain, and only for events:** requests go to `/ingest`, which vercel.json forwards to PostHog
+ *   US for the event endpoints (`/e/`, `/i/v0/e/`, `/batch/`) and versioned static scripts only; nothing else under
+ *   `/ingest` reaches PostHog (security review N-2, N-3). The CSP stays `'self'` and ad blockers don't drop events.
+ * - **No unpinned scripts:** `require_subresource_integrity` makes posthog-js load only its versioned, hash-pinned
+ *   scripts and refuse remote config and the toolbar, so nothing PostHog serves later runs as our code on the pages
+ *   that build transactions (N-1). Feature flags are off (unused), so no `/flags` calls.
+ * - **No on-screen text:** autocapture is off (it would record element text, including amounts); heatmap click
+ *   positions are on.
  * - **URLs lose their query** (amounts from the Feed, share tags), keeping only the share channel (`cleanUrl`).
  *
+ * Needs "Cookieless server hash mode" on in the PostHog project's settings; without it PostHog drops these events.
  * Off when `VITE_POSTHOG_KEY` is unset (local dev, previews without the key).
  */
 import posthog from 'posthog-js'
-import { cleanUrl, walletId } from './analytics'
+import { cleanUrl } from './analytics'
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY?.trim()
-const CONSENT_KEY = 'inphinity.analytics.consent'
-export type Consent = 'granted' | 'denied' | 'pending'
-
-export const posthogOn = !!KEY
 let started = false
-
-export function readConsent(): Consent {
-  try {
-    const v = localStorage.getItem(CONSENT_KEY)
-    return v === 'granted' || v === 'denied' ? v : 'pending'
-  } catch { return 'pending' }
-}
 
 /** Starts PostHog once (main.tsx). */
 export function startPosthog() {
@@ -39,62 +33,33 @@ export function startPosthog() {
     api_host: '/ingest',
     ui_host: 'https://us.posthog.com',
     defaults: '2025-11-30',
+    cookieless_mode: 'always',
     capture_pageview: 'history_change',
     capture_pageleave: true,
-    // Our own events only, plus click positions for heatmaps: autocapture would record element text (amounts).
     autocapture: false,
     enable_heatmaps: true,
     capture_dead_clicks: false,
-    person_profiles: 'identified_only',
-    // Consent: opted out (so cookieless) until "Allow", then normal persistence.
-    opt_out_capturing_by_default: true,
-    cookieless_mode: 'on_reject',
     disable_session_recording: true,
-    session_recording: { maskAllInputs: true, maskTextSelector: '.num, .mono, [data-ph-mask]' },
     disable_surveys: true,
+    require_subresource_integrity: true,
+    advanced_disable_flags: true,
+    // Every URL-valued property loses its query string ($current_url, $referrer, $session_entry_url, $initial_*,
+    // heatmap URLs…), keeping only the share channel (N-4).
     before_send: (event) => {
       if (!event) return null
-      const p = event.properties as Record<string, unknown> | undefined
-      if (p) {
-        for (const k of ['$current_url', '$referrer', '$prev_pageview_pathname']) {
-          const v = p[k]
-          if (typeof v === 'string' && /^https?:/.test(v)) p[k] = cleanUrl(v)
+      for (const bag of [event.properties, (event as { $set?: unknown }).$set, (event as { $set_once?: unknown }).$set_once]) {
+        if (!bag || typeof bag !== 'object') continue
+        const p = bag as Record<string, unknown>
+        for (const [k, v] of Object.entries(p)) {
+          if (typeof v === 'string' && /^https?:\/\//.test(v)) p[k] = cleanUrl(v)
         }
       }
       return event
     },
   })
-  if (readConsent() === 'granted') grant(false)
-}
-
-/** "Allow": persistent anonymous ID, the hashed-wallet link and masked replay. */
-export function grant(store = true) {
-  if (store) try { localStorage.setItem(CONSENT_KEY, 'granted') } catch { /* private mode */ }
-  if (!started) return
-  posthog.opt_in_capturing()
-  posthog.startSessionRecording()
-}
-
-/** "No thanks": stays cookieless; nothing stored, no replay, no wallet link. */
-export function deny() {
-  try { localStorage.setItem(CONSENT_KEY, 'denied') } catch { /* private mode */ }
-  if (!started) return
-  posthog.stopSessionRecording()
-  posthog.opt_out_capturing()
 }
 
 /** The same custom events Vercel gets (wired in main.tsx). */
 export function capture(name: string, props: Record<string, string | number | boolean>) {
   if (started) posthog.capture(name, props)
-}
-
-/** Links this browser to a wallet (hashed), only after "Allow". */
-export async function identifyWallet(address: string) {
-  if (!started || readConsent() !== 'granted') return
-  posthog.identify(await walletId(address))
-}
-
-/** On disconnect: a fresh anonymous ID, so the next wallet isn't merged with this one. */
-export function resetPerson() {
-  if (started && readConsent() === 'granted') posthog.reset()
 }

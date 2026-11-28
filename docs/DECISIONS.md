@@ -1640,17 +1640,16 @@ why; which wallets and how many smart accounts; Create completion by step; which
 bring visitors (page views with `?ref=`).
 
 5. **PostHog** (`src/lib/posthog.ts`, `posthog-js` 1.455.4) gets the same custom events plus page views and page
-   leaves, for funnels, paths, retention and session replay. Requests go to `/ingest` on our domain, which
+   leaves, for funnels, paths and heatmaps. Requests go to `/ingest` on our domain, which
    `vercel.json` forwards to PostHog US (`us.i.posthog.com`, `us-assets.i.posthog.com`), so the CSP stays `'self'` and ad
    blockers don't drop them. Autocapture is off (it would record element text, including amounts); heatmap click
    positions are on. Off when `VITE_POSTHOG_KEY` is unset.
-6. **Consent bar, once per browser** (`src/components/Consent.tsx`). Until the visitor answers, and after "No thanks",
-   PostHog runs in cookieless mode: no cookies or storage, an anonymous ID computed on PostHog's servers, no replay.
-   "Allow" turns on persistence (funnels across visits), the wallet link and session replay.
-7. **Per person, without the address:** after "Allow", a connected wallet is identified as `w_` + SHA-256 of
-   `inphinity:` and the lower-case address (`walletId`), so phone and laptop sessions of one wallet join up. A
-   disconnect resets to a new anonymous ID. Replay masks every input and every `.num` / `.mono` element (amounts,
-   balances, addresses).
+6. **No consent popup (Ramit, 29 Nov: "I don't want a pop up which they accept for the cookies").** PostHog runs
+   with `cookieless_mode: 'always'`: it never stores anything in the browser, and counts a visitor with a hash of
+   IP, user agent and a daily salt computed on PostHog's servers. With nothing stored, no banner is needed.
+   Trade-offs accepted: a visitor counts as one person per day per device (funnels within a visit or a day work;
+   across days or devices they don't), no session replay, no wallet linking. If those are wanted later, they need
+   the consent bar back (option kept in git history: commit `ff4ece2`).
 
-**Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies unless the visitor allows. Page paths include index
+**Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies or browser storage. Page paths include index
 contract addresses (public contracts, not people). `/disclosures` → Data says so.

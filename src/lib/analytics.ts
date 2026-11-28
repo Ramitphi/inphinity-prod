@@ -135,13 +135,3 @@ export function setSender(s: Sender | null) { sender = s }
 export function track(name: EventName, props?: Props) {
   try { sender?.(name, clean(name, props)) } catch { /* ignore */ }
 }
-
-/**
- * One-way ID for linking a wallet's sessions in PostHog: `w_` + SHA-256("inphinity:" + lower-case address), as hex.
- * Never the address itself.
- */
-export async function walletId(address: string): Promise<string> {
-  const data = new TextEncoder().encode(`inphinity:${address.toLowerCase()}`)
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
-  return `w_${Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('')}`
-}

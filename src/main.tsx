@@ -7,7 +7,6 @@ import { Toaster } from 'sonner'
 import { Analytics, track as vercelTrack } from '@vercel/analytics/react'
 import { cleanUrl, setSender } from './lib/analytics'
 import { capture, startPosthog } from './lib/posthog'
-import { ConsentBar } from './components/Consent'
 import { config } from './config'
 import App from './App'
 import './index.css'
@@ -27,7 +26,6 @@ createRoot(document.getElementById('root')!).render(
           <Toaster position="top-center" />
           {/* Page views without query strings (amounts, share tags); see cleanUrl. */}
           <Analytics beforeSend={(e) => ({ ...e, url: cleanUrl(e.url) })} />
-          <ConsentBar />
         </ConnectKitProvider>
       </QueryClientProvider>
     </WagmiProvider>
