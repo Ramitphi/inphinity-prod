@@ -10,21 +10,40 @@ import { erc20Abi, formatEther, isAddressEqual, parseEventLogs, type Address, ty
 export type TradeKind = 'buy' | 'sell' | 'redeem' | 'create'
 
 /**
- * Rough gas for one Inphinity write. A buy or sell runs one swap per basket token inside Bankr's hook, so it grows with
- * the basket. Deliberately on the high side: it only decides whether to warn before the wallet opens.
+ * Every transaction's gas limit is the app's own `eth_estimateGas` plus this much (DECISIONS §39). A buy or sell runs
+ * one swap per basket token several calls deep (router → pool manager → Bankr's hook → each stock), and each call can
+ * pass on only 63/64 of its gas, so a limit sized from gas *used* plus a small margin runs out: a MetaMask sell of
+ * COMPUTE on 28 Nov had a 2.58M limit and needed 2.63M. 35% sits in the 30–40% Ramit asked for; unused gas is not
+ * charged.
+ */
+export const GAS_BUFFER_PCT = 35n
+
+/** `estimate` plus GAS_BUFFER_PCT, rounded up. */
+export function withGasBuffer(estimate: bigint): bigint {
+  return (estimate * (100n + GAS_BUFFER_PCT) + 99n) / 100n
+}
+
+/**
+ * Rough gas for one Inphinity write, before the buffer. A buy or sell runs one swap per basket token inside Bankr's
+ * hook, so it grows with the basket: measured on Base on 29 Nov with eth_estimateGas, about 550k per stock (MAG7
+ * buy ~3.9M, COMPUTE sell ~2.5M, 3M sell ~1.7M); a 3-stock redeem ~233k. On the high side on purpose: it only
+ * decides whether to warn about ETH before the wallet opens.
  */
 export function gasUnits(kind: TradeKind, components: number, approvals = 0): bigint {
   const n = BigInt(Math.max(1, components))
-  const base = kind === 'create' ? 3_000_000n + 250_000n * n
+  const base = kind === 'create' ? 3_000_000n + 550_000n * n
     : kind === 'redeem' ? 150_000n + 80_000n * n
-    : 250_000n + 180_000n * n
+    : 250_000n + 560_000n * n
   return base + 70_000n * BigInt(approvals)
 }
 
-/** Wei a wallet should hold for `gas` at `gasPrice`: twice the L2 cost (covers the L1 data fee), at least 0.000001 ETH. */
+/**
+ * Wei a wallet should hold for `gas` at `gasPrice`: the buffered limit (a wallet checks the balance against the limit,
+ * not the gas used) at twice the gas price (covers the L1 data fee), at least 0.000001 ETH.
+ */
 export function ethNeeded(gas: bigint, gasPrice: bigint): bigint {
   const floor = 1_000_000_000_000n // 0.000001 ETH
-  const est = gas * gasPrice * 2n
+  const est = withGasBuffer(gas) * gasPrice * 2n
   return est > floor ? est : floor
 }
 

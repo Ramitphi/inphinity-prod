@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { encodeAbiParameters, pad, toEventSelector, type Address, type Log } from 'viem'
 import {
-  approvalsNeeded, canBatch, COINBASE_BUY_USDC_URL, ethNeeded, ethText, fundingNeeds, gasUnits, onrampUrl, received,
+  approvalsNeeded, canBatch, COINBASE_BUY_USDC_URL, ethNeeded, GAS_BUFFER_PCT, withGasBuffer, ethText, fundingNeeds, gasUnits, onrampUrl, received,
   SHARE_ORIGIN, shareIntent, shareLink, shareText,
 } from './funding'
 
@@ -38,7 +38,18 @@ describe('gas', () => {
     expect(gasUnits('buy', 7, 2)).toBeGreaterThan(gasUnits('buy', 7, 0))
     expect(gasUnits('buy', 10)).toBeGreaterThan(gasUnits('buy', 2))
     expect(ethNeeded(1n, 1n)).toBe(1_000_000_000_000n)
-    expect(ethNeeded(1_000_000n, 10_000_000n)).toBe(20_000_000_000_000n)
+    expect(ethNeeded(1_000_000n, 10_000_000n)).toBe(27_000_000_000_000n) // 1.35M limit × 2 × 0.01 gwei
+  })
+  test('gas limit is the estimate plus 35%, rounded up', () => {
+    expect(GAS_BUFFER_PCT).toBe(35n)
+    expect(withGasBuffer(100n)).toBe(135n)
+    expect(withGasBuffer(2_630_685n)).toBe(3_551_425n) // the failed COMPUTE sell needed 2.63M; its limit was 2.58M
+    expect(withGasBuffer(1n)).toBe(2n)
+  })
+  test('trade gas estimate covers what Base measured (~550k per stock)', () => {
+    expect(gasUnits('buy', 7)).toBeGreaterThanOrEqual(3_900_000n)
+    expect(gasUnits('sell', 5)).toBeGreaterThanOrEqual(2_600_000n)
+    expect(gasUnits('redeem', 3)).toBeGreaterThanOrEqual(233_000n)
   })
   test('ethText trims', () => {
     expect(ethText(1_234_567_890_000n)).toBe('0.0000012')
