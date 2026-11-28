@@ -1,5 +1,5 @@
 /**
- * Product analytics on Vercel Web Analytics (DECISIONS §34): page views come from `<Analytics />` in main.tsx; this
+ * Product analytics on Vercel Web Analytics (DECISIONS §35): page views come from `<Analytics />` in main.tsx; this
  * file is the one catalogue of custom events and the only place that calls `track`. No browser-only code beyond the
  * optional `track` it is given, so it is unit-tested.
  *

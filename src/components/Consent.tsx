@@ -3,7 +3,7 @@ import { Link } from '../lib/router'
 import { deny, grant, posthogOn, readConsent } from '../lib/posthog'
 
 /**
- * The analytics choice, once per browser (DECISIONS §34). Until the visitor answers, analytics run without storing
+ * The analytics choice, once per browser (DECISIONS §35). Until the visitor answers, analytics run without storing
  * anything (cookieless); "Allow" lets PostHog remember this browser, link a connected wallet as a one-way hash and
  * record masked sessions. Hidden when PostHog is off.
  */

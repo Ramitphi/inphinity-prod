@@ -1,5 +1,5 @@
 /**
- * PostHog for per-person funnels, paths, retention and session replay (DECISIONS §34). It receives the same custom
+ * PostHog for per-person funnels, paths, retention and session replay (DECISIONS §35). It receives the same custom
  * events as Vercel Web Analytics (src/lib/analytics.ts) plus page views and page leaves.
  *
  * - **Through our own domain:** requests go to `/ingest`, which vercel.json forwards to PostHog US. The CSP stays
