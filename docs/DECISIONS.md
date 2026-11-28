@@ -1573,7 +1573,8 @@ Vercel.
 | **B. Vercel Web Analytics custom events** | Already the host; same-origin script (`/_vercel/insights/script.js`), so the CSP is unchanged; no cookies; included on Pro | Two properties per event on Pro (eight with Web Analytics Plus); no person-level funnels or replay |
 | C. Our own events into the Neon database | Full control, joins with P&L | A new write API to secure and rate-limit; dashboards to build |
 
-**Chosen (Ramit): B.** As built:
+**Chosen (Ramit): B, then A as well (same day).** Ramit wants per-person funnels and behaviour across pages, which
+Vercel's totals can't show, so the same events also go to PostHog (US cloud). As built:
 1. `<Analytics />` in `src/main.tsx` counts page views, including the app's `pushState` navigation. `beforeSend`
    removes query strings (amounts from the Feed, share tags), keeping only the share channel (`?ref=x`).
 2. `src/lib/analytics.ts` is the one catalogue (`EVENTS`) and the only caller of `track`. Each event lists its
@@ -1592,5 +1593,18 @@ Vercel.
 why; which wallets and how many smart accounts; Create completion by step; which Feed moves get used; whether shares
 bring visitors (page views with `?ref=`).
 
-**Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies. Page paths include index
+5. **PostHog** (`src/lib/posthog.ts`, `posthog-js` 1.455.4) gets the same custom events plus page views and page
+   leaves, for funnels, paths, retention and session replay. Requests go to `/ingest` on our domain, which
+   `vercel.json` forwards to PostHog US (`us.i.posthog.com`, `us-assets.i.posthog.com`), so the CSP stays `'self'` and ad
+   blockers don't drop them. Autocapture is off (it would record element text, including amounts); heatmap click
+   positions are on. Off when `VITE_POSTHOG_KEY` is unset.
+6. **Consent bar, once per browser** (`src/components/Consent.tsx`). Until the visitor answers, and after "No thanks",
+   PostHog runs in cookieless mode: no cookies or storage, an anonymous ID computed on PostHog's servers, no replay.
+   "Allow" turns on persistence (funnels across visits), the wallet link and session replay.
+7. **Per person, without the address:** after "Allow", a connected wallet is identified as `w_` + SHA-256 of
+   `inphinity:` and the lower-case address (`walletId`), so phone and laptop sessions of one wallet join up. A
+   disconnect resets to a new anonymous ID. Replay masks every input and every `.num` / `.mono` element (amounts,
+   balances, addresses).
+
+**Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies unless the visitor allows. Page paths include index
 contract addresses (public contracts, not people). `/disclosures` → Data says so.

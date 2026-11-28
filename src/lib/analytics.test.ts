@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
-import { EVENTS, clean, cleanUrl, failureReason, setSender, track, usdBucket } from './analytics'
+import { EVENTS, clean, cleanUrl, failureReason, setSender, track, usdBucket, walletId } from './analytics'
 
 describe('clean', () => {
   test('keeps only declared keys, in order, at most two on Pro', () => {
@@ -51,5 +51,15 @@ describe('helpers', () => {
     expect(() => track('wallet_disconnected')).not.toThrow()
     setSender(null)
     expect(got).toEqual([['trade_completed', { side: 'buy', usd: '10-50' }]])
+  })
+})
+
+describe('walletId', () => {
+  test('is a stable one-way hash, the same for any letter case, never the address', async () => {
+    const a = await walletId('0x02f9be9D8844aFe421fE622025956340963E7a22')
+    expect(a).toMatch(/^w_[0-9a-f]{64}$/)
+    expect(await walletId('0x02F9BE9D8844AFE421FE622025956340963E7A22')).toBe(a)
+    expect(a).not.toContain('02f9be9d8844afe421fe622025956340963e7a22')
+    expect(await walletId('0x0000000000000000000000000000000000000001')).not.toBe(a)
   })
 })
