@@ -61,7 +61,7 @@ button { font: inherit; color: inherit; }
 .wallet.solid:hover:not(:disabled), .wallet.warn:hover:not(:disabled) { background: var(--ink); }
 .nav { display: flex; border-bottom: var(--rule); overflow-x: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
-.nav a { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; border-right: var(--rule); font: 700 15px var(--mono); letter-spacing: .14em; text-transform: uppercase; text-decoration: none; white-space: nowrap; background: var(--paper); color: var(--ink); }
+.nav a { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; border-right: var(--rule); font: 700 15px var(--mono); letter-spacing: .14em; text-transform: uppercase; text-decoration: none; white-space: nowrap; background: var(--paper); color: var(--ink); }
 .nav a:last-child { border-right: 0; }
 .nav a .idx { font-size: 11px; font-weight: 400; letter-spacing: .08em; }
 .nav a.on { background: var(--ink); color: #fff; }
@@ -594,7 +594,7 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   .status .hide-sm { display: none; }
   .status .show-sm { display: inline; }
   /* All five tabs fit a phone: no index numbers, tighter type. */
-  .nav a { flex: 1 1 auto; justify-content: center; height: 48px; padding: 0 6px; gap: 0; font-size: 11px; letter-spacing: .04em; }
+  .nav a { justify-content: center; height: 48px; padding: 0 2px; gap: 0; font-size: 11px; letter-spacing: .02em; }
   .nav a .idx { display: none; }
   main.body { padding: 24px var(--pad); }
   .split { grid-template-columns: minmax(0, 1fr); }
