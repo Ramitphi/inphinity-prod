@@ -14,7 +14,7 @@
  * Runs on the server (api/recommend.ts) and in the browser (to rebuild the card from the pick). No secrets here.
  */
 import {
-  DEFAULT_MANDATE, MAX_NAMES, STOCK_THRESHOLD, THEMES, THEME_IDS, allocate, indexName, overlapBps, propose, shortName,
+  DEFAULT_MANDATE, MAX_NAMES, STOCK_THRESHOLD, THEMES, THEME_IDS, UNIVERSE, allocate, indexName, overlapBps, propose, shortName,
   violations, type AiPick, type Basket, type Mandate, type Proposal, type Signal, type ThemeId, type Weights,
 } from './mandate.js'
 import { toWeightsBps } from './mag7.js'
@@ -117,7 +117,7 @@ export function parsePick(res: { answers?: Record<string, ChoiceAnswer> }): Pick
 
 /** A short label for an option, for "runner-up" lines. */
 function label(c: Candidate, name: string): string {
-  return c.kind === 'buy' ? `buy ${c.index.symbol}` : c.kind === 'create' ? `create “${name}”` : 'skip it'
+  return c.kind === 'buy' ? `buy ${c.index.symbol}` : c.kind === 'create' ? `create “${name}”` : 'do nothing'
 }
 
 /**
@@ -153,23 +153,57 @@ export function applyPick(pick: Pick | undefined, signal: Signal, m: Mandate, in
 }
 
 // ── The rule set in a URL (so the CDN can cache picks per rule set) ─────────────────────────────────────────────
+//
+// The key space is kept small on purpose (each distinct key can cost a run of model calls): the cap is snapped to
+// 5% steps, the bet to a few buckets, exclusions to known stock symbols. The server answers only canonical keys.
 
-/** A canonical, URL-safe encoding of the rules that affect a pick. Same rules → same string → same cached answer. */
-export function mandateKey(m: Mandate): string {
-  const canon = { i: [...m.interests].sort(), x: [...m.exclude].sort(), c: m.maxWeightBps, a: Math.round(m.amountUsd) }
+/** Caps a key can carry: 10%–50% in 5% steps (the rule editor offers 20%–50%). */
+export const KEY_CAP_MIN = 1000
+export const KEY_CAP_MAX = 5000
+export const KEY_CAP_STEP = 500
+/** Bet buckets in USDC: a bet is rounded down to one of these (so "under $100" stays under Bankr's $100 seed). */
+export const KEY_AMOUNTS = [10, 25, 50, 100, 250, 500, 1000, 5000] as const
+/** At most this many never-hold symbols in a key (UNIVERSE has 12). */
+export const KEY_MAX_EXCLUDE = 12
+const KNOWN = new Set(UNIVERSE.map((u) => u.symbol))
+
+/**
+ * The rules as the server sees them: interests de-duplicated and sorted, never-hold limited to known stock symbols
+ * (sorted, de-duplicated, at most 12), the cap snapped to a 5% step, the bet rounded down to a bucket. The browser
+ * still applies the person's exact rules to each card (applyPick re-checks every option), so snapping only changes
+ * what the model is told, never what a card is allowed to propose.
+ */
+export function canonicalMandate(m: Mandate): Mandate {
+  const interests = [...new Set(m.interests)].filter((t) => THEME_IDS.includes(t)).sort()
+  const exclude = [...new Set(m.exclude)].filter((s) => KNOWN.has(s)).sort().slice(0, KEY_MAX_EXCLUDE)
+  const capIn = Number.isFinite(m.maxWeightBps) ? m.maxWeightBps : DEFAULT_MANDATE.maxWeightBps
+  const cap = Math.min(KEY_CAP_MAX, Math.max(KEY_CAP_MIN, Math.round(capIn / KEY_CAP_STEP) * KEY_CAP_STEP))
+  const amt = Number.isFinite(m.amountUsd) ? m.amountUsd : DEFAULT_MANDATE.amountUsd
+  const amountUsd = [...KEY_AMOUNTS].reverse().find((a) => a <= amt) ?? KEY_AMOUNTS[0]
+  return { ...DEFAULT_MANDATE, interests, exclude, maxWeightBps: cap, amountUsd }
+}
+
+function encode(m: Mandate): string {
+  const canon = { i: m.interests, x: m.exclude, c: m.maxWeightBps, a: m.amountUsd }
   return btoa(JSON.stringify(canon)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-/** Reads and checks a mandateKey. Null for anything malformed or out of range. */
+/** A canonical, URL-safe encoding of the rules that affect a pick. Same rules → same string → same cached answer. */
+export function mandateKey(m: Mandate): string {
+  return encode(canonicalMandate(m))
+}
+
+/**
+ * Reads a mandateKey. Null for anything malformed, out of range or not canonical (every field must already be in
+ * the form mandateKey writes), so each rule set has exactly one URL and junk keys can't multiply cache entries.
+ */
 export function parseMandateKey(key: string | null): Mandate | null {
-  if (!key || key.length > 600) return null
+  if (!key || key.length > 400 || !/^[A-Za-z0-9_-]+$/.test(key)) return null
   try {
     const raw = JSON.parse(atob(key.replace(/-/g, '+').replace(/_/g, '/'))) as { i?: unknown; x?: unknown; c?: unknown; a?: unknown }
-    const interests = Array.isArray(raw.i) ? raw.i.filter((t): t is ThemeId => THEME_IDS.includes(t as ThemeId)) : null
-    const exclude = Array.isArray(raw.x) ? raw.x.filter((s): s is string => typeof s === 'string' && /^[A-Z]{1,6}c$/.test(s)) : null
-    const cap = Number(raw.c)
-    const amount = Number(raw.a)
-    if (!interests || !exclude || !Number.isInteger(cap) || cap < 100 || cap > 10_000 || !Number.isFinite(amount) || amount < 0 || amount > 1e6) return null
-    return { ...DEFAULT_MANDATE, interests, exclude, maxWeightBps: cap, amountUsd: amount }
+    if (!Array.isArray(raw.i) || !Array.isArray(raw.x) || typeof raw.c !== 'number' || typeof raw.a !== 'number') return null
+    if (!raw.i.every((t) => typeof t === 'string') || !raw.x.every((s) => typeof s === 'string')) return null
+    const m: Mandate = { ...DEFAULT_MANDATE, interests: raw.i as ThemeId[], exclude: raw.x, maxWeightBps: raw.c, amountUsd: raw.a }
+    return encode(canonicalMandate(m)) === key ? canonicalMandate(m) : null
   } catch { return null }
 }

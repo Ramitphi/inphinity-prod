@@ -31,6 +31,6 @@
       ]
     }
   },
-  "include": ["src", "scripts", "api", "middleware.ts"]
+  "include": ["src", "scripts", "api", "server", "middleware.ts"]
 }
 

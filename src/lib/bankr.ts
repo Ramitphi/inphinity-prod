@@ -16,7 +16,12 @@ export const BANKR = {
   v4Quoter: '0x0d5e0F971ED27FBfF6c2837bf31316121532048D',
   permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
   usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  /** Collects each index's creator fee; creators claim here (docs.bankr.bot "Index token contracts"). */
+  feeSplitter: '0x9a926c8435074B18D14EC8c11C3912681a112d99',
 } as const satisfies Record<string, Address>
+
+/** WETH on Base: the other currency creator fees can be paid in (trades through an index's WETH pool). */
+export const WETH: Address = '0x4200000000000000000000000000000000000006'
 
 export const API = 'https://api.bankr.bot'
 export const CHAIN = 'base'
@@ -95,6 +100,14 @@ export const permit2Abi = [
   },
 ] as const
 
+/** Bankr's FeeSplitter: what an account can claim, and the claim itself (paid to the caller / to `account`). */
+export const feeSplitterAbi = parseAbi([
+  'function claimable(address account, address token) view returns (uint256)',
+  'function claim(address token) returns (uint256)',
+  'function claimMany(address account, address[] tokens) returns (uint256)',
+  'error NothingToClaim()',
+])
+
 export const routerAbi = [
   {
     type: 'function', name: 'execute', stateMutability: 'payable',
@@ -145,25 +158,30 @@ export type IndexSummary = {
   address: Address; name: string; symbol: string; imageUrl: string | null
   kind: 'stocks' | 'tokens' | 'mixed'; componentCount: number
   componentsPreview: { symbol: string; imageUrl: string | null }[]
-  strengthUsd: number; navUsd: number; change24hPct: number | null; vol24hUsd: number
+  /** `navUsd` is null when Bankr has no fresh NAV for the index (seen for most token and mixed indexes). */
+  strengthUsd: number; navUsd: number | null; change24hPct: number | null; vol24hUsd: number
   creator: Address; createdAt: string; tradingPaused: boolean
 }
 
 export type IndexComponent = {
   address: Address; symbol: string; name: string; decimals: number; imageUrl: string | null; isStock: boolean
-  lifecycle: string; targetBps: number; currentBps: number; balanceRaw: string; valueUsd: number; priceUsd: number
-  priceSource: string; depth2PctUsd: number; state: string; sessionOnly: boolean
+  lifecycle: string; targetBps: number; currentBps: number; balanceRaw: string; valueUsd: number | null; priceUsd: number | null
+  priceSource: string; depth2PctUsd: number | null; state: string; sessionOnly: boolean
 }
 
 export type IndexDetail = Omit<IndexSummary, 'componentsPreview' | 'componentCount' | 'tradingPaused'> & {
   description: string | null; feeRecipient: Address; rebalancer: Address; stockBearing: boolean
-  navPerShareUsd: number; navAsOf: string; circulatingSupplyRaw: string
+  /** Null together with `navUsd` (then `status.navStale` is true); the lens's onchain `navUsdE18` still answers. */
+  navPerShareUsd: number | null; navAsOf: string; circulatingSupplyRaw: string
   feeBps: number; holderShareBps: number; fees: { totalBps: number; bankrBps: number; creatorBps: number; holdersBps: number }
   rebalance: { mode: 'off' | 'manual' | 'auto'; rule: string; driftBps: number; pending: unknown }
   plan: unknown
-  status: { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
+  /** `buysBlocked` / `sellsBlocked` arrive as strings or objects; `getIndex` normalises them to readable text. */
+  status: IndexStatus
   components: IndexComponent[]
 }
+
+export type IndexStatus = { buysBlocked: string | null; sellsBlocked: string | null; marketOpen: boolean; navStale: boolean }
 
 export type EligibleComponent = {
   address: Address; symbol: string; name: string; imageUrl: string | null; isStock: boolean; priceSource: string
@@ -190,6 +208,13 @@ export type Blocker = { code: string; floorUsd?: number; seedUsd?: number; symbo
 export type QuoteCreate = { sharesOut: string; blockers: Blocker[]; warnings: unknown[]; fees: IndexDetail['fees'] }
 export type BuiltTx = { to: Address; data: Hex; value: Hex; chainId: number; description: string }
 export type BuildCreate = { transactions: BuiltTx[]; indexAddress: Address; sharesOut: string }
+
+export type CreatorFees = {
+  account: string
+  stable: { address: string; symbol: string; decimals: number; claimableRaw: string }
+  weth: { address: string; symbol: string; decimals: number; claimableRaw: string }
+  byIndex: { address: string; symbol: string; creatorBps: number; lifetimeStableRaw: string; lifetimeWethRaw: string }[]
+}
 
 export class BankrApiError extends Error {
   constructor(message: string, readonly status: number, readonly body: unknown) { super(message) }
@@ -228,7 +253,15 @@ export const bankrApi = {
     }
     return items
   },
-  getIndex: (address: string) => call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`),
+  /**
+   * An account's creator fees: claimable now and earned per index (`lifetime*Raw`). Null when it has none (404).
+   * Display only: the claim itself reads `claimable` onchain and calls `BANKR.feeSplitter`, never an API address.
+   */
+  creatorFees: async (account: string) => {
+    try { return await call<CreatorFees>(`/indexes/fees?chain=${CHAIN}&account=${account}`) }
+    catch (e) { if (e instanceof BankrApiError && e.status === 404) return null; throw e }
+  },
+  getIndex: async (address: string) => normaliseDetail(await call<IndexDetail>(`/indexes/${address}?chain=${CHAIN}`)),
   components: async (kind: 'stocks' | 'tokens') =>
     (await call<{ components: EligibleComponent[] }>(`/indexes/components?chain=${CHAIN}&kind=${kind}`)).components,
   createConfig: () => call<CreateConfig>(`/indexes/create-config?chain=${CHAIN}`),
@@ -238,6 +271,77 @@ export const bankrApi = {
   quoteCreate: (account: Address, body: CreateBody) => call<QuoteCreate>('/indexes/quote-create', { chain: CHAIN, account, ...body }),
   /** Unsigned transactions (approval + create) for `account` to sign and send in order. Never signs. */
   buildCreate: (account: Address, body: CreateBody) => call<BuildCreate>('/indexes/build-create', { chain: CHAIN, account, ...body }),
+}
+
+// ── Normalising API fields ──────────────────────────────────────────────────────────────────────────────────────
+// One normaliser for Bankr's index detail (from PRs #20 and #22, unified in the 23 Nov release).
+const words = (v: string) => v.replace(/[_-]+/g, ' ').trim()
+const tick = (symbol: string) => symbol.replace(/c$/, '')
+/** Shown when Bankr says something is blocked without saying what. */
+const BLOCKED = 'blocked by Bankr'
+
+/**
+ * Readable text for a `status.buysBlocked` / `sellsBlocked` value, which the API sends as a string, null, or (since
+ * Nov 2026) an object such as `{"kind":"component","components":[{"symbol":"SNDKc","state":"multiplier_changed"}]}`
+ * ("SNDK multiplier changed"). Null when nothing is blocked. Never returns an object, so it is always safe to render.
+ */
+export function blockedText(v: unknown): string | null {
+  if (v === null || v === undefined || v === false) return null
+  if (typeof v === 'string') return v.trim() ? words(v) : null
+  if (typeof v !== 'object') return BLOCKED
+  const o = v as { kind?: unknown; reason?: unknown; message?: unknown; components?: unknown }
+  if (Array.isArray(o.components) && o.components.length > 0) {
+    return o.components.map((c: unknown) => {
+      const x = (c ?? {}) as { symbol?: unknown; address?: unknown; state?: unknown }
+      const who = typeof x.symbol === 'string' && x.symbol ? tick(x.symbol)
+        : typeof x.address === 'string' && x.address ? `${x.address.slice(0, 8)}…` : 'a basket token'
+      return `${who} ${typeof x.state === 'string' && x.state.trim() ? words(x.state) : 'not tradable'}`
+    }).join(', ')
+  }
+  for (const k of [o.message, o.reason, o.kind]) if (typeof k === 'string' && k.trim()) return words(k)
+  return BLOCKED
+}
+
+/** The index status with both block reasons turned into text, whatever shape the API used. */
+export function normaliseStatus(raw: unknown): IndexStatus {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    buysBlocked: blockedText(s.buysBlocked),
+    sellsBlocked: blockedText(s.sellsBlocked),
+    // A missing flag must not make the app claim the market is closed.
+    marketOpen: s.marketOpen !== false,
+    navStale: s.navStale === true,
+  }
+}
+
+/** Makes an API index detail safe to render: status fields become text, component states strings. */
+export function normaliseDetail(d: IndexDetail): IndexDetail {
+  return {
+    ...d,
+    status: normaliseStatus((d as { status?: unknown }).status),
+    components: (Array.isArray(d.components) ? d.components : [])
+      .map((c) => ({ ...c, state: typeof c.state === 'string' ? c.state : blockedText(c.state) ?? 'ok' })),
+  }
+}
+
+/**
+ * Whether Inphinity offers full trading for this API detail on the page for `routeAddress`: a stock-only index
+ * (`kind === 'stocks'` and every component a tokenized stock) whose API address is the one in the route.
+ */
+export function isStockOnly(d: IndexDetail, routeAddress: string): boolean {
+  return d.address.toLowerCase() === routeAddress.toLowerCase() && d.kind === 'stocks' && d.components.length > 0 && d.components.every((c) => c.isStock)
+}
+
+/**
+ * Onchain check that `address` is a Bankr index vault: the hook's `poolsOf` reverts for any other address (verified by
+ * eth_call on Base, 23 Nov 2026), and a vault's stable pool uses Bankr's hook and pairs the vault with USDC.
+ */
+export function isBankrPool(address: string, key: PoolKey): boolean {
+  const a = address.toLowerCase()
+  const c0 = key.currency0.toLowerCase()
+  const c1 = key.currency1.toLowerCase()
+  const usdc = BANKR.usdc.toLowerCase()
+  return key.hooks.toLowerCase() === BANKR.hook.toLowerCase() && ((c0 === a && c1 === usdc) || (c1 === a && c0 === usdc))
 }
 
 /** Human text for a quote-create blocker code. */
@@ -280,6 +384,9 @@ export const revertAbi = parseAbi([
   'error PartialFill(address token)',
   'error InsufficientPoolManagerFloat(address currency)',
   'error UnknownIndex(address vault)',
+  // Not in Bankr's published ABIs (Nov 2026). Selector 0x3b36a5b9 seen in quoter reverts on 23 Nov 2026 when every
+  // index reported navStale before the US open; keccak256("PriceStale(address)") matches. The address is a component.
+  'error PriceStale(address token)',
   // IndexVault
   'error ZeroShares()',
 ])

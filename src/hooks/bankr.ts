@@ -1,8 +1,14 @@
+import { useEffect, useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useAccount, useReadContract, useReadContracts } from 'wagmi'
-import { erc20Abi, type Address } from 'viem'
+import { readNavChange24h, readNavHistory, type NavChange, type NavHistory, type NavPoint, type NavRange, type NavReads } from '../lib/nav'
+import { useAccount, useBalance, useGasPrice, usePublicClient, useReadContract, useReadContracts } from 'wagmi'
+import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address } from 'viem'
 import { appChain } from '../config'
-import { BANKR, bankrApi, hookAbi, lensAbi, vaultAbi, type IndexSummary } from '../lib/bankr'
+import { BANKR, bankrApi, hookAbi, isBankrPool, lensAbi, vaultAbi, type IndexSummary } from '../lib/bankr'
+import {
+  KNOWN_STOCK_INDEXES, mergeIndexes, readCachedIndexes, readNavCache, resolveNav, writeCachedIndexes, writeNavCache,
+  type KnownIndex,
+} from '../lib/portfolio'
 import { FEED_DECIMALS, MAG7, feedAbi, toWeightsBps } from '../lib/mag7'
 import type { Basket } from '../lib/mandate'
 
@@ -15,10 +21,43 @@ export function useIndexes() {
     queryKey: ['bankr', 'indexes', 'stocks'],
     queryFn: async () => {
       const all = await bankrApi.listIndexes({ kind: 'stocks', sort: 'strength' })
-      return all.filter((i: IndexSummary) => i.kind === 'stocks').sort((a, b) => b.strengthUsd - a.strengthUsd)
+      const list = all.filter((i: IndexSummary) => i.kind === 'stocks').sort((a, b) => b.strengthUsd - a.strengthUsd)
+      // Remembered so the Portfolio can still find the user's indexes when Bankr's API is down.
+      if (list.length) writeCachedIndexes(storage(), list)
+      return list
     },
     refetchInterval: POLL,
   })
+}
+
+/**
+ * Onchain check that `address` is a Bankr index vault (`hook.poolsOf` returns its Bankr USDC pool; it reverts for
+ * anything else). `data` is true, false, or undefined while loading.
+ */
+export function useIsBankrVault(address: Address | undefined) {
+  const r = useReadContract({
+    chainId, address: BANKR.hook, abi: hookAbi, functionName: 'poolsOf', args: address ? [address] : undefined,
+    query: { enabled: !!address, staleTime: Infinity, retry: 1 },
+  })
+  const reverted = r.error instanceof BaseError && !!r.error.walk((e) => e instanceof ContractFunctionRevertedError)
+  const data = r.data ? isBankrPool(address!, r.data[0]) : reverted ? false : undefined
+  return { data, isLoading: r.isLoading, error: reverted ? null : (r.error as Error | null) }
+}
+
+const storage = () => { try { return window.localStorage } catch { return undefined } }
+
+/**
+ * The indexes to read balances of: Bankr's live list, or when it fails, the last list this browser saw plus the
+ * known ones in code (`fallback` is true then). Never empty because of an API failure.
+ */
+export function useIndexList() {
+  const q = useIndexes()
+  const fallback = !q.data && !!q.error
+  const list: KnownIndex[] = useMemo(
+    () => (q.data ? q.data : fallback ? mergeIndexes(readCachedIndexes(storage()), KNOWN_STOCK_INDEXES) : []),
+    [q.data, fallback],
+  )
+  return { list, fallback, isLoading: q.isLoading, error: q.error }
 }
 
 /**
@@ -65,6 +104,105 @@ export function useIndexBaskets() {
   return { baskets, error }
 }
 
+/** How many index cards load their basket weights; each costs one detail call against a per-IP rate limit. */
+export const WEIGHTS_FOR = 12
+
+/**
+ * Target weights of each listed index, for drawing its basket (one detail call each, for the first `WEIGHTS_FOR`).
+ * Unlike `useIndexBaskets` this fills in index by index: an entry appears once its own detail has loaded, so a
+ * slow or failed call leaves only that card without weights. Shares the index page's cache.
+ */
+export function useIndexWeights(list: Pick<IndexSummary, 'address'>[] | undefined) {
+  const first = (list ?? []).slice(0, WEIGHTS_FOR)
+  const details = useQueries({
+    queries: first.map((i) => ({
+      queryKey: ['bankr', 'index', i.address.toLowerCase()],
+      queryFn: () => bankrApi.getIndex(i.address),
+      staleTime: 5 * 60_000,
+    })),
+  })
+  const weights = new Map<string, { symbol: string; bps: number }[]>()
+  first.forEach((i, n) => {
+    const d = details[n]?.data
+    if (d) weights.set(i.address.toLowerCase(), d.components.filter((c) => c.targetBps > 0).map((c) => ({ symbol: c.symbol, bps: c.targetBps })))
+  })
+  return weights
+}
+
+export type { NavRange, NavPoint } from '../lib/nav'
+
+/** GET a same-origin JSON route; throws on a non-200 or a body that is not the expected shape (a dev server's HTML). */
+async function getJson<T>(path: string, ok: (body: unknown) => body is T): Promise<T> {
+  const res = await fetch(path, { headers: { accept: 'application/json' } })
+  if (!res.ok) throw new Error(`${path}: ${res.status}`)
+  const body: unknown = await res.json()
+  if (!ok(body)) throw new Error(`${path}: unexpected answer`)
+  return body
+}
+
+/** Chain reads through the browser's own client, for when the cached routes can't answer. */
+function useNavReads(): NavReads | null {
+  const client = usePublicClient({ chainId })
+  return useMemo(() => client ? {
+    head: () => client.getBlockNumber(),
+    navUsdE18: (vault: Address, blockNumber: bigint) => client.readContract({ address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [vault], blockNumber }),
+  } : null, [client])
+}
+
+/**
+ * The points of an index's price chart (NAV per token; src/lib/nav.ts). Asked from /api/nav-history, which the CDN
+ * keeps for everyone, so opening the page does not read the chain per visitor. If that route can't answer (local
+ * dev, an outage), the browser reads the chain itself. Kept in memory for 30 minutes, so switching resolution and
+ * coming back, or returning to the page, shows the chart at once.
+ */
+export function useNavHistory(address: Address, createdAt: string, range: NavRange) {
+  const reads = useNavReads()
+  return useQuery({
+    queryKey: ['nav-history', address.toLowerCase(), range],
+    staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
+    retry: 1,
+    queryFn: async (): Promise<NavPoint[]> => {
+      const createdMs = Date.parse(createdAt) || undefined
+      try {
+        const q = new URLSearchParams({ address: address.toLowerCase(), range })
+        const body = await getJson<NavHistory>(`/api/nav-history?${q}`, (b): b is NavHistory => !!b && Array.isArray((b as NavHistory).points))
+        return body.points
+      } catch (e) {
+        if (!reads) throw e
+        return readNavHistory(reads, address, range, createdMs)
+      }
+    },
+  })
+}
+
+/**
+ * The 24-hour change in NAV per token for each index, keyed by lowercase address. (Bankr's `change24hPct` follows
+ * the index token's own USD pool, which can move differently from the basket.) Asked from /api/nav-change, cached
+ * for everyone; the browser reads the chain itself only if that route can't answer. An index with under a day of
+ * complete NAV has no entry.
+ */
+export function useNavChange24h(addresses: Address[]) {
+  const reads = useNavReads()
+  const list = [...new Set(addresses.map((a) => a.toLowerCase() as Address))].sort()
+  return useQuery({
+    queryKey: ['nav-24h', list.join(',')],
+    enabled: list.length > 0,
+    staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
+    retry: 1,
+    queryFn: async (): Promise<Record<string, number>> => {
+      try {
+        const body = await getJson<NavChange>(`/api/nav-change?addresses=${list.join(',')}`, (b): b is NavChange => !!b && typeof (b as NavChange).change === 'object' && (b as NavChange).change !== null)
+        return body.change
+      } catch (e) {
+        if (!reads) throw e
+        return readNavChange24h(reads, list)
+      }
+    },
+  })
+}
+
 export function useIndex(address: string | undefined) {
   return useQuery({
     queryKey: ['bankr', 'index', address?.toLowerCase()],
@@ -90,6 +228,15 @@ export function useUsdcBalance() {
     query: { enabled: !!address, refetchInterval: POLL },
   })
 }
+
+/** The connected wallet's ETH on Base (network fees are paid in ETH). */
+export function useEthBalance() {
+  const { address } = useAccount()
+  return useBalance({ chainId, address, query: { enabled: !!address, refetchInterval: POLL, select: (b) => b.value } })
+}
+
+/** Current Base gas price, for the "enough ETH for fees" check before the wallet opens. */
+export const useBaseGasPrice = () => useGasPrice({ chainId, query: { refetchInterval: 60_000 } })
 
 export function useShareBalance(index: Address | undefined) {
   const { address } = useAccount()
@@ -118,10 +265,13 @@ export function usePassRequired(index: Address | undefined) {
 /** Balances under 0.000001 index token (dust a sell can leave behind) are not shown as positions. */
 const DUST_SHARES = 10n ** 12n
 
-/** The connected wallet's balance of every index, plus onchain NAV per share for the ones it holds. */
-export function usePositions(indexes: IndexSummary[] | undefined) {
+/**
+ * The connected wallet's balance of every index in `list`, valued at NAV per share (src/lib/portfolio.ts
+ * `resolveNav`): the onchain lens when its NAV is complete, otherwise the last known NAV (Bankr's API, then this
+ * browser's last good value), otherwise "updating". A non-zero holding is never valued at $0.
+ */
+export function usePositions(list: KnownIndex[]) {
   const { address } = useAccount()
-  const list = indexes ?? []
   const bals = useReadContracts({
     contracts: address ? list.map((i) => ({ chainId, address: i.address, abi: vaultAbi, functionName: 'balanceOf', args: [address] }) as const) : [],
     query: { enabled: !!address && list.length > 0, refetchInterval: POLL },
@@ -131,10 +281,35 @@ export function usePositions(indexes: IndexSummary[] | undefined) {
     contracts: held.map((p) => ({ chainId, address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [p.index.address] }) as const),
     query: { enabled: held.length > 0, refetchInterval: POLL },
   })
-  const positions = held.map((p, k) => {
-    const nav = navs.data?.[k]?.result
-    const navPerShare = nav ? Number(nav[2]) / 1e18 : undefined
-    return { ...p, navPerShare, valueUsd: navPerShare === undefined ? undefined : (Number(p.shares) / 1e18) * navPerShare }
+  // Bankr's API NAV, only for holdings whose onchain NAV is incomplete (stale prices). Shares the index page's cache.
+  const details = useQueries({
+    queries: held.map((p, k) => {
+      const lens = navs.data?.[k]?.result
+      return {
+        queryKey: ['bankr', 'index', p.index.address.toLowerCase()],
+        queryFn: () => bankrApi.getIndex(p.index.address),
+        enabled: !!navs.data && !(lens && lens[3] && lens[2] > 0n),
+        staleTime: 60_000,
+        retry: 1,
+      }
+    }),
   })
-  return { positions, isLoading: bals.isLoading || navs.isLoading, connected: !!address }
+  const cache = readNavCache(storage())
+  const positions = held.map((p, k) => {
+    const nav = resolveNav({ lens: navs.data?.[k]?.result, api: details[k]?.data, cached: cache[p.index.address.toLowerCase()] })
+    return { ...p, nav, navPerShare: nav.navPerShare, valueUsd: nav.navPerShare === undefined ? undefined : (Number(p.shares) / 1e18) * nav.navPerShare }
+  })
+  // Remember live NAVs, so a later stale period can show a last-known value even without the API.
+  const live = positions.filter((p) => p.nav.status === 'live').map((p) => `${p.index.address}:${p.navPerShare}`).join(',')
+  useEffect(() => {
+    if (!live) return
+    const next = { ...readNavCache(storage()) }
+    for (const pair of live.split(',')) {
+      const [a, v] = pair.split(':')
+      next[a.toLowerCase()] = { usd: Number(v), at: Date.now() }
+    }
+    writeNavCache(storage(), next)
+  }, [live])
+  const navsPending = navs.isLoading || details.some((d) => d.isLoading)
+  return { positions, isLoading: bals.isLoading, navsPending, balancesError: bals.error, connected: !!address }
 }

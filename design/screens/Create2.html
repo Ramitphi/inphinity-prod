@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Create, step 2: name and rules</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&family=Doto:wght@700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0A0A0A}a:hover{color:#5F5F5F}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.d{font-family:'Doto','JetBrains Mono',monospace;font-weight:900;line-height:1}
+.lbl{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5F5F5F}
+.btn{font-family:'JetBrains Mono',ui-monospace,monospace;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 16px;box-sizing:border-box;border:1px solid #0A0A0A;border-radius:0;background:#FFFFFF;color:#0A0A0A;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.btn.k,a.btn.k:hover{background:#0A0A0A;color:#FFFFFF}
+nav a[aria-current]:hover{color:#FFFFFF}
+.row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px dashed #0A0A0A}
+.dz{background-image:radial-gradient(#0A0A0A 1px,transparent 1.2px);background-size:5px 5px}
+.inp{font-family:'JetBrains Mono',ui-monospace,monospace;height:48px;box-sizing:border-box;padding:0 12px;border:1px solid #0A0A0A;border-radius:0;background:#FFFFFF;color:#0A0A0A;font-size:14px;width:100%}
+.tag{font-family:'JetBrains Mono',ui-monospace,monospace;background:#0A0A0A;color:#FFFFFF;font-size:11px;font-weight:700;padding:3px 6px;letter-spacing:.04em}
+</style>
+</helmet>
+<div id="top" style="min-height: 1400px; box-sizing: border-box; background: #FFFFFF; color: #0A0A0A; font-family: 'Space Grotesk', system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-bottom: 1px solid #0A0A0A">
+<a class="m" href="Indexes.dc.html" style="background: #0A0A0A; color: #FFFFFF; padding: 6px 10px; font-size: 14px; font-weight: 700; letter-spacing: .06em; text-decoration: none">INPHINITY</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<span class="lbl">■ us market open · redeem anytime · base</span>
+<button class="btn">■ 0xA11C…E5F0</button>
+</div>
+</div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; border-bottom: 1px solid #0A0A0A">
+<a class="m" href="Indexes.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">01</span>Indexes</a>
+<a class="m" href="Feed.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">02</span>Feed</a>
+<a class="m" href="Create1.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #0A0A0A; color: #FFFFFF"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">03</span>Create</a>
+<a class="m" href="Portfolio.dc.html" style="display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 28px; box-sizing: border-box; border-right: 1px solid #0A0A0A; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; background: #FFFFFF; color: #0A0A0A"><span style="font-size: 11px; font-weight: 400; letter-spacing: .08em">04</span>Portfolio</a>
+</nav>
+</header>
+<div style="display: flex; flex-wrap: wrap; flex-grow: 1">
+<main style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 28px; border-right: 1px solid #0A0A0A">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div class="lbl">03 / create — step 2 of 3</div>
+<h1 style="margin: 0; font-size: clamp(2.25rem, 4.4vw, 4rem); line-height: .98; font-weight: 500; letter-spacing: -.035em">Build an index</h1>
+<p style="margin: 0; font-size: 1.0625rem; line-height: 1.45; color: #2B2B2B; max-width: 42rem">One transaction deploys your index token on Base, opens its pools and makes your first buy.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap">
+<a class="btn" href="Create1.dc.html" style="flex: 1 1 180px; justify-content: flex-start; ">■ 1 · Basket</a>
+<a class="btn k" href="Create2.dc.html" style="flex: 1 1 180px; justify-content: flex-start; border-left: 0; ">2 · Name & rules</a>
+<a class="btn" href="Create3.dc.html" style="flex: 1 1 180px; justify-content: flex-start; border-left: 0; ">3 · Review & create</a>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 2 1 320px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between"><label class="lbl" for="nm">a / name</label><span class="lbl">19 / 32</span></div>
+<input id="nm" class="inp" value="Magnificent 7 Equal">
+</div>
+<div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between"><label class="lbl" for="tk">ticker</label><span class="lbl">2–10 letters or digits</span></div>
+<input id="tk" class="inp" value="MAG7E" style="font-weight: 700">
+</div>
+</div>
+<div class="lbl" style="margin-top: -16px">you can add an icon and a description afterwards on bankr.bot.</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="lbl">b / rebalancing — what happens when prices move the weights</div>
+<div style="display: flex; flex-direction: column; padding-top: 1px">
+<button aria-pressed="true" style="text-align: left; padding: 12px 14px; min-height: 56px; border: 1px solid #0A0A0A; border-radius: 0; background: #0A0A0A; color: #FFFFFF; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-family: inherit; margin-top: -1px"><span style="display: flex; flex-direction: column; gap: 2px"><span class="m" style="font-size: 13px; font-weight: 700">■ Auto, monthly</span><span style="font-size: 13px; color: #C9C9C9">Back to these weights once a month.</span></span></button>
+<button aria-pressed="false" style="text-align: left; padding: 12px 14px; min-height: 56px; border: 1px solid #0A0A0A; border-radius: 0; background: #FFFFFF; color: #0A0A0A; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-family: inherit; margin-top: -1px"><span style="display: flex; flex-direction: column; gap: 2px"><span class="m" style="font-size: 13px; font-weight: 700">□ Auto, when a weight drifts</span><span style="font-size: 13px; color: #5F5F5F">Rebalances only when a stock moves away from its target.</span></span></button>
+<button aria-pressed="false" style="text-align: left; padding: 12px 14px; min-height: 56px; border: 1px solid #0A0A0A; border-radius: 0; background: #FFFFFF; color: #0A0A0A; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-family: inherit; margin-top: -1px"><span style="display: flex; flex-direction: column; gap: 2px"><span class="m" style="font-size: 13px; font-weight: 700">□ Manual</span><span style="font-size: 13px; color: #5F5F5F">You propose new weights yourself.</span></span></button>
+<button aria-pressed="false" style="text-align: left; padding: 12px 14px; min-height: 56px; border: 1px solid #0A0A0A; border-radius: 0; background: #FFFFFF; color: #0A0A0A; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-family: inherit; margin-top: -1px"><span style="display: flex; flex-direction: column; gap: 2px"><span class="m" style="font-size: 13px; font-weight: 700">□ Off</span><span style="font-size: 13px; color: #5F5F5F">Weights drift with prices. Nothing is rebalanced.</span></span></button>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="lbl">c / index fee on every buy and sell</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex">
+<button class="btn" style="flex: 1; padding: 0">0.25%</button>
+<button class="btn k" style="flex: 1; padding: 0; border-left: 0">0.50%</button>
+<button class="btn" style="flex: 1; padding: 0; border-left: 0">0.75%</button>
+<button class="btn" style="flex: 1; padding: 0; border-left: 0">1.00%</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<span class="lbl">share of your fee to holders</span>
+<div style="display: flex">
+<button class="btn" aria-label="Decrease holder share" style="width: 44px; padding: 0; font-size: 16px">−</button>
+<div class="m" style="width: 72px; height: 44px; box-sizing: border-box; border-top: 1px solid #0A0A0A; border-bottom: 1px solid #0A0A0A; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">0%</div>
+<button class="btn" aria-label="Increase holder share" style="width: 44px; padding: 0; font-size: 16px">+</button>
+</div>
+</div>
+</div>
+<div class="m" style="flex: 1 1 260px; font-size: 13px; display: flex; flex-direction: column; border-bottom: 1px solid #0A0A0A">
+<div class="row" style="border-top: 1px solid #0A0A0A"><span>Bankr (40% of the fee)</span><span>0.20%</span></div>
+<div class="row"><span>you, the creator</span><span style="font-weight: 700">0.30%</span></div>
+<div class="row"><span>holders</span><span>0.00%</span></div>
+</div>
+</div>
+<div class="m" style="background: #0A0A0A; color: #FFFFFF; padding: 12px 14px; font-size: 13px; font-weight: 700; letter-spacing: .04em">■ THE FEE CAN NEVER BE CHANGED LATER.</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
+<a class="btn" href="Create1.dc.html" style="height: 52px; padding: 0 24px">← Back</a>
+<a class="btn" href="Create3.dc.html" style="height: 52px; padding: 0 24px; font-size: 14px; background: {{accent}}; color: {{onAccent}}">Next: review &amp; create →</a>
+</div>
+</main>
+<aside style="flex: 1 1 360px; box-sizing: border-box; padding: 32px 24px; background: #F4F4F4; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; justify-content: space-between; align-items: center"><div class="lbl">your index, so far</div><span class="tag">DRAFT</span></div>
+<div style="border: 1px solid #0A0A0A; background: #FFFFFF; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div style="font-size: 26px; font-weight: 500; letter-spacing: -.02em; line-height: 1.05">Magnificent 7 Equal</div>
+<div class="d" style="font-size: 30px">MAG7E</div>
+</div>
+<div style="display: flex; height: 18px; border: 1px solid #0A0A0A">
+<div style="flex: 1; background: #0A0A0A"></div><div class="dz" style="flex: 1"></div><div style="flex: 1; background: #0A0A0A"></div><div class="dz" style="flex: 1"></div><div style="flex: 1; background: #0A0A0A"></div><div class="dz" style="flex: 1"></div><div style="flex: 1; background: #0A0A0A"></div>
+</div>
+<div class="m" style="font-size: 12px; line-height: 1.6">AAPL 14.29 · AMZN 14.29 · GOOGL 14.29 · META 14.29 · MSFT 14.28 · NVDA 14.28 · TSLA 14.28</div>
+</div>
+<div class="m" style="font-size: 13px; display: flex; flex-direction: column; border-bottom: 1px solid #0A0A0A">
+<div class="row" style="border-top: 1px solid #0A0A0A"><span>01 / stocks</span><span>7, equal weight</span></div>
+<div class="row"><span>02 / rebalancing</span><span>auto, monthly</span></div>
+<div class="row"><span>03 / index fee</span><span>0.50% · 0% to holders</span></div>
+<div class="row"><span>04 / first buy</span><span>105 USDC</span></div>
+<div class="row"><span>05 / network</span><span>Base</span></div>
+</div>
+<div class="lbl" style="line-height: 1.7">The first buy is minted to you and locked for 24 hours. Rebalances are announced 48 hours ahead. Built on Bankr's index contracts.</div>
+</aside>
+</div>
+<footer class="lbl" style="margin-top: auto; padding: 16px 32px; border-top: 1px solid #0A0A0A; line-height: 1.7">Not available to US persons · not an offer or advice · no rights in the listed companies · not affiliated with or endorsed by Coinbase, Base, Bankr or the companies · <a href="#top">disclosures</a></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1A1AFF","options":["#1A1AFF","#C8F031","#FF5A1F"]},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() {
+var accent = this.props.accent ?? '#1A1AFF';
+var h = String(accent).replace('#', '');
+if (h.length === 3) { h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+var f = function (i) { var c = parseInt(h.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+var L = 0.2126 * f(0) + 0.7152 * f(2) + 0.0722 * f(4);
+var out = { accent: accent, onAccent: L > 0.3 ? '#0A0A0A' : '#FFFFFF' };
+
+return out;
+}
+}
+</script>
+</body>
+</html>
