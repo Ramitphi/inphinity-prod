@@ -1468,3 +1468,51 @@ link, and one Claim step (`claim(token)`, or `claimMany(you, tokens)` when both 
 always targets the fixed `BANKR.feeSplitter`, never an address from the API (same rule as H-1), and is simulated
 first like every write. Shown when the wallet created a listed index or has fees to claim. The holders' part of the
 fee is not claimable: it stays in the basket and raises NAV.
+## 31. Index page: price, the basket as a map, four facts, and a ticket you can tap (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit asked for the index page to follow board B2 of the design canvas. A phone review the day before found
+this page the worst one on mobile: 3.5 screens long, with the buy ticket 2.5 screens down behind the creator's
+description, a stats strip, a table and a spec box.
+
+**What it shows now.**
+
+- **Top:** a back link, the ticker as the title, the name and stock count on one line, the NAV per token as the large
+  figure with its 24h change.
+- **What one token holds:** a map, a block per stock sized by its current share, largest first in two or three rows,
+  each block with its ticker, share and price.
+- **Four facts as large words:** the rebalancing rule, the fee, "Free" to redeem, and the dollars held in the basket
+  with the contract link.
+- **Folded away, closed by default:** the creator's description ("About this index"), and "Weights, prices and how
+  it works" (the full table, the fee split, creator, contract, created date, 24h volume, Strength, and the rebalance
+  note). Nothing was deleted; Volume and Strength moved from the stats strip into this fold.
+- **Ticket:** four quick amounts ($25 / $50 / $100 / $250) under the amount; "Where it goes", the amount split across
+  the basket at its current weights in dollars (labelled "about, before the fee"); the button reads
+  "Buy $50 of COMPUTE" once an amount is in.
+
+**Phone and tablet (under 961px).** The order becomes price and map, then the ticket, then the facts and folds, so
+the ticket is about one screen down instead of two and a half. The pinned "Buy or sell" bar only shows while the
+price and map are on screen.
+
+**Price chart (added the same night, asked by Ramit).** Bankr's API has no history (its `/history`, `/chart`,
+`/candles`, `/prices` and `/snapshots` paths all answer 404), but the chain does: `IndexLens.navUsdE18(vault)` asked
+at a past block returns the NAV per token then. Checked for COMPUTE through `/api/rpc` and Base's public RPC, with
+the same answers 1 hour, 1 day, 7 days and 14 days back (about 300 ms a read). The page draws that as a line with
+two ranges: **Hourly** (one point an hour, last 48 hours) and **Daily** (one a day, up to 60 days, never before the
+index was created). The points go out as one JSON-RPC batch; a point where the lens could not price the whole
+basket is dropped, not guessed. The chart states its own low, high, first and last time and the move across it.
+
+**24h change from NAV (decided by Ramit, 28 Nov).** Bankr's `change24hPct` follows the index token's own USD pool;
+the page's price and chart are NAV per token, which comes from the stocks held. For COMPUTE the two read +2.6% and
++0.4% over the same day. Ramit chose to work the 24h change out from NAV ourselves, so the chip, the price and the
+chart agree: `useNavChange24h` reads the lens now and at the block 24 hours ago. It is used on the index page and on
+every card of the Indexes list, where "Biggest move" now sorts by it. An index with under a day of complete NAV
+shows a dash. Bankr's `change24hPct` is no longer shown anywhere.
+
+**Chart resolutions (asked by Ramit):** Hour (hourly points, 48 hours), Day (daily, up to 60 days) and Week (weekly,
+up to 52 weeks), all NAV per token.
+
+**Still open with Bankr:** whether the candle data their own app charts has a public endpoint.
+
+**Kept unchanged:** every alert and notice (paused, stale prices, not stock-only, market closed), the ticket's
+checks, steps, eligibility box and notes, and the Redeem-only fallbacks.
+

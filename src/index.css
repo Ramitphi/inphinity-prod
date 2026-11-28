@@ -294,6 +294,91 @@ main.body a.icard-id { display: flex; flex-direction: column; gap: 2px; min-widt
 .icard-build-title { margin-bottom: 6px; font: 600 22px var(--sans); letter-spacing: -.02em; }
 .icard .skel { display: block; }
 /* Basket bar: a segment per stock, as wide as its weight. Three fills in turn keep neighbours apart without colour. */
+/* Index page (design canvas B2; DECISIONS §31): price, the basket as a map, four facts; the ticket beside it. */
+main.body a.ix-back { display: inline-flex; align-items: center; min-height: 44px; font: 400 14px var(--sans); color: var(--muted); text-decoration: none; }
+.ix-hero { align-items: flex-end; margin-bottom: 20px; }
+.hero h2.title.ix-sym { margin: 0 0 6px; font: 700 clamp(2.25rem, 4.5vw, 3.5rem)/1 var(--mono); letter-spacing: -.02em; }
+.ix-name { font: 400 15px var(--sans); color: var(--muted); }
+.ix-chg { display: flex; align-items: center; gap: 8px; font: 400 13px var(--sans); color: var(--muted); }
+.ix-sect { margin-top: 20px; }
+.ix-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; font: 600 16px var(--sans); }
+.ix-k { font: 400 13px var(--sans); color: var(--muted); }
+.ix-chart { border: var(--rule); }
+.ix-chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-bottom: var(--rule); }
+.ix-chart-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font: 400 13px var(--sans); color: var(--muted); min-width: 0; }
+.ix-chart-t b { font: 700 16px var(--mono); color: var(--ink); }
+.ix-chart-t i { font-style: normal; font-weight: 400; font-size: 13px; font-family: var(--sans); color: var(--muted); }
+.chips.ix-range { margin: 0; gap: 0; }
+.chips.ix-range .chip { min-width: 52px; }
+.chips.ix-range .chip + .chip { margin-left: -1px; }
+.ix-plot { position: relative; height: 200px; overflow: hidden; cursor: crosshair; touch-action: pan-y; user-select: none; }
+.ix-plot > * { pointer-events: none; }
+.ix-plot svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--ink); }
+.ix-area { position: absolute; inset: 0; background-image: radial-gradient(var(--ink) .8px, transparent 1px); background-size: 6px 6px; opacity: .55; }
+.ix-grid { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
+.ix-grid i { border-top: 1px dotted var(--ink); opacity: .45; }
+.ix-noplot { display: flex; align-items: center; justify-content: center; cursor: default; font: 400 14px var(--sans); color: var(--muted); }
+.ix-hi, .ix-lo { position: absolute; right: 0; padding: 2px 6px; background: var(--paper); font: 700 11px var(--mono); border-left: var(--rule); }
+.ix-hi { top: 0; border-bottom: var(--rule); }
+.ix-lo { bottom: 0; border-top: var(--rule); }
+.ix-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink); }
+.ix-dot { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; box-sizing: border-box; background: var(--paper); border: 2px solid var(--ink); border-radius: 50%; }
+.ix-tip { position: absolute; top: 6px; margin-left: 8px; padding: 4px 8px; background: var(--ink); color: #fff; font: 400 11px var(--mono); white-space: nowrap; display: flex; flex-direction: column; gap: 2px; }
+.ix-tip.left { margin-left: 0; transform: translateX(calc(-100% - 8px)); }
+.ix-tip b { font-size: 13px; }
+.ix-axis { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: var(--rule); font: 400 12px var(--sans); color: var(--muted); }
+.ix-map { display: flex; flex-direction: column; height: 240px; border: var(--rule); }
+.ix-map-row { display: flex; flex-basis: 0; min-height: 64px; border-bottom: var(--rule); }
+.ix-map-row:last-child { border-bottom: 0; }
+.ix-blk { border-color: var(--ink); flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 10px 12px; border-right: var(--rule); }
+.ix-blk:last-child { border-right: 0; }
+.ix-blk b { font: 700 14px var(--mono); }
+.ix-blk span { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.ix-blk i { font: 700 20px var(--mono); font-style: normal; }
+.ix-blk em { font: 400 12px var(--mono); font-style: normal; opacity: .75; }
+.ix-blk u { font: 700 11px var(--mono); text-decoration: none; text-transform: uppercase; }
+.ix-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: var(--rule); margin-top: 20px; }
+.ix-facts > div { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-right: var(--rule); min-width: 0; }
+.ix-facts > div:last-child { border-right: 0; }
+.ix-facts b { font: 700 22px var(--mono); line-height: 1.1; overflow-wrap: anywhere; }
+.ix-facts span { font: 400 13px/1.35 var(--sans); color: var(--muted); }
+.ix-fold { margin-top: 12px; border: var(--rule); }
+.ix-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 48px; padding: 0 16px; font: 600 15px var(--sans); cursor: pointer; list-style: none; }
+.ix-fold > summary::-webkit-details-marker { display: none; }
+.ix-fold > summary::after { content: '+'; margin-left: auto; font: 400 20px var(--mono); }
+.ix-fold[open] > summary::after { content: '−'; }
+.ix-fold[open] > summary { border-bottom: var(--rule); }
+.ix-fold > summary span { font: 400 13px var(--sans); color: var(--muted); }
+.ix-fold > :not(summary) { margin: 16px; }
+.ix-desc { font: 400 15px/1.5 var(--sans); white-space: pre-line; color: var(--body2); max-width: 44rem; }
+.chips.quick { margin: 8px 0 4px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.chips.quick .chip { min-height: 44px; padding: 0; font-size: 13px; }
+.goes { margin: 14px 0; }
+.goes-h { margin-bottom: 6px; font: 600 13px var(--sans); }
+.goes-h span { font-weight: 400; color: var(--muted); }
+.goes-bar { display: flex; height: 48px; border: var(--rule); }
+.goes-bar span { flex-basis: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-right: var(--rule); font: 700 11px var(--mono); }
+.goes-bar span:last-child { border-right: 0; }
+.goes-bar i { font-style: normal; font-weight: 400; }
+@media (max-width: 960px) {
+  /* One column: price and the basket, then the ticket, then the facts and the fine print. */
+  .panes.ix { display: flex; flex-direction: column; }
+  .panes.ix > .pane:not(.aside) { display: contents; }
+  .ix-top { order: 1; }
+  .panes.ix > .pane.aside { order: 2; margin: 24px calc(-1 * var(--pad)) 0; border-bottom: var(--rule); }
+  .ix-rest { order: 3; }
+}
+@media (max-width: 760px) {
+  .ix-hero { gap: 12px; margin-bottom: 14px; }
+  .ix-map { height: 200px; }
+  .ix-plot { height: 150px; }
+  .ix-axis span:nth-child(2) { display: none; }
+  .ix-blk { padding: 8px; }
+  .ix-blk i { font-size: 16px; }
+  .ix-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ix-facts > div:nth-child(2) { border-right: 0; }
+  .ix-facts > div:nth-child(-n+2) { border-bottom: var(--rule); }
+}
 /* Portfolio (design canvas B4; DECISIONS §30): one figure, where it sits as one bar, then a card per holding. */
 .pf-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); border: var(--rule); margin-bottom: 16px; }
 .pf-total, .pf-where { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; min-width: 0; }

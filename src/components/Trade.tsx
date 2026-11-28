@@ -11,7 +11,7 @@ import { Link } from '../lib/router'
 import { EXPLORER, parse, pct, ticker, toNum, units, usdN } from '../lib/format'
 import { received } from '../lib/funding'
 import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
-import { AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
+import { shade, AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from './Flow'
 import { FundingPanel, useFunding } from './Funding'
 import { costVsNav, MAX_EXTRA_COST, tooCostly as overCost } from '../lib/tradecost'
@@ -191,7 +191,7 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   }
   const close = () => { setSuccess(null); flow.reset() }
 
-  const label = side === 'buy' ? `Buy ${d.symbol}` : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
+  const label = side === 'buy' ? (amt > 0n ? `Buy $${amount} of ${d.symbol}` : `Buy ${d.symbol}`) : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
   const inFlow = flow.steps.length > 0
 
   return (
@@ -213,12 +213,20 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
               )}
             </div>
             <AmountInput id="trade-amount" value={amount} onChange={(v) => { if (!inFlow) setAmount(v) }} unit={unit} decimals={decimals} bad={tooMuch || belowMin} />
+            {side === 'buy' && (
+              <div className="chips quick" role="group" aria-label="Quick amounts">
+                {QUICK_USD.map((q) => (
+                  <button key={q} type="button" className={`chip ${amount === String(q) ? 'on' : ''}`} disabled={inFlow} data-testid={`quick-${q}`} onClick={() => setAmount(String(q))}>${q}</button>
+                ))}
+              </div>
+            )}
             {tooMuch ? (
               <div className="hint bad" data-testid="amount-error">Not enough {unit}: you have {units(balance, decimals)}.</div>
             ) : side === 'buy' && (
               <div className={`hint ${belowMin ? 'bad' : ''}`} data-testid="min-buy">Minimum buy: {minBuyShown}. Smaller buys can't fill every stock in the basket.</div>
             )}
 
+            {side === 'buy' && amt > 0n && !belowMin && !tooMuch && <Goes usd={Number(amount)} parts={d.components} />}
             {side !== 'redeem' && quote.data !== undefined && debounced > 0n && !belowMin && (
               <>
                 <KV k="You get (about)">{side === 'buy' ? `${units(quote.data as bigint, 18)} ${d.symbol}` : `${units(quote.data as bigint, 6)} USDC`}</KV>
@@ -278,6 +286,27 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
             </div>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+const QUICK_USD = [25, 50, 100, 250]
+
+/** Where a buy goes: the amount split across the basket at its current weights, in dollars (before fees, so "about"). */
+function Goes({ usd, parts }: { usd: number; parts: IndexDetail['components'] }) {
+  const list = parts.filter((c) => c.lifecycle === 'active' && c.currentBps > 0).sort((a, b) => b.currentBps - a.currentBps)
+  const total = list.reduce((n, c) => n + c.currentBps, 0)
+  if (!Number.isFinite(usd) || usd <= 0 || total === 0) return null
+  return (
+    <div className="goes" data-testid="trade-split">
+      <div className="goes-h">Where it goes <span>about, before the fee</span></div>
+      <div className="goes-bar">
+        {list.map((c, i) => (
+          <span key={c.address} style={{ flexGrow: c.currentBps, ...shade(i, list.length) }} title={`${c.name}: about $${((usd * c.currentBps) / total).toFixed(2)}`}>
+            {c.currentBps / total >= 0.13 && <><b>{c.isStock ? ticker(c.symbol) : c.symbol}</b><i>${((usd * c.currentBps) / total).toFixed(2)}</i></>}
+          </span>
+        ))}
       </div>
     </div>
   )

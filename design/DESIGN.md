@@ -84,12 +84,18 @@ one-line status instead of the box (display only: the attestation logic and its 
 tiles show depth. Weights use steppers and a dither bar. The fee split is shown as three rows (Bankr / you /
 holders). The permanent-fee warning is the ink bar. The final button names the thing: Create TICKER onchain.
 
+**Index page** (from 28 Nov; DECISIONS §31; canvas B2) — ticker and NAV per token on top; the basket as a map,
+a block per stock sized by its share; four facts as large words; the creator's description and the full table
+folded away. The ticket has four quick amounts, shows where the money goes as a bar in dollars, and its button names
+the amount. Under 961px the ticket follows the map. The price chart is one ink line, hourly or daily, read onchain,
+with its low, high and end times printed; no fill, no colour for direction.
+
 **Portfolio** (from 28 Nov; DECISIONS §30; canvas B4) — one figure (your index tokens at NAV) with the two P&L
 chips under it; beside it, where the money sits as one bar with a legend, and the USDC balance with the page's one
 signal action, Buy an index. Then a card per holding, largest first: ticker, name and token count, the value, P&L
 and cost, the basket bar, and Buy / Sell / Redeem as three buttons (Sell and Redeem open the index page on that
-tab). An index you created is tagged Yours. No chart, no lock timer and no creator earnings until there is data
-behind them.
+tab). An index you created is tagged Yours. A creator also gets an "Earned as a creator" card: fees ready to claim,
+earned per index, and Claim. No value chart and no lock timer until there is data behind them.
 
 **Feed** (from 27 Nov; DECISIONS §28) — the rules are a four-cell strip at the top (one line on a phone). A card
 is story left, move right (stacked on a phone). The story is a headline, tickers and two short lines shown without

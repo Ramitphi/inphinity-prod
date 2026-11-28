@@ -133,3 +133,13 @@ export function TxButton({ phase, label, disabled, onClick, className = 'block s
     </>
   )
 }
+
+/**
+ * A fill for item `i` of `n` in a ranked set: evenly spaced greys from ink (the largest) to paper (the smallest), so
+ * no two blocks of one basket share a colour. Text is white on the dark half and ink on the light half.
+ */
+export function shade(i: number, n: number): { background: string; color: string; borderColor: string } {
+  const l = n <= 1 ? 4 : Math.round(4 + (i / (n - 1)) * 96)
+  const dark = l < 45
+  return { background: `hsl(0 0% ${l}%)`, color: dark ? '#fff' : 'var(--ink)', borderColor: dark ? '#fff' : 'var(--ink)' }
+}
