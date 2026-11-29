@@ -24,6 +24,13 @@ export const BANKR = {
 export const WETH: Address = '0x4200000000000000000000000000000000000006'
 
 export const API = 'https://api.bankr.bot'
+/**
+ * How long Vercel's CDN keeps Bankr's index list and index details for everyone (api/indexes.ts,
+ * api/index-detail.ts; DECISIONS §42): 15 s fresh, then served stale for up to 45 s while one request refreshes it.
+ * The browser polls every 30 s, so a status change (e.g. buys paused) shows within about a minute; trades are
+ * simulated against the chain before the wallet opens, so a stale status never sends a bad trade.
+ */
+export const BANKR_EDGE_CACHE = 'public, s-maxage=15, stale-while-revalidate=45'
 export const CHAIN = 'base'
 /** Index shares have 18 decimals; USDC has 6; Coinbase B20 stocks have 8. */
 export const SHARE_DECIMALS = 18

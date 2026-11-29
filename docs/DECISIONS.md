@@ -1825,3 +1825,35 @@ Injected wallets and Coinbase Wallet are untouched.
 
 **Not tested here:** a real iPhone with Rainbow. Ramit retries approve → buy on the staging preview.
 
+## 42. Faster index pages: Bankr's answers through our CDN, and the chart starts at once (29 Nov 2026; asked by Ramit)
+
+**Why.** Ramit saw the 3M page take 4–5 s to show its price chart. Measured on production from a US datacenter:
+the chart drew at 2.7 s (first visit) and 1.9 s (repeat). Our own routes answered in 0.1–0.5 s; the time was a
+chain of waits in the browser. The app code (2 MB) loaded, then Bankr's API answered the index details (0.6–0.75 s
+from the US, more from India) and only then did the chart ask for its history. Every page also asked Bankr for the
+index list, and the home page asked for each card's details, all straight from the browser to Bankr.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Start the chart and 24h change at once, alongside Bankr's details** | Removes one full wait on the index page; tiny change | Bankr's own latency is still on the path |
+| **B. Bankr's index list and details through our CDN-cached routes** | Visitors get them from Vercel's nearest edge; every page that lists indexes speeds up | Status and NAV from Bankr can be up to ~1 min old (was 30 s) |
+| C. Split the 2 MB app | Faster first load, mostly on phones | Bigger change; later |
+
+**Chosen: A and B** (Ramit). As built:
+1. `api/indexes.ts` (the stock index list) and `api/index-detail.ts` (one index) call Bankr and answer with
+   `BANKR_EDGE_CACHE` (`public, s-maxage=15, stale-while-revalidate=45`, in `src/lib/bankr.ts`), plus a 10 s
+   per-instance memo. Bankr's 404 stays a 404 (cached a minute); other failures are an uncached 502. 120 requests
+   per minute per IP, like the other public routes.
+2. The browser asks those routes first (`viaEdge` in `src/hooks/bankr.ts`) and falls back to Bankr directly when a
+   route can't answer (local dev, an outage). Every `['bankr', 'index', address]` query (index page, home cards,
+   Feed baskets, Portfolio NAV fallback) uses the same fetch.
+3. `usePrefetchIndexPage` starts the hourly chart and the 24h change as the index page opens, from the cached routes
+   only, so an address that isn't an index costs no chain reads. The chart's own queries share the keys.
+4. A 404 for an index is not retried (it was retried three times, ~8 s before "not found").
+
+**Freshness.** Bankr's status (e.g. buys paused) and NAV can be up to about a minute old instead of 30 s. Trades are
+simulated against the chain before the wallet opens, so a stale status never sends a bad trade; the chart and the
+24h change already came from our cache (DECISIONS §34).
+
