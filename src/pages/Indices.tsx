@@ -3,7 +3,7 @@ import { type Address } from 'viem'
 import { Link } from '../lib/router'
 import { pageTitle } from '../lib/og'
 import { EXPLORER, bps, short, ticker, units, usdK, usdN } from '../lib/format'
-import { useIndex, useIndexes, useIndexWeights, useNavChange24h, useNavHistory, useShareBalance, type NavRange } from '../hooks/bankr'
+import { useIndex, useIndexes, useIndexWeights, useNavChange24h, useNavHistory, usePrefetchIndexPage, useShareBalance, type NavRange } from '../hooks/bankr'
 import { BasketBar, Change, KV, Num, shade } from '../components/ui'
 import { TradeBox } from '../components/Trade'
 import { RedeemBox, RedeemOnchain } from '../components/RedeemOnchain'
@@ -110,6 +110,7 @@ const MODE: Record<IndexDetail['rebalance']['mode'], string> = { off: 'Off (weig
  * Bankr vault and otherwise shows not-found).
  */
 export function IndexPage({ address }: { address: string }) {
+  usePrefetchIndexPage(address)
   const { data: d, isLoading, error } = useIndex(address)
   const shares = useShareBalance(address as Address)
   useEffect(() => { if (d?.symbol) document.title = pageTitle(`/index/${address}`, d.symbol) }, [d?.symbol, address])
