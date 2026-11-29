@@ -1900,12 +1900,17 @@ included, so Inphinity can't route around it; only Bankr can ask Blockaid to rev
 | Option | For | Against |
 |---|---|---|
 | A. Wait for Bankr and Blockaid before launching | No scary prompt | Out of our hands, could take days; buys and sells are unaffected anyway |
-| **B. A plain note on the review step, before the wallet opens** | Creators know what to expect and what the app checked; ships now | The wallet still shows the warning |
+| B1. An inline note on the review step | Ships now; always visible | Easy to miss among the review rows (Ramit: "it's not visible") |
+| **B2. A modal on the Create click, before the wallet opens** | Can't be missed; one deliberate "Continue to wallet" | One more click per create |
 | C. Approve through Permit2 instead | Wallets trust Permit2 | Unknown whether Bankr's API offers it or whether the Permit2 step is flagged too; untested |
 
-**Chosen: B, and Ramit asks Bankr about the Blockaid listing.** The note names the spender (Bankr's IndexFactory,
-short address with the full one on hover), the amount (the first buy plus about $1.20 that Bankr locks in every new
-index) and what the app checks. It says what the address is and does not claim the warning is wrong.
+**Chosen: B2, and Ramit asks Bankr about the Blockaid listing.** Ramit first saw B1 and asked for something more
+prominent. `src/components/ApprovalNotice.tsx` opens on "Create … onchain": it names the spender (Bankr's
+IndexFactory, short address with the full one on hover), the amount (the first buy plus about $1.20 that Bankr locks
+in every new index) and what the app checks. It says what the address is and does not claim the warning is wrong.
+"Continue to wallet" (focused) starts the flow; Cancel, the scrim and Escape close it without calling Bankr. It shows
+on every create (a real-money step) and stores nothing. Centred on desktop, a bottom sheet on phones, in the phone
+notice's card style.
 
 **Also in this change: a real `robots.txt`.** `/robots.txt` was answered by the app's HTML page. Link-preview crawlers
 such as X's read robots.txt first; it now allows everything except `/api/` and `/ingest/`. Ramit saw a 3M share link
