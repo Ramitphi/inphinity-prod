@@ -1887,3 +1887,33 @@ index list, and the home page asked for each card's details, all straight from t
 simulated against the chain before the wallet opens, so a stale status never sends a bad trade; the chart and the
 24h change already came from our cache (DECISIONS §34).
 
+## 43. Create: explain the wallet's "high-risk approval" before it opens (29 Nov 2026; asked by Ramit)
+
+**Why.** Creating an index starts with `USDC.approve(Bankr IndexFactory 0x49a3…46eB, first buy + ~1.2 USDC)`, built
+by Bankr's `build-create` and checked by `src/lib/create-check.ts`. MetaMask, through Blockaid, shows it as
+"High-risk approval: an address flagged by security partners" (seen again by Ramit on 29 Nov, 106.2 USDC for a $105
+first buy). Every Bankr index is created through this factory from the creator's own wallet, Bankr's own app
+included, so Inphinity can't route around it; only Bankr can ask Blockaid to review the address.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Wait for Bankr and Blockaid before launching | No scary prompt | Out of our hands, could take days; buys and sells are unaffected anyway |
+| B1. An inline note on the review step | Ships now; always visible | Easy to miss among the review rows (Ramit: "it's not visible") |
+| **B2. A modal on the Create click, before the wallet opens** | Can't be missed; one deliberate "Continue to wallet" | One more click per create |
+| C. Approve through Permit2 instead | Wallets trust Permit2 | Unknown whether Bankr's API offers it or whether the Permit2 step is flagged too; untested |
+
+**Chosen: B2, and Ramit asks Bankr about the Blockaid listing.** Ramit first saw B1 and asked for something more
+prominent. `src/components/ApprovalNotice.tsx` opens on "Create … onchain": it names the spender (Bankr's
+IndexFactory, short address with the full one on hover), the amount (the first buy plus about $1.20 that Bankr locks
+in every new index) and what the app checks. It says what the address is and does not claim the warning is wrong.
+"Continue to wallet" (focused) starts the flow; Cancel, the scrim and Escape close it without calling Bankr. It shows
+on every create (a real-money step) and stores nothing. Centred on desktop, a bottom sheet on phones, in the phone
+notice's card style.
+
+**Also in this change: a real `robots.txt`.** `/robots.txt` was answered by the app's HTML page. Link-preview crawlers
+such as X's read robots.txt first; it now allows everything except `/api/` and `/ingest/`. Ramit saw a 3M share link
+(`?ref=x-fees`) not unfurl on X on 29 Nov, while the crawler page and `og.png` were correct; X also caches each URL's
+card, so a link it fetched before the previews went live can keep its old result for a while.
+

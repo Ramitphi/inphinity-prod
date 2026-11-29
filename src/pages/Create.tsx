@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { Link } from '../lib/router'
 import { bps, parse, ticker, toNum, units, usdK, usdN } from '../lib/format'
+import { ApprovalNotice } from '../components/ApprovalNotice'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
 import { received } from '../lib/funding'
 import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
@@ -214,6 +215,10 @@ export function Create() {
     void usdc.refetch(); void funding.refetchEth()
   }
 
+  // The wallet-warning notice opens on the Create click; Continue starts `create` (DECISIONS §43).
+  const [askApproval, setAskApproval] = useState(false)
+  const closeApproval = useCallback(() => setAskApproval(false), [])
+
   /** One click = one flow: locked through build-create and every transaction it returns (DECISIONS §14). */
   const create = () => {
     // The button is disabled too; this keeps the gate if the button's state is ever stale (Buy does the same).
@@ -412,13 +417,16 @@ export function Create() {
               {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
               {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
               {(elig.buy.blocked || (address && !elig.buy.ok)) && <EligibilityBox gate={elig.buy} onConfirm={elig.confirm} />}
+              {askApproval && (
+                <ApprovalNotice firstBuy={firstBuy} onCancel={closeApproval} onContinue={() => { setAskApproval(false); create() }} />
+              )}
               {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
                 <>
                   <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
                   <div className="row-actions pin">
                     <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
                     {!address ? <ConnectButton className="signal block" testId="create-connect" /> : !flow.failed && (
-                      <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
+                      <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={() => setAskApproval(true)}
                         label={`Create ${sym || 'index'} onchain`} />
                     )}
                   </div>
