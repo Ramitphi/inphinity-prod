@@ -8,7 +8,7 @@ import { useFlow, useTx, WHY, type Done, type StepDef } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { Link } from '../lib/router'
-import { bps, parse, ticker, toNum, units, usdK, usdN } from '../lib/format'
+import { bps, parse, short, ticker, toNum, units, usdK, usdN } from '../lib/format'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
 import { received } from '../lib/funding'
 import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
@@ -412,6 +412,17 @@ export function Create() {
               {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
               {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
               {(elig.buy.blocked || (address && !elig.buy.ok)) && <EligibilityBox gate={elig.buy} onConfirm={elig.confirm} />}
+              {address && !success && (
+                // MetaMask (Blockaid) labels the USDC approval to Bankr's IndexFactory "High-risk approval" (DECISIONS §43).
+                // Every Bankr index is created through this factory, so say so before the wallet opens.
+                <div className="info" data-testid="factory-approval-note">
+                  <b>Your wallet may call the first step a high-risk approval.</b> That step lets Bankr's IndexFactory{' '}
+                  (<span className="mono" title={BANKR.factory}>{short(BANKR.factory)}</span>), the contract that creates every Bankr
+                  index, take your first buy: {firstBuyRaw > 0n ? `$${firstBuy}` : 'the amount above'} plus about $1.20 that Bankr
+                  locks in every new index. Inphinity checks the spender and the amount before your wallet opens, and stops if
+                  either is different.
+                </div>
+              )}
               {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
                 <>
                   <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
