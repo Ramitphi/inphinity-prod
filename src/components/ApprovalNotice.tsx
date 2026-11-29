@@ -23,7 +23,7 @@ export function ApprovalNotice({ firstBuy, onContinue, onCancel }: { firstBuy: s
         <div id="anotice-d">
           <p>
             The first step approves <b>Bankr's IndexFactory</b> (<span className="mono" title={BANKR.factory}>{short(BANKR.factory)}</span>),
-            the contract that creates every Bankr index, to take your first buy. MetaMask may label it a <b>high-risk approval</b>.
+            the contract that creates every Inphinity index, to take your first buy. MetaMask may label it a <b>high-risk approval</b>.
           </p>
           <p>
             It can take only <b>${firstBuy}</b> plus about $1.20 that Bankr locks in every new index. Inphinity checks the spender
