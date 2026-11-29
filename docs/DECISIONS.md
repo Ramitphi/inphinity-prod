@@ -1825,3 +1825,30 @@ Injected wallets and Coinbase Wallet are untouched.
 
 **Not tested here:** a real iPhone with Rainbow. Ramit retries approve → buy on the staging preview.
 
+**Update, same day: the wallet side (Rainbow).** Ramit then saw the buy reach Rainbow: the push notification arrived.
+But opening Rainbow (from the notification or by hand) showed no sheet. MetaMask showed it when opened by hand.
+Read from Rainbow's source (`rainbow-me/rainbow`, `develop`):
+- `src/notifications/NotificationsHandler.tsx`: a WalletConnect notification tap only logs; it doesn't fetch the
+  request.
+- `src/features/wallet-connect/handlers/onSessionRequest.ts`: the confirm sheet opens only from a live
+  `session_request` event on Rainbow's own relay socket. `walletConnectRequestsStore.ts` dedupes by request id only
+  (ids are unique, so not the cause).
+- `package.json`: `@walletconnect/core` 2.17.0. `services/client.ts` and the handlers have no foreground reconnect,
+  and WalletConnect core has no React Native app-state handling.
+
+So Rainbow likely has the same dead-socket problem as the page did. It was in the background for a few seconds
+after the approval, so its socket comes back dead. The relay sends the push because Rainbow isn't connected, but
+the request only arrives once the phone drops the socket, minutes later. The approval worked because Rainbow had
+been closed long enough to start with a fresh socket. This is inferred from the code; not run on a phone.
+
+The app can't fix Rainbow. What it does now: **a hint under any wallet step that has waited 20 s on a WalletConnect
+wallet** (`WalletWaitHint` in `src/components/Flow.tsx`, every flow that uses `<Stepper>`). It says "Not seeing it
+in Rainbow? Close Rainbow fully (swipe it away) and open it again: the request waits there for up to 15 minutes. Open
+the app itself, not the notification." The wallet's name comes from the WalletConnect session (`peerName`, leading
+emoji dropped). Event `wallet_wait_hint_shown` (`wallet`: the app's name) counts how often people get stuck. There
+is deliberately no "send again" button: the first request can still turn up, and confirming both would trade twice.
+
+**Open for Ramit:** (1) confirm that force-quitting Rainbow and reopening it shows the waiting buy; (2) whether to
+cut confirmations per buy, through a larger or unlimited Permit2 approval (§40 option C) or a Permit2 signature
+instead of the "Allow the router" transaction; (3) whether to report the bug to Rainbow (draft on request).
+

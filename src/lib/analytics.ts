@@ -20,6 +20,7 @@ export const EVENTS = {
   // Wallet and eligibility
   wallet_connected: ['connector', 'kind'], // kind: smart (contract wallet) | plain
   wallet_disconnected: [],
+  wallet_wait_hint_shown: ['wallet'], // a WalletConnect step waited 20 s with no answer (DECISIONS §41)
   eligibility_confirmed: ['action'], // action: buy | create
   location_blocked: ['action', 'country'],
 

@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useAccount } from 'wagmi'
 import type { Address, Hex } from 'viem'
 import { EXPLORER } from '../lib/format'
 import { Link } from '../lib/router'
 import type { Step } from '../lib/tx'
 import { track } from '../lib/analytics'
+import { peerName, WALLET_WAIT_HINT_MS } from '../lib/relay-wake'
 import { SHARE_ORIGIN, shareIntent, shareLink, shareText, type ShareChannel, type TradeKind } from '../lib/funding'
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
@@ -37,6 +39,7 @@ export function Stepper({ steps, onRetry, onCancel, busy }: { steps: Step[]; onR
               </div>
               <div className="why">{s.why}</div>
               {s.error && <div className="err" data-testid={`step-error-${s.id}`}>{s.error}</div>}
+              {s.status === 'wallet' && <WalletWaitHint stepId={s.id} />}
             </div>
           </li>
         ))}
@@ -48,6 +51,36 @@ export function Stepper({ steps, onRetry, onCancel, busy }: { steps: Step[]; onR
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * Shown under a step that has waited `WALLET_WAIT_HINT_MS` for a WalletConnect wallet (DECISIONS §41). Some wallet
+ * apps (Rainbow among them) come back from the background with a dead relay connection and never get the next
+ * request; their notification tap doesn't fetch it either. Closing the app fully and opening it again connects
+ * afresh, and the relay hands the waiting request over. No "send again" button: the first request could still turn
+ * up, and confirming both would trade twice.
+ */
+function WalletWaitHint({ stepId }: { stepId: string }) {
+  const { connector } = useAccount()
+  const [name, setName] = useState<string>()
+  const [late, setLate] = useState(false)
+  const wc = connector?.type === 'walletConnect'
+  useEffect(() => {
+    if (!wc || !connector) return
+    let live = true
+    void connector.getProvider().then((p) => { if (live) setName(peerName(p)) }).catch(() => {})
+    const t = setTimeout(() => setLate(true), WALLET_WAIT_HINT_MS)
+    return () => { live = false; clearTimeout(t) }
+  }, [wc, connector, stepId])
+  useEffect(() => { if (late) track('wallet_wait_hint_shown', { wallet: name ?? 'unknown' }) }, [late, name])
+  if (!wc || !late) return null
+  const app = name ?? 'your wallet app'
+  return (
+    <div className="note" data-testid="wallet-wait-hint" role="status" style={{ marginTop: 6 }}>
+      <b>Not seeing it in {app}?</b> Close {app} fully (swipe it away) and open it again: the request waits there for up
+      to 15 minutes. Open the app itself, not the notification.
+    </div>
   )
 }
 
