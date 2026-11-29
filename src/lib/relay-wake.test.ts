@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createRelayWake, MIN_HIDDEN_MS, relayerOf, type Relayer } from './relay-wake'
+import { createRelayWake, MIN_HIDDEN_MS, peerName, relayerOf, type Relayer } from './relay-wake'
 
 function setup(opts: { relayer?: Relayer | null; fail?: boolean } = {}) {
   let t = 1_000_000
@@ -95,5 +95,17 @@ describe('relayerOf', () => {
     expect(relayerOf(undefined)).toBeUndefined()
     expect(relayerOf({ request: () => {} })).toBeUndefined()
     expect(relayerOf({ signer: { client: { core: { relayer: {} } } } })).toBeUndefined()
+  })
+})
+
+describe('peerName', () => {
+  test("reads the wallet app's name from the WalletConnect session", () => {
+    expect(peerName({ session: { peer: { metadata: { name: ' 🌈 Rainbow ' } } } })).toBe('Rainbow')
+  })
+  test('none without a session or a name', () => {
+    expect(peerName(undefined)).toBeUndefined()
+    expect(peerName({ session: { peer: { metadata: { name: '  ' } } } })).toBeUndefined()
+    expect(peerName({ session: { peer: { metadata: { name: 42 } } } })).toBeUndefined()
+    expect(peerName({ session: { peer: { metadata: { name: '🌈' } } } })).toBeUndefined()
   })
 })

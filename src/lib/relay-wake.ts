@@ -69,3 +69,14 @@ export function relayerOf(provider: unknown): Relayer | undefined {
   const r = (provider as { signer?: { client?: { core?: { relayer?: Partial<Relayer> } } } } | undefined)?.signer?.client?.core?.relayer
   return typeof r?.restartTransport === 'function' ? (r as Relayer) : undefined
 }
+
+/** The wallet app's name from a WalletConnect provider's session ("Rainbow", "MetaMask Wallet"; leading emoji dropped), if it has one. */
+export function peerName(provider: unknown): string | undefined {
+  const raw = (provider as { session?: { peer?: { metadata?: { name?: unknown } } } } | undefined)?.session?.peer?.metadata?.name
+  // Rainbow calls itself "🌈 Rainbow": drop leading emoji and symbols so the hint reads "Close Rainbow fully".
+  const name = typeof raw === 'string' ? raw.replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 40) : ''
+  return name || undefined
+}
+
+/** How long a wallet step waits with no answer before the app suggests reopening the wallet app (DECISIONS §41). */
+export const WALLET_WAIT_HINT_MS = 20_000
