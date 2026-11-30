@@ -8,6 +8,8 @@
  *   idx_txs     one row per indexed transaction, with block order and whether it carries Inphinity's Builder Code
  *   idx_moves   one wallet's net change in one index in one transaction, and its USD value
  *   idx_state   when the last sync ran, and its lease
+ *   app_activity  creates, redeems and fee claims sent through Inphinity, each checked onchain before it is stored
+ *                 (`activity.ts`, DECISIONS §44); the swap feed above doesn't list them
  */
 import postgres from 'postgres'
 
@@ -66,6 +68,17 @@ export function migrate(sql: Sql) {
       key text primary key,
       value text not null
     );
+    create table if not exists app_activity (
+      tx_hash text primary key,
+      kind text not null check (kind in ('create', 'redeem', 'claim')),
+      vault text,
+      wallet text not null,
+      usd double precision not null,
+      block bigint not null,
+      ts timestamptz not null,
+      recorded_at timestamptz not null default now()
+    );
+    create index if not exists app_activity_kind on app_activity (kind, ts);
   `)
   return migrated
 }

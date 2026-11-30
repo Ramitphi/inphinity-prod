@@ -31,6 +31,8 @@ export const usePath = () =>
   useSyncExternalStore((cb) => (listeners.add(cb), () => listeners.delete(cb)), currentPath)
 
 export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  // analytics.inphinity.trade shows only the analytics page (DECISIONS §44): app links there open the app itself.
+  if (typeof window !== 'undefined' && window.location.hostname.startsWith('analytics.')) return <a href={`https://inphinity.trade${to}`} onClick={onClick} {...rest} />
   return (
     <a
       href={BASE + to}

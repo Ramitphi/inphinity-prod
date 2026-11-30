@@ -15,6 +15,7 @@ import { Portfolio } from './pages/Portfolio'
 import { Stocks } from './pages/Stocks'
 import { Disclosures } from './pages/Disclosures'
 import { Feed } from './pages/Feed'
+import { Analytics, isAnalyticsHost } from './pages/Analytics'
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => redirect(to), [to])
@@ -30,12 +31,15 @@ function Route({ path }: { path: string }) {
   if (path === '/stocks') return <Stocks />
   if (path === '/disclosures' || path === '/terms' || path === '/risks') return <Disclosures />
   if (path === '/feed') return <Feed />
+  if (path === '/analytics') return <Analytics />
   if (path === '/prices' || path === '/markets') return <Redirect to="/stocks" />
   return <div className="empty">Page not found. <Link to="/">Back to indexes</Link></div>
 }
 
 export default function App() {
-  const path = usePath()
+  // analytics.inphinity.trade shows only the analytics page, whatever the path (DECISIONS §44).
+  const real = usePath()
+  const path = isAnalyticsHost() ? '/analytics' : real
   useRelayWake()
   // Which wallets people connect with, and whether they are smart accounts (contract code) or plain ones. Fresh
   // connections only, not the silent reconnect on page load. Never the address.

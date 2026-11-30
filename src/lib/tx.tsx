@@ -10,6 +10,7 @@ import { friendlyError, type ErrorContext } from './errors'
 import { approvalsNeeded, PERMIT2_LIFETIME, withGasBuffer } from './funding'
 import { createTxLock, IDLE, type TxPhase } from './txlock'
 import { failureReason, track, type EventName, type Props } from './analytics'
+import { activityKind, reportActivity } from './activity'
 import { createRelayWake, relayerOf } from './relay-wake'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
@@ -204,7 +205,13 @@ export function useFlow() {
       }
     }
     await run.finish(run.results)
-    if (run.track) track(FLOW_EVENTS[run.track.flow].completed, { ...run.track.props, ...run.track.completed?.(run.results) })
+    if (run.track) {
+      track(FLOW_EVENTS[run.track.flow].completed, { ...run.track.props, ...run.track.completed?.(run.results) })
+      // Creates, redeems and fee claims also go to our own database for the public analytics (DECISIONS §44).
+      const kind = activityKind(run.track.flow, run.track.props)
+      const last = run.results[run.results.length - 1]?.hash
+      if (kind && last) reportActivity(kind, last)
+    }
     return true
   }
 
