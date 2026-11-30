@@ -1959,3 +1959,28 @@ indexer already counts them as trades). Creates, redeems and claims start counti
 added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
 Vercel → Settings → Domains (Ramit).
 
+## 45. OneDollarStats page-view and event counts (30 Nov 2026; asked by Ramit)
+
+**Why.** Ramit wants OneDollarStats' simple dashboard (visitors, pages, referrers, UTM, events) alongside Vercel Web
+Analytics and PostHog.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Their `<script defer src="https://assets.onedollarstats.com/stonks.js">` tag, as their setup page shows | Copy and paste | Our CSP is `script-src 'self'`: it would need an outside script host, loading unpinned code we can't review |
+| **B. Their npm package (`onedollarstats`), bundled** | Same tracker and collector; the code is pinned and was read before adding it; CSP only needs the collector | One more dependency to update by hand |
+
+**Chosen: B**, pinned exactly at 0.0.25 (12 Nov; 0.0.27 was a week old). Read before adding it: no cookies,
+localStorage or sessionStorage (so no consent banner, Ramit's rule); it sends the page URL without query string or hash,
+an external referrer, UTM tags and the properties we pass, to `https://collector.onedollarstats.com/events` by image
+beacon, then sendBeacon or fetch; it skips localhost and automated browsers; it follows pushState for page views.
+- `src/lib/onedollarstats.ts`: `startOneDollarStats()` (autocollect page views) and `oneDollarEvent()`; `main.tsx`
+  starts it and adds it to the same sender as Vercel and PostHog, so custom events carry the same cleaned properties
+  (`clean`: no wallet address, transaction hash or exact amount), as strings (`toStringProps`).
+- `vercel.json` CSP: the collector in `connect-src` and `img-src` (test in `csp.test.ts`).
+- Disclosures: the privacy paragraph names OneDollarStats.
+
+**Ramit's side:** the OneDollarStats project must be for `inphinity.trade` (events are filed by hostname; the app runs
+on `www.inphinity.trade`), not the `gg.com` project in his screenshot.
+

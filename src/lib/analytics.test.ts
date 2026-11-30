@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
-import { EVENTS, clean, cleanUrl, failureReason, setSender, track, usdBucket } from './analytics'
+import { EVENTS, clean, cleanUrl, failureReason, setSender, toStringProps, track, usdBucket } from './analytics'
 
 describe('clean', () => {
   test('keeps only declared keys, in order, at most two on Pro', () => {
@@ -51,5 +51,12 @@ describe('helpers', () => {
     expect(() => track('wallet_disconnected')).not.toThrow()
     setSender(null)
     expect(got).toEqual([['trade_completed', { side: 'buy', usd: '10-50' }]])
+  })
+})
+
+describe('toStringProps (OneDollarStats takes string values only)', () => {
+  test('stringifies numbers and booleans, drops null and undefined', () => {
+    expect(toStringProps({ side: 'buy', usd: '100-500', stocks: 7, smart: true, none: null, gone: undefined }))
+      .toEqual({ side: 'buy', usd: '100-500', stocks: '7', smart: 'true' })
   })
 })

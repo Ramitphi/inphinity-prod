@@ -22,6 +22,7 @@
     "@vercel/blob": "2.9.0",
     "@vercel/functions": "^3.11.4",
     "connectkit": "^1.9.2",
+    "onedollarstats": "0.0.25",
     "postgres": "4.1.1",
     "posthog-js": "1.455.4",
     "react": "^18.3.1",

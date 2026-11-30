@@ -53,6 +53,11 @@ describe('vercel.json security headers', () => {
     expect(connect).toContain(origin(mainnet.rpcUrls.default.http[0]))
   })
 
+  test('OneDollarStats can send (image beacon first, then sendBeacon or fetch; DECISIONS §45)', () => {
+    expect(csp['connect-src'] ?? []).toContain('https://collector.onedollarstats.com')
+    expect(csp['img-src'] ?? []).toContain('https://collector.onedollarstats.com')
+  })
+
   test('connect-src lets WalletConnect pair from a phone browser (DECISIONS §12)', () => {
     const connect = csp['connect-src'] ?? []
     // Relay the pairing URI travels over; without it ConnectKit's "Other wallets" list stays greyed out
