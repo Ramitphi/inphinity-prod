@@ -31,10 +31,6 @@ export function Analytics() {
     <div className="an" data-testid="analytics">
       <div className="page-top">
         <h2 className="title">Analytics</h2>
-        <div className="sub">
-          What has gone through Inphinity on Base, read from the chain: every buy and sell that carries Inphinity's Builder
-          Code, and the indexes created, redeemed and fees claimed in the app. Totals, daily figures and the top wallets.
-        </div>
       </div>
       {q.error && <div className="alert">Analytics are unavailable right now. Try again in a minute.</div>}
 
