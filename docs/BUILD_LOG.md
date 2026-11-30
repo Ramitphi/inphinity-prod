@@ -186,6 +186,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 |---|---|---|
 | 10:40–12:41 (05:10–07:11, 29 Nov) | **Launch watch** (asked by Ramit): three scheduled read-only check-ins. Production check, link cards, every API route, the flow walk and page checks green each time; build `fc9b262` throughout. Traffic: 6 visitors, 91 pageviews in two hours, 2 blocked as US, no trade started; no index swaps onchain since 10:40 IST. | session check-ins |
 | ~18:30 (13:00) | **Public analytics and a verified record of creates, redeems and claims** (asked by Ramit; DECISIONS §44). `POST /api/activity`, `GET /api/analytics`, `src/pages/Analytics.tsx` for analytics.inphinity.trade. Tested on a local Postgres filled by `scripts/pnl-sync.ts` from the chain (84 index transactions, 16 through Inphinity) and Ramit's real GANS create posted through the route (stored with $106.20; the reverted first attempt refused). | this PR |
+| ~19:00 (13:30) | **Analytics: daily table and top 10 wallets, with CSV downloads** (asked by Ramit; DECISIONS §44 item 4). Checked on a fresh local Postgres filled from the chain: 2 wallets so far through Inphinity (10 trades / $231.87 and 6 / $10.93), daily rows for 28–29 Nov, both CSVs downloaded (31 and 3 lines). | this PR |
 
 ## Open items
 

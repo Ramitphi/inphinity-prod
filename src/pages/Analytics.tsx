@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '../lib/router'
-import { usdK, usdN } from '../lib/format'
-import { sharePct, type Analytics as Data, type Day } from '../lib/analytics-data'
+import { EXPLORER, usdK, usdN } from '../lib/format'
+import { sharePct, toCsv, type Analytics as Data, type Day } from '../lib/analytics-data'
 
 /** The host that shows only this page (DECISIONS §44); the app also serves it at /analytics. */
 export const isAnalyticsHost = () => typeof window !== 'undefined' && window.location.hostname.startsWith('analytics.')
@@ -13,7 +13,7 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
 
 /**
  * Public analytics: what has gone through Inphinity on Base, from our onchain index (buys and sells carrying the
- * Builder Code) and the creates, redeems and claims the app recorded. Counts and sums only; no wallet is shown.
+ * Builder Code) and the creates, redeems and claims the app recorded. Counts and sums, plus the top 10 wallets through Inphinity (public chain data, Ramit's call).
  */
 export function Analytics() {
   const q = useQuery({
@@ -33,7 +33,7 @@ export function Analytics() {
         <h2 className="title">Analytics</h2>
         <div className="sub">
           What has gone through Inphinity on Base, read from the chain: every buy and sell that carries Inphinity's Builder
-          Code, and the indexes created, redeemed and fees claimed in the app. Totals only.
+          Code, and the indexes created, redeemed and fees claimed in the app. Totals, daily figures and the top wallets.
         </div>
       </div>
       {q.error && <div className="alert">Analytics are unavailable right now. Try again in a minute.</div>}
@@ -57,6 +57,59 @@ export function Analytics() {
         <Bars title="Daily volume through Inphinity" days={d?.daily} value={(x) => x.inphinityVolumeUsd} fmt={usdK} testId="an-chart-volume" />
         <Bars title="Daily trades through Inphinity" days={d?.daily} value={(x) => x.inphinityTrades} fmt={num} testId="an-chart-trades" />
       </div>
+
+      <section className="an-sect">
+        <div className="an-sect-head">
+          <h3 className="eyebrow">Daily through Inphinity</h3>
+          {d && <CsvButton name="inphinity-daily" testId="an-daily-csv"
+            header={['day_utc', 'trades', 'volume_usd', 'wallets', 'all_bankr_trades', 'all_bankr_volume_usd']}
+            rows={[...d.daily].reverse().map((x) => [x.day, x.inphinityTrades, x.inphinityVolumeUsd.toFixed(2), x.inphinityWallets, x.allTrades, x.allVolumeUsd.toFixed(2)])} />}
+        </div>
+        <table className="board" data-testid="an-daily">
+          <thead><tr><th>Day (UTC)</th><th className="r">Trades</th><th className="r">Volume</th><th className="r hide-sm">Wallets</th><th className="r hide-sm">All Bankr trades</th><th className="r">All Bankr volume</th></tr></thead>
+          <tbody>
+            {!d && <tr><td colSpan={6}><span className="skel" style={{ width: '100%' }} /></td></tr>}
+            {d && [...d.daily].reverse().filter((x) => x.allTrades > 0 || x.inphinityTrades > 0).map((x) => (
+              <tr key={x.day}>
+                <td className="mono">{x.day}</td>
+                <td className="r mono">{num(x.inphinityTrades)}</td>
+                <td className="r mono">{x.inphinityVolumeUsd > 0 ? usdN(x.inphinityVolumeUsd) : '—'}</td>
+                <td className="r mono hide-sm">{num(x.inphinityWallets)}</td>
+                <td className="r mono hide-sm">{num(x.allTrades)}</td>
+                <td className="r mono">{usdK(x.allVolumeUsd)}</td>
+              </tr>
+            ))}
+            {d && d.daily.every((x) => x.allTrades === 0) && <tr><td colSpan={6} className="muted">No trades in the last 30 days.</td></tr>}
+          </tbody>
+        </table>
+        <div className="note">Last 30 UTC days, newest first; days with no trades anywhere are left out (the CSV has all 30).</div>
+      </section>
+
+      <section className="an-sect">
+        <div className="an-sect-head">
+          <h3 className="eyebrow">Top 10 wallets through Inphinity</h3>
+          {d && d.topWallets.length > 0 && <CsvButton name="inphinity-top-wallets" testId="an-top-csv"
+            header={['rank', 'wallet', 'trades', 'volume_usd', 'last_trade_utc']}
+            rows={d.topWallets.map((w, i) => [i + 1, w.wallet, w.trades, w.volumeUsd.toFixed(2), w.lastAt])} />}
+        </div>
+        <table className="board" data-testid="an-top-wallets">
+          <thead><tr><th className="no">#</th><th>Wallet</th><th className="r">Trades</th><th className="r">Volume</th><th className="r hide-sm">Last trade</th></tr></thead>
+          <tbody>
+            {!d && <tr><td colSpan={5}><span className="skel" style={{ width: '100%' }} /></td></tr>}
+            {d?.topWallets.map((w, i) => (
+              <tr key={w.wallet}>
+                <td className="no">{i + 1}</td>
+                <td><a className="mono" href={`${EXPLORER}/address/${w.wallet}`} target="_blank" rel="noopener noreferrer" title={w.wallet}>{w.wallet.slice(0, 6)}…{w.wallet.slice(-4)}</a></td>
+                <td className="r mono">{num(w.trades)}</td>
+                <td className="r mono">{usdN(w.volumeUsd)}</td>
+                <td className="r mono hide-sm">{dayLabel(w.lastAt.slice(0, 10))}</td>
+              </tr>
+            ))}
+            {d && d.topWallets.length === 0 && <tr><td colSpan={5} className="muted">No trades through Inphinity yet.</td></tr>}
+          </tbody>
+        </table>
+        <div className="note">By volume of buys and sells carrying Inphinity's Builder Code, all time. Addresses link to Basescan.</div>
+      </section>
 
       <section className="an-sect">
         <h3 className="eyebrow">Per index</h3>
@@ -101,6 +154,18 @@ export function Analytics() {
       </div>
     </div>
   )
+}
+
+/** Downloads the rows as a CSV file, built in the browser from data already on the page. */
+function CsvButton({ name, header, rows, testId }: { name: string; header: string[]; rows: (string | number)[][]; testId: string }) {
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([toCsv(header, rows)], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url; a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return <button type="button" className="btn sm" data-testid={testId} onClick={save}>Download CSV</button>
 }
 
 function Tile({ label, value, sub, big, testId }: { label: string; value: string | undefined | null | false; sub?: string | false; big?: boolean; testId: string }) {

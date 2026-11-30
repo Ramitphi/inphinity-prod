@@ -1933,7 +1933,7 @@ own dashboard, built on our tables, at `analytics.inphinity.trade`, public with 
 | **C. Our own page and API on the tables we already have, plus a verified record of creates, redeems and claims** | Public build-in-public link; same app, same deploy; numbers from the chain | We maintain the queries |
 | D. A paid RPC key so the indexer also reads creates, redeems and claims from logs | Covers the whole Bankr market | A paid key; not needed for Inphinity's own numbers |
 
-**Chosen: C** (Ramit: public, totals only). As built:
+**Chosen: C** (Ramit: public; then, for his own use, also the daily table and the top 10 wallets). As built:
 1. `app_activity` (`server/db.ts`): one row per create, redeem or fee claim the app completed. `useFlow` posts the kind
    and the last transaction hash to `POST /api/activity` (`src/lib/activity.ts`, fire and forget; our own API, not an
    analytics provider). The server stores it only after checking the chain (`server/activity.ts`): the transaction
@@ -1944,10 +1944,15 @@ own dashboard, built on our tables, at `analytics.inphinity.trade`, public with 
    post any hash; only real Inphinity actions are stored.
 2. `GET /api/analytics` (`server/queries.ts` `analytics()`): Inphinity vs all Bankr stock indexes (trades, wallets,
    volume), the last 30 UTC days, per index (with the part through Inphinity), creates, redeems and claims, and the
-   indexes created on Inphinity. Counts and sums only; no wallet address is returned. CDN 5 minutes, instance 1 minute.
+   indexes created on Inphinity, and the top 10 wallets by volume through Inphinity. CDN 5 minutes, instance 1 minute.
 3. `src/pages/Analytics.tsx`: tiles, two single-series daily bar charts (Inphinity volume, Inphinity trades) with a
    hover/focus readout and a table view each, the per-index table and the created list. Shown for every path when the
    host starts with `analytics.`, and at `/analytics` on the app; app links on the analytics host open inphinity.trade.
+4. **Daily table and top 10 wallets** (Ramit, 30 Nov: "for myself only… keep it open"): a visible daily table through
+   Inphinity (trades, volume, wallets, all Bankr for comparison) and the top 10 wallets by Inphinity volume (short
+   address linking to Basescan, trades, volume, last trade), each with a CSV download built in the browser. Wallet
+   addresses are public chain data, but this does put the biggest users' addresses on a public page; if that should
+   change, the table can move behind a password without touching the rest.
 
 **Notes.** "Volume through Inphinity" counts buys and sells with the Builder Code, creation first buys included (the
 indexer already counts them as trades). Creates, redeems and claims start counting when this ships; past ones can be

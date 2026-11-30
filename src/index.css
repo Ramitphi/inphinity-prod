@@ -772,6 +772,8 @@ main.body:focus, main.body:focus-visible { outline: none; }
 .an-table table { margin-top: 8px; }
 .an-sect { margin-bottom: 28px; }
 .an-sect h3.eyebrow { margin: 0 0 8px; }
+.an-sect-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.an-sect-head h3.eyebrow { margin: 0; }
 .an-created { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .an-created li { padding-bottom: 8px; border-bottom: var(--rule-dash); }
 @media (max-width: 760px) {
