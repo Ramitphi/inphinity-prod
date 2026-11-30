@@ -748,3 +748,34 @@ main.body:focus, main.body:focus-visible { outline: none; }
 .anotice #anotice-d { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 760px) { .anotice { align-items: flex-end; padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
 
+
+/* Public analytics (src/pages/Analytics.tsx, DECISIONS §44) */
+.an-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: var(--rule); border-left: var(--rule); margin-bottom: 16px; }
+.an-tile { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-right: var(--rule); border-bottom: var(--rule); min-width: 0; }
+.an-tile b { font: 700 24px/1.1 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.an-tile.big b { font-size: clamp(28px, 4vw, 44px); }
+.an-tile-sub { font-size: 12px; }
+.an-ctx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding: 10px 0 18px; border-bottom: var(--rule-dash); margin-bottom: 24px; font-size: 13px; }
+.an-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 28px; }
+.an-chart { min-width: 0; }
+.an-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding-bottom: 8px; border-bottom: var(--rule); }
+.an-chart-t { font: 500 15px var(--sans); }
+.an-read { font-size: 13px; color: var(--muted); }
+.an-plot { height: 160px; display: flex; align-items: flex-end; gap: 2px; padding-top: 10px; border-bottom: 1px solid var(--ink); }
+.an-bar { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: transparent; cursor: default; }
+.an-bar i { display: block; width: 100%; background: var(--signal); }
+.an-bar.on i, .an-bar:focus-visible i { background: var(--ink); }
+.an-bar:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.an-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding-top: 6px; }
+.an-table { margin-top: 10px; }
+.an-table summary { cursor: pointer; }
+.an-table table { margin-top: 8px; }
+.an-sect { margin-bottom: 28px; }
+.an-sect h3.eyebrow { margin: 0 0 8px; }
+.an-created { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.an-created li { padding-bottom: 8px; border-bottom: var(--rule-dash); }
+@media (max-width: 760px) {
+  .an-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .an-charts { grid-template-columns: minmax(0, 1fr); }
+  .an-plot { height: 120px; }
+}

@@ -1917,3 +1917,40 @@ such as X's read robots.txt first; it now allows everything except `/api/` and `
 (`?ref=x-fees`) not unfurl on X on 29 Nov, while the crawler page and `og.png` were correct; X also caches each URL's
 card, so a link it fetched before the previews went live can keep its old result for a while.
 
+## 44. Public analytics at analytics.inphinity.trade, and a record of creates, redeems and claims (30 Nov 2026; asked by Ramit)
+
+**Why.** After the launch Ramit had no product database to analyse what people do: PostHog has page and flow events but,
+by design, no wallets or transactions (DECISIONS §35), and the P&L indexer (§27) records only buys and sells, because
+Bankr's swap feed doesn't list creates, redeems or fee claims and the public RPC refuses `eth_getLogs`. He asked for our
+own dashboard, built on our tables, at `analytics.inphinity.trade`, public with totals only.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. PostHog data warehouse on our Postgres | Funnels next to onchain tables; nothing to host | Ramit wanted our own page; a public PostHog dashboard shows PostHog's look and more than totals |
+| B. Metabase on a read-only role | Flexible ad-hoc queries | Another service to run or pay for; not a public page |
+| **C. Our own page and API on the tables we already have, plus a verified record of creates, redeems and claims** | Public build-in-public link; same app, same deploy; numbers from the chain | We maintain the queries |
+| D. A paid RPC key so the indexer also reads creates, redeems and claims from logs | Covers the whole Bankr market | A paid key; not needed for Inphinity's own numbers |
+
+**Chosen: C** (Ramit: public, totals only). As built:
+1. `app_activity` (`server/db.ts`): one row per create, redeem or fee claim the app completed. `useFlow` posts the kind
+   and the last transaction hash to `POST /api/activity` (`src/lib/activity.ts`, fire and forget; our own API, not an
+   analytics provider). The server stores it only after checking the chain (`server/activity.ts`): the transaction
+   succeeded and carries the Builder Code anywhere in its calldata (MetaMask's delegation wrapper and smart accounts
+   included); a create has Bankr's `IndexCreated` (index and creator from the event, value = the USDC the creator paid);
+   a redeem burned shares of a contract Bankr lists as an index (value = shares × onchain NAV the block before); a claim
+   paid out from the FeeSplitter (USDC only; WETH not valued). Keyed by hash, so a retry stores nothing new. Anyone can
+   post any hash; only real Inphinity actions are stored.
+2. `GET /api/analytics` (`server/queries.ts` `analytics()`): Inphinity vs all Bankr stock indexes (trades, wallets,
+   volume), the last 30 UTC days, per index (with the part through Inphinity), creates, redeems and claims, and the
+   indexes created on Inphinity. Counts and sums only; no wallet address is returned. CDN 5 minutes, instance 1 minute.
+3. `src/pages/Analytics.tsx`: tiles, two single-series daily bar charts (Inphinity volume, Inphinity trades) with a
+   hover/focus readout and a table view each, the per-index table and the created list. Shown for every path when the
+   host starts with `analytics.`, and at `/analytics` on the app; app links on the analytics host open inphinity.trade.
+
+**Notes.** "Volume through Inphinity" counts buys and sells with the Builder Code, creation first buys included (the
+indexer already counts them as trades). Creates, redeems and claims start counting when this ships; past ones can be
+added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
+Vercel → Settings → Domains (Ramit).
+
