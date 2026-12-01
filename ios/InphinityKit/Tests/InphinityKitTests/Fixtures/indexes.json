@@ -1,0 +1,217 @@
+{
+ "items": [
+  {
+   "address": "0xfbc906144e4919ec075fe2edec2a18583177eb3f",
+   "chain": "base",
+   "name": "C-Suite",
+   "symbol": "CSUITE",
+   "imageUrl": "https://api.bankr.bot/public/images/6af65971555d563eb0076193",
+   "kind": "stocks",
+   "componentCount": 7,
+   "componentsPreview": [
+    {
+     "symbol": "AMZNc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "GOOGLc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "MSFTc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "TSLAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "AAPLc",
+     "imageUrl": null
+    }
+   ],
+   "strengthUsd": 748971.4285714285,
+   "navUsd": 126.13983879105973,
+   "change24hPct": 1.1709180291766597,
+   "vol24hUsd": 0,
+   "creator": "0xa384b2eb96e10ada169291cd04ee6a157781146a",
+   "createdAt": "2026-11-13T00:10:30.000Z",
+   "tradingPaused": false
+  },
+  {
+   "address": "0x4a2f6e708868d503fd6401c24dd13bb44136591f",
+   "chain": "base",
+   "name": "MAG7",
+   "symbol": "MAG7",
+   "imageUrl": "https://api.bankr.bot/public/images/6af4fc292921c633a5b91da7",
+   "kind": "stocks",
+   "componentCount": 7,
+   "componentsPreview": [
+    {
+     "symbol": "AAPLc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "NVDAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "MSFTc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "GOOGLc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "AMZNc",
+     "imageUrl": null
+    }
+   ],
+   "strengthUsd": 477703.8724373576,
+   "navUsd": 90.54397531903035,
+   "change24hPct": 0.8643721061329213,
+   "vol24hUsd": 0,
+   "creator": "0xf76210db42f16d422cea31945f1e82b8ff350abb",
+   "createdAt": "2026-11-11T23:24:27.000Z",
+   "tradingPaused": false
+  },
+  {
+   "address": "0xfb6c6bad1ab0c4a14ac7b86593c3f099b615df41",
+   "chain": "base",
+   "name": "Space & AI",
+   "symbol": "SPACE",
+   "imageUrl": "https://api.bankr.bot/public/images/6af525f0e4209e9f18d13726",
+   "kind": "stocks",
+   "componentCount": 4,
+   "componentsPreview": [
+    {
+     "symbol": "SPCXc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "TSLAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "NVDAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "GOOGLc",
+     "imageUrl": null
+    }
+   ],
+   "strengthUsd": 410880,
+   "navUsd": 149.9130893918311,
+   "change24hPct": 2.173527880292326,
+   "vol24hUsd": 0,
+   "creator": "0x4f72b49dfb91e8cc034e295c8a500701133599c1",
+   "createdAt": "2026-11-12T02:32:10.000Z",
+   "tradingPaused": false
+  },
+  {
+   "address": "0x150fdb485bcaf4de650311cb457cae0f40b6193b",
+   "chain": "base",
+   "name": "GANS",
+   "symbol": "GANS",
+   "imageUrl": null,
+   "kind": "stocks",
+   "componentCount": 4,
+   "componentsPreview": [
+    {
+     "symbol": "AAPLc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "GOOGLc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "NVDAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "SNDKc",
+     "imageUrl": null
+    }
+   ],
+   "strengthUsd": 202608,
+   "navUsd": 111.36439547467593,
+   "change24hPct": 2.0917297195007984,
+   "vol24hUsd": 0,
+   "creator": "0x02f9be9d8844afe421fe622025956340963e7a22",
+   "createdAt": "2026-11-29T01:02:59.000Z",
+   "tradingPaused": false
+  },
+  {
+   "address": "0x0bf9b1d2de9215d8777aa87fc4071079f0f87129",
+   "chain": "base",
+   "name": "Compute Buildout",
+   "symbol": "COMPUTE",
+   "imageUrl": "https://api.bankr.bot/public/images/6af50c55c0669f3f0de252a8",
+   "kind": "stocks",
+   "componentCount": 5,
+   "componentsPreview": [
+    {
+     "symbol": "NVDAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "MUc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "SNDKc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "MSFTc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "GOOGLc",
+     "imageUrl": null
+    }
+   ],
+   "strengthUsd": 199425,
+   "navUsd": 3330.4353959334467,
+   "change24hPct": 2.5082032585717933,
+   "vol24hUsd": 0,
+   "creator": "0xc6f2f331109cd5ac9172c2a3a5215a20a64960c5",
+   "createdAt": "2026-11-12T00:30:20.000Z",
+   "tradingPaused": false
+  },
+  {
+   "address": "0x290eea2815a04e991a6e4b6da0f46ef847701fa9",
+   "chain": "base",
+   "name": "MMM",
+   "symbol": "3M",
+   "imageUrl": null,
+   "kind": "stocks",
+   "componentCount": 3,
+   "componentsPreview": [
+    {
+     "symbol": "METAc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "MSTRc",
+     "imageUrl": null
+    },
+    {
+     "symbol": "MUc",
+     "imageUrl": null
+    }
+   ],
+   "strengthUsd": 115346.53465346535,
+   "navUsd": 1.4033740266498071,
+   "change24hPct": 4.8860462897898875,
+   "vol24hUsd": 0,
+   "creator": "0x02f9be9d8844afe421fe622025956340963e7a22",
+   "createdAt": "2026-11-25T22:51:41.000Z",
+   "tradingPaused": false
+  }
+ ],
+ "generatedAt": "2026-12-01T19:27:51.058Z"
+}

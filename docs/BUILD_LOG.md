@@ -188,7 +188,15 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~18:30 (13:00) | **Public analytics and a verified record of creates, redeems and claims** (asked by Ramit; DECISIONS §44). `POST /api/activity`, `GET /api/analytics`, `src/pages/Analytics.tsx` for analytics.inphinity.trade. Tested on a local Postgres filled by `scripts/pnl-sync.ts` from the chain (84 index transactions, 16 through Inphinity) and Ramit's real GANS create posted through the route (stored with $106.20; the reverted first attempt refused). | this PR |
 | ~19:00 (13:30) | **Analytics: daily table and top 10 wallets, with CSV downloads** (asked by Ramit; DECISIONS §44 item 4). Checked on a fresh local Postgres filled from the chain: 2 wallets so far through Inphinity (10 trades / $231.87 and 6 / $10.93), daily rows for 28–29 Nov, both CSVs downloaded (31 and 3 lines). | this PR |
 
+### Wednesday 2 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~01:15 (19:45, 1 Dec) | **iOS app v1, native SwiftUI** (asked by Ramit: "build an iOS version of it, build in Swift"; DECISIONS §45). New `ios/`: XcodeGen project, read-only app (Indexes, index page with Swift Charts, Feed, watch-only Portfolio, Disclosures), WidgetKit Home Screen and Lock Screen widgets with an App Intents index picker, and a local Live Activity / Dynamic Island. `InphinityKit` package: 40 unit tests pass on Swift 6.0.3 (Docker, Linux) against responses saved from www.inphinity.trade; the SwiftUI targets were syntax-checked only (no Xcode in the session). No onchain transactions. | this PR |
+
 ## Open items
+
+- [ ] iOS app (DECISIONS §45): Ramit runs `xcodegen` and builds on his Mac, fixes whatever the first iOS-SDK compile finds, sets his team, checks the widgets and the Live Activity on a simulator and a phone; decides on App Store enrolment as an organisation before the WalletConnect phase
 
 - [ ] WalletConnect on phones (DECISIONS §41): Ramit retries approve → buy with Rainbow on iPhone Safari against the staging preview; if the buy still doesn't show, force-quit Rainbow and reopen it; then decide on fewer confirmations per buy (DECISIONS §41 update)
 

@@ -19,6 +19,9 @@ and `docs/research/BASE_DOCS_MAP.md`.
 
 - Use **bun** (`bun install`, `bun run dev|build|typecheck`). npm fails on a peer-range conflict.
 - `bun run contracts:build` / `bun run contracts:test` (forge).
+- iOS (`ios/`, DECISIONS §45): `cd ios/InphinityKit && swift test` (on Linux: `docker run --rm -v "$PWD":/pkg -w /pkg swift:6.0-noble swift test`
+  after starting `dockerd`). The app and widgets need Xcode on a Mac (`brew install xcodegen && cd ios && xcodegen`).
+  The app reads only inphinity.trade's `/api/*` routes: change their JSON shapes together with `InphinityKit`'s models.
 - `bun run lint` runs `oxlint --fix` and **rewrites files**. To only check, run `npx oxlint --type-aware src`.
   The hackathon code has known lint errors; fix them in a dedicated change, not mixed into features.
 

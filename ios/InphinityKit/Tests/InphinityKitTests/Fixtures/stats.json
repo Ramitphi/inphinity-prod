@@ -1,0 +1,59 @@
+{
+ "all": {
+  "trades": 85,
+  "wallets": 21,
+  "volumeUsd": 5626.289376007618
+ },
+ "inphinity": {
+  "trades": 22,
+  "wallets": 2,
+  "volumeUsd": 358.47030099999995
+ },
+ "perIndex": [
+  {
+   "symbol": "COMPUTE",
+   "vault": "0x0bf9b1d2de9215d8777aa87fc4071079f0f87129",
+   "trades": 30,
+   "wallets": 10,
+   "volumeUsd": 3806.3801112390015
+  },
+  {
+   "symbol": "SPACE",
+   "vault": "0xfb6c6bad1ab0c4a14ac7b86593c3f099b615df41",
+   "trades": 23,
+   "wallets": 13,
+   "volumeUsd": 1059.8680791339434
+  },
+  {
+   "symbol": "MAG7",
+   "vault": "0x4a2f6e708868d503fd6401c24dd13bb44136591f",
+   "trades": 12,
+   "wallets": 5,
+   "volumeUsd": 298.9117571025729
+  },
+  {
+   "symbol": "3M",
+   "vault": "0x290eea2815a04e991a6e4b6da0f46ef847701fa9",
+   "trades": 8,
+   "wallets": 1,
+   "volumeUsd": 223.459559
+  },
+  {
+   "symbol": "CSUITE",
+   "vault": "0xfbc906144e4919ec075fe2edec2a18583177eb3f",
+   "trades": 9,
+   "wallets": 6,
+   "volumeUsd": 131.45091064831246
+  },
+  {
+   "symbol": "GANS",
+   "vault": "0x150fdb485bcaf4de650311cb457cae0f40b6193b",
+   "trades": 3,
+   "wallets": 3,
+   "volumeUsd": 106.21895888378786
+  }
+ ],
+ "syncedBlock": 64814035,
+ "syncedAt": "2026-12-01T19:27:53.700Z",
+ "caughtUp": true
+}

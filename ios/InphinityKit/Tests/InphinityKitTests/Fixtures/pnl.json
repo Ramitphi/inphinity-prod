@@ -1,0 +1,23 @@
+{
+ "wallet": "0x1111111111111111111111111111111111111111",
+ "positions": [
+  {
+   "vault": "0x4a2f6e708868d503fd6401c24dd13bb44136591f",
+   "symbol": "MAG7",
+   "name": "MAG7",
+   "sharesRaw": "47613222004967499867",
+   "costUsd": 102.35216115528827,
+   "realisedUsd": -0.5053108447117314,
+   "paidUsd": 113.100453,
+   "receivedUsd": 10.242981,
+   "moves": 2,
+   "estimated": false,
+   "incomplete": false,
+   "firstAt": "2026-11-11T23:24:27.000Z",
+   "lastAt": "2026-11-17T00:19:07.000Z"
+  }
+ ],
+ "syncedBlock": 64814035,
+ "syncedAt": "2026-12-01T19:27:53.700Z",
+ "caughtUp": true
+}

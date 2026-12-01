@@ -1,0 +1,150 @@
+import SwiftUI
+import InphinityKit
+
+/// A 1-point rule in ink, the ledger look's divider.
+struct Hairline: View {
+    var dashed = false
+    var body: some View {
+        if dashed {
+            Line().stroke(Ink.ink, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: 1)
+        } else {
+            Rectangle().fill(Ink.ink).frame(height: 1)
+        }
+    }
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return p
+        }
+    }
+}
+
+/// A 24h change: +1.17% in green, −0.42% in red, with an arrow and a spoken label.
+struct ChangeText: View {
+    let pct: Double?
+    var size: CGFloat = 15
+    var showArrow = true
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if showArrow, pct != nil {
+                Image(systemName: arrow).font(.system(size: size * 0.7, weight: .bold))
+            }
+            Text(Fmt.pct(pct)).font(.mono(size, .medium)).monospacedDigit()
+        }
+        .foregroundStyle(Ink.change(pct))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spoken(pct))
+    }
+
+    private var arrow: String {
+        switch NavMath.direction(pct) {
+        case .up: "arrow.up.right"
+        case .down: "arrow.down.right"
+        case .flat: "arrow.right"
+        }
+    }
+
+    static func spoken(_ pct: Double?) -> String {
+        guard let pct else { return "24 hour change unknown" }
+        let v = String(format: "%.2f", abs(pct))
+        switch NavMath.direction(pct) {
+        case .up: return "up \(v) percent in 24 hours"
+        case .down: return "down \(v) percent in 24 hours"
+        case .flat: return "unchanged in 24 hours"
+        }
+    }
+}
+
+/// A change in a tinted square chip (list rows, widgets).
+struct ChangeChip: View {
+    let pct: Double?
+    var size: CGFloat = 13
+    var body: some View {
+        ChangeText(pct: pct, size: size)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(Ink.changeWash(pct))
+    }
+}
+
+/// A light line of NAV points, coloured by the direction over the series. Drawn with a Path so widgets stay cheap.
+struct Sparkline: View {
+    let values: [Double]
+    var color: Color? = nil
+    var lineWidth: CGFloat = 1.5
+
+    var body: some View {
+        GeometryReader { geo in
+            let ys = NavMath.normalized(values)
+            if ys.count > 1 {
+                Path { p in
+                    for (i, y) in ys.enumerated() {
+                        let pt = CGPoint(x: geo.size.width * CGFloat(i) / CGFloat(ys.count - 1),
+                                         y: geo.size.height * (1 - CGFloat(y)))
+                        if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                    }
+                }
+                .stroke(color ?? Ink.change(trend), style: StrokeStyle(lineWidth: lineWidth, lineCap: .square, lineJoin: .miter))
+            } else {
+                Rectangle().fill(Ink.muted.opacity(0.4)).frame(height: 1).frame(maxHeight: .infinity)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var trend: Double? {
+        guard let f = values.first, let l = values.last, f > 0 else { return nil }
+        return (l - f) / f * 100
+    }
+}
+
+/// The basket as one bar of blocks sized by weight, tickers inside when they fit (the web's BasketBar).
+struct BasketBar: View {
+    struct Part: Identifiable { let symbol: String; let bps: Int; var id: String { symbol } }
+    let parts: [Part]
+    var height: CGFloat = 22
+
+    var body: some View {
+        GeometryReader { geo in
+            let total = max(1, parts.reduce(0) { $0 + $1.bps })
+            let spacing: CGFloat = 2
+            let usable = geo.size.width - spacing * CGFloat(max(0, parts.count - 1))
+            HStack(spacing: spacing) {
+                ForEach(Array(parts.enumerated()), id: \.element.id) { i, part in
+                    let w = usable * CGFloat(part.bps) / CGFloat(total)
+                    ZStack {
+                        Rectangle().fill(Self.shade(i))
+                        if w > 34 {
+                            Text(Fmt.ticker(part.symbol)).font(.mono(9, .medium)).foregroundStyle(Ink.paper).lineLimit(1)
+                        }
+                    }
+                    .frame(width: max(2, w))
+                }
+            }
+        }
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Basket: " + parts.map { "\(Fmt.ticker($0.symbol)) \(Fmt.bps($0.bps))" }.joined(separator: ", "))
+    }
+
+    /// Ink at falling opacity, so the bar reads as one ledger object in both modes.
+    static func shade(_ i: Int) -> Color {
+        Ink.ink.opacity(max(0.35, 1 - Double(i) * 0.1))
+    }
+}
+
+/// A label over a figure, for fact rows.
+struct Fact: View {
+    let label: String
+    let value: String
+    var mono = true
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label.uppercased()).font(.grotesk(11, .medium, relativeTo: .caption2)).tracking(0.6).foregroundStyle(Ink.muted)
+            Text(value).font(mono ? .mono(15, .medium) : .grotesk(15, .medium)).foregroundStyle(Ink.ink).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

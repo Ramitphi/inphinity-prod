@@ -45,6 +45,11 @@ and not in a restricted place (a self-attestation, stored per browser). Full tex
 adds funnels, paths and heatmaps. Both are cookieless: nothing is stored in the browser and there is no consent popup
 (DECISIONS §35).
 
+## iOS app
+
+A native SwiftUI app (read-only v1: indexes, charts, Feed, watch-only Portfolio, Home Screen and Lock Screen widgets,
+a Live Activity) lives in [`ios/`](ios/README.md); build it on a Mac with XcodeGen and Xcode. Why: DECISIONS §45.
+
 ## Run locally
 
 Requires [bun](https://bun.sh) (npm fails on a peer-range conflict).

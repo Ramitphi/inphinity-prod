@@ -1,0 +1,74 @@
+import SwiftUI
+import UIKit
+import InphinityKit
+
+/// The web app's ledger palette (src/index.css), with dark tokens of our own. Shared by the app and the widgets.
+enum Ink {
+    /// Page background: #FFFFFF / #0A0A0A.
+    static let paper = dynamic(light: 0xFFFFFF, dark: 0x0A0A0A)
+    /// Text and rules: #0A0A0A / #F2F2F2.
+    static let ink = dynamic(light: 0x0A0A0A, dark: 0xF2F2F2)
+    /// Card and chip fill: #F4F4F4 / #171717.
+    static let wash = dynamic(light: 0xF4F4F4, dark: 0x171717)
+    /// Secondary text, 4.5:1 or better on paper and wash in both modes.
+    static let muted = dynamic(light: 0x5F5F5F, dark: 0xA3A3A3)
+    /// Signal blue for actions. Lifted in dark mode so it keeps contrast on near-black.
+    static let signal = dynamic(light: 0x1A1AFF, dark: 0x7C7CFF)
+    static let onSignal = dynamic(light: 0xFFFFFF, dark: 0x0A0A0A)
+    static let gain = dynamic(light: 0x17794A, dark: 0x4CC38A)
+    static let gainWash = dynamic(light: 0xEAF4EE, dark: 0x0F2A1D)
+    static let loss = dynamic(light: 0xB3372B, dark: 0xFF7A6B)
+    static let lossWash = dynamic(light: 0xF9ECE9, dark: 0x2E1512)
+
+    static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+    }
+
+    /// Green, red or muted for a change, as on the web (DECISIONS §33).
+    static func change(_ pct: Double?) -> Color {
+        switch NavMath.direction(pct) {
+        case .up: gain
+        case .down: loss
+        case .flat: muted
+        }
+    }
+
+    static func changeWash(_ pct: Double?) -> Color {
+        switch NavMath.direction(pct) {
+        case .up: gainWash
+        case .down: lossWash
+        case .flat: wash
+        }
+    }
+}
+
+extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+}
+
+/// Space Grotesk for text and JetBrains Mono for numbers, bundled (SIL Open Font License 1.1, see Resources/Fonts).
+/// `relativeTo` keeps Dynamic Type working; if a font failed to load, SwiftUI falls back to the system font.
+extension Font {
+    enum Weight3 { case regular, medium, bold }
+
+    static func grotesk(_ size: CGFloat, _ weight: Weight3 = .regular, relativeTo style: TextStyle = .body) -> Font {
+        let name = switch weight {
+        case .regular: "SpaceGrotesk-Regular"
+        case .medium: "SpaceGrotesk-Medium"
+        case .bold: "SpaceGrotesk-Bold"
+        }
+        return .custom(name, size: size, relativeTo: style)
+    }
+
+    static func mono(_ size: CGFloat, _ weight: Weight3 = .regular, relativeTo style: TextStyle = .body) -> Font {
+        let name = switch weight {
+        case .regular: "JetBrainsMonoRoman-Regular"
+        case .medium: "JetBrainsMonoRoman-Medium"
+        case .bold: "JetBrainsMonoRoman-Bold"
+        }
+        return .custom(name, size: size, relativeTo: style)
+    }
+}

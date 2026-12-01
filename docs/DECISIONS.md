@@ -1959,3 +1959,89 @@ indexer already counts them as trades). Creates, redeems and claims start counti
 added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
 Vercel → Settings → Domains (Ramit).
 
+
+## 45. An iOS app in native SwiftUI: read-only v1 with widgets and a Live Activity (1 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (1 Dec): "build an iOS version of it, build in Swift", and play with iOS-specific visual cues. We read
+that as the things only iOS has: Home Screen and Lock Screen **widgets**, and a **Live Activity / Dynamic Island** that
+follows an index. The web app already works on phones (with the "best on desktop" notice, §39, and WalletConnect, §41);
+the app's job is to be glanceable and native, not to duplicate trading.
+
+**Options weighed: the stack.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Native SwiftUI (+ WidgetKit, ActivityKit, App Intents, Swift Charts)** | Widgets, Lock Screen and Live Activities are SwiftUI-only anyway; native feel, Dynamic Type, VoiceOver; no dependencies | A second codebase in a second language; models and maths re-written in Swift |
+| B. React Native / Expo | Reuse TypeScript (`src/lib`) and some React skills | Widgets and Live Activities still need Swift targets; native-module glue; Expo config plugins for each extension |
+| C. Capacitor wrapper of the web app | Fastest; same UI | Feels like a website; Apple rejects thin web wrappers (guideline 4.2); widgets still need Swift |
+
+**Chosen: A** (Ramit asked for Swift; and the showcase features would need Swift in any option). To limit the second
+codebase, the Swift side reads only our own public routes (`/api/indexes`, `/api/index-detail`, `/api/nav-history`,
+`/api/nav-change`, `/api/feed`, `/api/pnl`), so Bankr, RPC and indexer logic stays in TypeScript on the server; Swift
+re-implements only formatting and small maths, each tested against the web's outputs.
+
+**Options weighed: what v1 does.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Read-only: prices, baskets, Feed, watch-only Portfolio; trading opens inphinity.trade in Safari View** | No keys, nothing signed in the app; simplest App Store review under guideline 3.1.5; ships now | A hop to the browser to trade |
+| B. In-app trading with WalletConnect (Reown AppKit for Swift) | One place to trade | Swift port of the swap encoding, Permit2 and the eligibility gate; Apple expects a trading app to come from the licensed organisation and be offered only where allowed; much more review risk |
+| C. An embedded wallet (keys on the device) | Smoothest trading | Custodial-adjacent; key management, recovery and compliance burden; against "the app holds no keys" |
+
+**Chosen: A for v1; B is the next phase** (plan below).
+
+**As built (`ios/`, README there):**
+1. **XcodeGen project** (`ios/project.yml`): app `trade.inphinity.app` and widget extension `trade.inphinity.app.widgets`,
+   iOS 17+, iPhone only, no third-party dependencies. The `.xcodeproj` is generated, not committed.
+2. **`InphinityKit`** (local Swift package, no UIKit): Codable models of each route, an API client with an injectable
+   transport, formatters matching `src/lib/format.ts`, NAV maths (change, chart domain, sparkline, downsampling),
+   average-cost P&L matching the web's Portfolio (value = tokens × NAV per token; no P&L when the history is incomplete),
+   the Feed's index matching, and the compliance text. 40 XCTest tests against responses saved from www.inphinity.trade.
+3. **App:** Indexes (NAV per token from the detail route, 24h change from `/api/nav-change` like the web, 48-hour line,
+   basket bar, the web's three sorts, pull to refresh with a haptic); index page (Swift Charts with Hour / Day / Week
+   and drag-to-read, four facts, basket map and table, status notices, "Trade on inphinity.trade" in SFSafariViewController,
+   share link, "Follow on Lock Screen"); Feed; Portfolio; About with the Disclosures and widget how-to. Deep links
+   `inphinity://index/0x…` from widgets and the Live Activity.
+4. **Widgets:** small (one index: NAV per token, 24h change, 24-hour line; index picked via an App Intents
+   `WidgetConfigurationIntent` whose list is the live index list), medium (top three by USD held), Lock Screen inline,
+   circular and rectangular. Timelines refresh every 15 minutes (the API's 24h change is CDN-cached for 10); a failed
+   fetch shows the last good snapshot marked "Last seen …".
+5. **Live Activity / Dynamic Island:** started from an index page; the app updates it every minute while open; it goes
+   stale after 20 minutes away and iOS ends it within 8 hours.
+6. **Design:** the web's tokens, with dark tokens of our own (paper #0A0A0A, ink #F2F2F2, signal #7C7CFF, gain #4CC38A,
+   loss #FF7A6B); Space Grotesk and JetBrains Mono bundled (SIL OFL 1.1 allows it) as static instances, Dynamic Type via
+   `relativeTo:`; hairline rules, square corners, VoiceOver labels on rows, the chart and every widget.
+
+**Smaller decisions.**
+- **Feed without a mandate.** The web Feed turns each story into one action under the user's rules (`mandate.ts`) and
+  an AI pick. The app has neither in v1, so it never says "buy": it links each story to the index holding the most of
+  the story's companies (`storyExposureBps`, same thresholds), labels a loose fit (under 25%) "holds a little of it",
+  and says when no index holds them. Ported mandate + AI picks can follow once the app has a place to set rules.
+- **Watched wallet stored in UserDefaults, not Keychain.** An address is public, not a secret; Keychain adds nothing
+  but complexity. It stays on the device (not synced to iCloud), is sent only to `/api/pnl`, and "Forget this wallet"
+  removes it. No seed phrase or key is ever asked for, and the entry screen says so.
+- **No analytics in the app** in v1 (privacy label "Data Not Collected"). If we add events later, they follow §35:
+  through one file, no addresses, hashes or exact amounts, and an App Privacy update.
+- **No App Group** in v1: widgets fetch for themselves and cache in their own defaults, so signing needs only a team.
+- **App Store availability:** leave the US and its territories, the UK and sanctioned regions out in App Store Connect
+  (the web still checks location for trading); keep the footer and Disclosures; review notes say non-custodial, no
+  in-app transactions (guideline 3.1.5).
+
+**Plan for phase 2: in-app trading with WalletConnect.**
+1. Enrol in the Apple Developer Program as an **organisation** (D-U-N-S) and confirm with counsel where in-app trading
+   may be offered; keep the same country exclusions.
+2. Add **Reown AppKit for Swift** (SPM) with our existing `VITE_WALLETCONNECT_PROJECT_ID`; register the app's
+   universal link / redirect so wallets (Coinbase Wallet, Rainbow, MetaMask) return to it (the relay reconnect lesson
+   of §41 applies).
+3. Don't port the swap encoding: add server routes that return **unsigned transactions** (quote + calldata for buy,
+   sell and redeem, reusing `src/lib/bankr.ts` and the Builder Code suffix), so the app only asks the wallet to sign
+   and send what the server built and simulated. Keep the 1% slippage floor and the cost guard.
+4. Eligibility gate in-app: the same self-attestation, plus a server check of the request's country (the middleware's
+   logic) before a transaction is built.
+5. Then push-updated Live Activities (APNs from a Vercel cron when an index moves), and an App Group so the app can
+   hand widgets the watched wallet's value.
+
+**Limits found while building.** The session had no Xcode: `InphinityKit` was built and tested on Linux in the
+`swift:6.0-noble` Docker image (also clean in Swift 6 language mode); the SwiftUI app and widget files were only
+syntax-checked, and `xcodegen` was not run. A Swift 6.0 runtime bug (`async let x = try? …` inside a task group crashed
+with "freed pointer was not the last allocation") was found by the tests and avoided with small non-throwing helpers.
