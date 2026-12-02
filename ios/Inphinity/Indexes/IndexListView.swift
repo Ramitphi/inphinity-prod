@@ -7,8 +7,9 @@ struct IndexListView: View {
 
     var body: some View {
         @Bindable var store = store
-        List {
-            Section {
+        // A stack of raised cards on the wash, not a plain List: each index reads as one object you can press.
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("One token, a whole basket.").font(.grotesk(28, .bold, relativeTo: .largeTitle))
                     Text(store.indexes.isEmpty ? "Indexes of tokenized stocks, live on Base"
@@ -20,36 +21,34 @@ struct IndexListView: View {
                     .pickerStyle(.segmented)
                     .padding(.top, 8)
                 }
-                .listRowSeparator(.hidden)
-            }
 
-            if let error = store.error, store.indexes.isEmpty {
-                Notice(text: "Could not load indexes: \(error). Pull to try again.", kind: .alert)
-                    .listRowSeparator(.hidden)
-            }
-
-            if store.indexes.isEmpty, store.isLoading {
-                ForEach(0..<3, id: \.self) { _ in IndexRowSkeleton() }
-            }
-
-            ForEach(store.sorted) { item in
-                NavigationLink(value: IndexRoute(address: item.address)) {
-                    IndexRow(item: item, detail: store.detail(item.address), change: store.change(item.address),
-                             spark: store.spark(item.address))
+                if let error = store.error, store.indexes.isEmpty {
+                    Notice(text: "Could not load indexes: \(error). Pull to try again.", kind: .alert)
                 }
-                .listRowSeparatorTint(Ink.ink)
-            }
 
-            Section {
+                if store.indexes.isEmpty, store.isLoading {
+                    ForEach(0..<3, id: \.self) { _ in IndexRowSkeleton().ledgerCard() }
+                }
+
+                ForEach(store.sorted) { item in
+                    NavigationLink(value: IndexRoute(address: item.address)) {
+                        IndexRow(item: item, detail: store.detail(item.address), change: store.change(item.address),
+                                 spark: store.spark(item.address))
+                    }
+                    .buttonStyle(LedgerCardButtonStyle())
+                }
+
                 Text("Only indexes made entirely of tokenized stocks are listed; a listing is not a recommendation. NAV is the basket at Chainlink or Bankr-signed prices. Buying, selling and redeeming happen on inphinity.trade.")
                     .font(.grotesk(13, relativeTo: .footnote)).foregroundStyle(Ink.muted)
+                    .padding(.top, 4)
                 ComplianceFooter()
             }
-            .listRowSeparator(.hidden)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Ink.paper)
+        .scrollIndicators(.hidden)
+        .background(Ink.canvas)
         .navigationTitle("Indexes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -70,32 +69,62 @@ struct IndexRow: View {
     let spark: [NavPoint]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 14) {
+            // Head: ticker and name, the 24h change.
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.symbol).font(.grotesk(20, .bold, relativeTo: .title3))
+                    Text(item.symbol).font(.grotesk(24, .bold, relativeTo: .title2))
                     Text(subtitle).font(.grotesk(13, relativeTo: .footnote)).foregroundStyle(Ink.muted).lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 ChangeChip(pct: change)
             }
+
+            // Figure: NAV per token large, the 48-hour line beside it.
             HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Fmt.usd(detail?.navPerShareUsd ?? spark.last?.nav)).font(.mono(22, .medium, relativeTo: .title2)).monospacedDigit()
-                    Text("per token · \(Fmt.usdCompact(item.navUsd)) held").font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Fmt.usd(detail?.navPerShareUsd ?? spark.last?.nav))
+                        .font(.mono(34, .bold, relativeTo: .largeTitle)).monospacedDigit()
+                        .minimumScaleFactor(0.7).lineLimit(1)
+                    Text("NAV per token").font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
                 }
                 Spacer(minLength: 8)
-                Sparkline(values: spark.map(\.nav)).frame(width: 96, height: 32)
+                Sparkline(values: spark.map(\.nav)).frame(width: 110, height: 40)
             }
-            BasketBar(parts: parts)
+
+            BasketBar(parts: parts, height: 26)
+
+            // Meta, then the foot: what's held, strength, and where the card goes.
+            Hairline(dashed: true).opacity(0.35)
+            HStack(spacing: 16) {
+                meta("Held", Fmt.usdCompact(item.navUsd))
+                meta("Strength", Fmt.usdCompact(item.strengthUsd))
+                Spacer(minLength: 4)
+                if item.tradingPaused {
+                    Text("Paused").font(.grotesk(13, .bold, relativeTo: .footnote)).foregroundStyle(Ink.loss)
+                } else {
+                    HStack(spacing: 4) {
+                        Text("What's inside").font(.grotesk(13, .medium, relativeTo: .footnote))
+                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(Ink.signal)
+                }
+            }
             if item.tradingPaused {
                 Text("Trading paused · redeem stays open").font(.grotesk(12, .medium, relativeTo: .caption)).foregroundStyle(Ink.loss)
             }
         }
-        .padding(.vertical, 8)
+        .foregroundStyle(Ink.ink)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibility)
         .accessibilityHint("Opens the index")
+    }
+
+    private func meta(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label.uppercased()).font(.grotesk(10, .medium, relativeTo: .caption2)).tracking(0.6).foregroundStyle(Ink.muted)
+            Text(value).font(.mono(13, .bold, relativeTo: .footnote)).monospacedDigit()
+        }
     }
 
     private var subtitle: String {

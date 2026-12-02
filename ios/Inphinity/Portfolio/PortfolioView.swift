@@ -92,8 +92,7 @@ struct PortfolioView: View {
                 }
                 ForEach(valued) { v in
                     NavigationLink(value: IndexRoute(address: v.position.vault)) { PositionRow(v: v) }
-                        .buttonStyle(.plain)
-                    Hairline(dashed: true).opacity(0.4)
+                        .buttonStyle(LedgerCardButtonStyle())
                 }
 
                 Button { web = WebLink(url: Inphinity.portfolioPage) } label: {
@@ -107,6 +106,8 @@ struct PortfolioView: View {
             }
             .padding(16)
         }
+        .scrollIndicators(.hidden)
+        .background(Ink.canvas)
         .refreshable { await load(address, refreshIndexes: true) }
         .task(id: address) { await load(address, refreshIndexes: false) }
     }
@@ -165,8 +166,7 @@ struct PositionRow: View {
                 }
             }
         }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
+        .foregroundStyle(Ink.ink)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibility)
         .accessibilityHint("Opens the index")
