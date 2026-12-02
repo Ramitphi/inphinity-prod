@@ -14,15 +14,14 @@ public enum Compliance {
         public var id: String { title }
     }
 
-    /// The Disclosures screen, mirroring the web page's sections (the app reads and links only; it prepares no
-    /// transactions, so "What Inphinity is" says where trading happens).
+    /// The Disclosures screen, mirroring the web page's sections.
     public static let sections: [Section] = [
         Section(title: "Who can use it", paragraphs: [
             "Inphinity is not available to US persons or to anyone in the United States or its territories, the United Kingdom, or a sanctioned country or region. You must be 18 or older and allowed to use these tokens where you live.",
-            "This app only shows prices, baskets, news and a wallet's positions. Buying, selling, creating and redeeming happen on inphinity.trade, which turns buying and creating off for visitors in those places and asks everyone else to confirm their eligibility first. These checks do not make you eligible: you are responsible for following the law where you are.",
+            "Inphinity turns buying and creating off for people in those places, in this app and on inphinity.trade, and asks everyone else to confirm their eligibility first. Selling and redeeming stay open everywhere, so you can always exit. These checks do not make you eligible: you are responsible for following the law where you are.",
         ]),
         Section(title: "What Inphinity is", paragraphs: [
-            "Inphinity prepares transactions for your own wallet to sign on inphinity.trade. It holds no keys or funds, deploys no contracts and does not issue, sell, hold or redeem any token. This app holds no keys and signs nothing.",
+            "Inphinity prepares transactions for your own wallet to sign, on inphinity.trade and in this app. It holds no keys or funds, deploys no contracts and does not issue, sell, hold or redeem any token. The app connects to your wallet app over WalletConnect; your wallet app shows and signs every transaction.",
             "Every index listed was deployed by its creator (anyone can create one) through Bankr's index-token contracts. A listing is not a recommendation, and Inphinity does not review or vouch for any index or its creator.",
         ]),
         Section(title: "What the tokens are, and are not", paragraphs: [
@@ -46,7 +45,7 @@ public enum Compliance {
             "Inphinity is an entrant in Base's Stocks Maxxing Season builder program; taking part is not an endorsement by Base or Coinbase.",
         ]),
         Section(title: "Data", paragraphs: [
-            "No account and no personal data. A wallet address you add to Portfolio is kept on this device only and sent to inphinity.trade only to read that wallet's public positions. The app sends no analytics.",
+            "No account and no personal data. A wallet address you add to Portfolio, or connect, is kept on this device and sent to inphinity.trade only to read that wallet's public positions and to check transactions on Base. Your rough location is checked by inphinity.trade from your connection (only whether buying is allowed comes back). After a create, redeem or fee claim, the transaction hash is sent to inphinity.trade for its public activity count. The app sends no analytics.",
         ]),
     ]
 }

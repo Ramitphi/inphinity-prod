@@ -46,6 +46,9 @@ public enum APIError: Error, Equatable, LocalizedError, Sendable {
 /// How bytes are fetched; tests pass a fake, the app uses URLSession.
 public protocol HTTPTransport: Sendable {
     func get(_ url: URL) async throws -> (Data, Int)
+    /// A JSON POST (Base RPC reads, Bankr's quote-create and build-create, `/api/activity`). Read-only fakes get a
+    /// default that throws (`RPC.swift`).
+    func post(_ url: URL, body: Data) async throws -> (Data, Int)
 }
 
 public struct URLSessionTransport: HTTPTransport {

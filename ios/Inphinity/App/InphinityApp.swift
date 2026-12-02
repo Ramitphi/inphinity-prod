@@ -5,23 +5,29 @@ import InphinityKit
 struct InphinityApp: App {
     @State private var store = IndexStore()
     @State private var activities = LiveActivityController()
+    @State private var wallet = WalletStore()
+    @State private var eligibility = EligibilityStore()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
                 .environment(activities)
+                .environment(wallet)
+                .environment(eligibility)
                 .tint(Ink.signal)
         }
     }
 }
 
-/// The four tabs. Widget and Live Activity taps arrive as `inphinity://index/0x…` and open that index.
+/// The four tabs. Widget and Live Activity taps arrive as `inphinity://index/0x…` and open that index; a wallet app
+/// returning after a WalletConnect request also opens `inphinity://`, which the wallet store handles first.
 struct RootView: View {
     enum Tab: Hashable { case indexes, feed, portfolio, about }
 
     @Environment(IndexStore.self) private var store
     @Environment(LiveActivityController.self) private var activities
+    @Environment(WalletStore.self) private var wallet
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .indexes
     @State private var indexPath = NavigationPath()
@@ -49,6 +55,7 @@ struct RootView: View {
         }
         .task { await store.loadIfNeeded() }
         .onOpenURL { url in
+            if wallet.handle(url) { return }
             guard let address = DeepLink.indexAddress(url) else { return }
             tab = .indexes
             indexPath = NavigationPath([IndexRoute(address: address)])

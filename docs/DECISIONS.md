@@ -2045,3 +2045,96 @@ re-implements only formatting and small maths, each tested against the web's out
 `swift:6.0-noble` Docker image (also clean in Swift 6 language mode); the SwiftUI app and widget files were only
 syntax-checked, and `xcodegen` was not run. A Swift 6.0 runtime bug (`async let x = try? …` inside a task group crashed
 with "freed pointer was not the last allocation") was found by the tests and avoided with small non-throwing helpers.
+
+## 46. iOS: connect a wallet and trade in the app, with WalletConnect (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (2 Dec): add wallet connection to the iOS app, and behind it buy, sell, redeem, create and claim, signed
+in the user's own wallet. This is phase 2 of §45, built on branch `claude/ios-wallet` on top of the v1 app
+(`claude/ios-app`, PR #68).
+
+**Options weighed: how the app reaches a wallet.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Reown AppKit for Swift (WalletConnect v2)** | One SDK for MetaMask, Rainbow, Trust, the Base app / Coinbase Wallet and 400+ others; Reown's wallet picker (installed wallets first, QR for another device); the same project and relay as the web (`VITE_WALLETCONNECT_PROJECT_ID`) | A large dependency (Reown's packages, its Yttrium binary, QR code, Coinbase SDK); relay sockets drop while the user is in the wallet app (§41) |
+| B. Raw WalletConnect Sign SDK, our own picker | Smaller surface; full control | We'd rebuild the wallet list, deep links, QR and pairing UI that AppKit already has and keeps current |
+| C. Coinbase-only (Coinbase Wallet SDK / Base Account) | Native handoff to the Base app, no relay | Leaves out MetaMask, Rainbow and the rest; the Coinbase Wallet mobile SDK is in maintenance and Base Account's SDK targets the web (no maintained Swift SDK found on 2 Dec 2026) |
+| D. An embedded wallet (keys on the device, or an MPC provider) | Smoothest flow | Keys or a key provider in the app: custody questions, recovery, a vendor; against "the app holds no keys" |
+
+**Chosen: A, WalletConnect only.** Reown AppKit `2.4.0`, pinned exactly in `ios/project.yml` (released 14 Sep 2026; 2.4.1
+from 26 Nov was under two weeks old). AppKit can also talk to Coinbase Wallet through the Coinbase SDK; that is turned
+off (`coinbaseEnabled: false`) so every wallet, the Base app included, goes through the one WalletConnect path that the
+transaction code and tests cover. Reown's own examples use Starscream for the relay socket; the app uses a 70-line
+`URLSessionWebSocketTask` adapter instead (no extra dependency; the relay reconnects it after the wallet app, §41).
+The crypto provider uses InphinityKit's Keccak and refuses signature recovery (only sign-in-with-Ethereum needs it,
+and the app doesn't ask for that).
+
+**Options weighed: where transactions are built.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. In InphinityKit (Swift), byte-identical to the web** | No new server route to trust or keep up; the same checks run on the phone; testable without a phone | A second implementation of the swap encoding, Permit2 logic and create checks |
+| B. Server routes that return unsigned transactions (§45's plan) | One implementation (TypeScript) | The app would sign what a server sends: the same trust problem as Bankr's build-create (H-1, §19), now on our side; another route to rate-limit and keep simulating |
+
+**Chosen: A.** Ramit asked for it to mirror the web exactly and be testable; parity is enforced by fixtures generated
+from the web code itself (`bun scripts/ios-fixtures.ts`), so a drift fails a test.
+
+**As built.**
+1. **InphinityKit `Chain/`** (pure Swift, no dependencies, builds and tests on Linux): `BigUInt`, Keccak-256, an ABI
+   encoder and strict decoder (`decodeExact`: decode, re-encode, compare), Bankr's addresses and ABI fragments, the
+   Universal Router V4 swap (`SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL`), the V4Quoter call, exact ERC-20 and Permit2
+   approvals (30 minutes, renewed under 2), redeem with 0.5% minimums, the FeeSplitter claim, Bankr revert decoding
+   and the web's error wording, the cost-vs-NAV guard (fee + 1.5%), the minimum-buy probe, and `CreateCheck` (a port
+   of `create-check.ts`: same rules, same refusal text).
+2. **Every transaction goes through `TxRunner`** (the web's `useTx().writeRaw`): switch to Base if needed, `eth_call`
+   simulation with the Builder Code, `eth_estimateGas` + 35% as the gas limit, plain `eth_sendTransaction` (no
+   batching, §40), wait for a successful receipt. The ERC-8021 Builder Code `bc_c8vbycik`
+   (`0x62635f633876627963696b0b0080218021802180218021802180218021`) is appended to every transaction's calldata.
+   One wallet prompt per step; `StepFlow` shows the steps and retries a failed one on its own, like `useFlow`.
+3. **Reads** go to `https://www.inphinity.trade/api/rpc` (the read-method allowlist of §18; a native app sends no
+   Origin, which the proxy allows). The wallet sends; nothing is ever sent through our RPC.
+4. **Create** asks Bankr's quote-create, shows the approval-warning sheet in the words of `ApprovalNotice.tsx` (§43),
+   then build-create, then `CreateCheck` on every transaction before the wallet sees anything; step titles are the
+   app's own. After create, redeem or claim the app posts `{kind, hash}` to `/api/activity` (§44).
+5. **Eligibility gate before Buy and Create** (§20): `GET /api/geo` (new, below) gives the location restriction;
+   the self-attestation is stored on the device; Sell, Redeem and claims stay open everywhere; the exit notice shows
+   in restricted places. The Disclosures text now says the app prepares transactions for the user's wallet to sign.
+6. **`GET /api/geo`** (new): `{ blocked, unknown }` from Vercel's `x-vercel-ip-country(-region)` headers, through
+   `geoAnswer` in `src/lib/geo.ts` (the same `restriction` as the middleware). The country itself is never returned;
+   `cache-control: private, no-store`. Tested in `src/lib/geo.test.ts`.
+7. **UI:** Buy / Sell / Redeem buttons on the index page open a trade sheet (amount, quick amounts, minimum buy, quote,
+   cost vs NAV, 1% minimum, redeem preview, status and stale-price notices, the stepper, a success summary with
+   Basescan); "Build an index" (＋ on Indexes) is the three-part Create form; Portfolio shows the connected wallet
+   (short address, wallet name, Disconnect, wrong-network notice) instead of the watched one, plus "Earned as a
+   creator" with a claim. Watch-only stays for anyone who doesn't connect.
+8. **Build config:** the Reown project ID comes from `ios/Config/Secrets.xcconfig` (git-ignored; an example file is
+   committed) into Info.plist `ReownProjectID`; without it the app runs and Connect says it isn't set up. An App Group
+   `group.trade.inphinity.app` holds WalletConnect's session storage. Wallet URL schemes are listed for Reown's
+   "installed" badges; wallets return to `inphinity://`.
+
+**Tested (no transaction sent, nothing signed, no key).** `swift test` in InphinityKit: 71 tests (40 from v1), among
+them byte-for-byte checks of every encoder against the web fixtures (live MAG7 pool key, quote and redeem preview),
+44 build-create cases with the web's exact answers, gas buffer, slippage, Permit2 approval cases, cost guard, geo and
+gates, revert decoding, the runner (suffix on simulation, estimate and send; gas +35%; no wallet prompt after a failed
+simulation; wrong network; rejection) and the step flow's retry. With `INPHINITY_LIVE=1`, Swift-built buy, sell and
+redeem calldata (with the Builder Code) succeed in `eth_call` simulation on Base mainnet with state overrides, a
+minimum above the quote reverts, and the FeeSplitter answers an empty claim with `NothingToClaim`; reads through
+`/api/rpc` work without an Origin. The SwiftUI and Reown code could not be compiled here (Linux, no iOS SDK): it was
+parsed, the non-UI parts were type-checked against stubs, and the Reown calls were checked against the 2.4.0 sources.
+
+**App Store (guideline 3.1.5 and the geo gate).** 3.1.5(b) allows wallet apps and apps that let people trade
+cryptocurrency, but (iii) an app that facilitates transactions must come from the developer that offers the service and
+be offered only where that is licensed or allowed. So: enrol as an **organisation**, keep the US and its territories,
+the UK and sanctioned countries out of the App Store availability list, keep the in-app geo gate and attestation as a
+second layer (App Store storefront is not location), and say in the review notes that the app is non-custodial (keys
+stay in the user's wallet app; every transaction is shown and signed there), reads public data, and prepares Bankr
+index-token trades the user signs. Have counsel confirm before submitting; the read-only v1 (§45) can ship first.
+
+**Smaller decisions.**
+- **Watch-only stays.** Connecting replaces the watched address on Portfolio while connected; disconnecting brings it
+  back. A watched address is never used to send anything.
+- **Wrong network:** the session asks for Base only; if the wallet is elsewhere, the runner asks it to switch
+  (`wallet_switchEthereumChain`) before each transaction and stops with a plain message if it can't.
+- **No batching, no paymaster**, as on the web (§40). **No analytics** added: the app still sends none.
+- Found while testing: `scripts/bankr-simulate.ts` fails on MAG7 today because it sells back the whole 100-USDC buy in
+  one go (the V4Quoter reverts); the Swift live test sells a tenth. Not changed here (web script; separate fix).

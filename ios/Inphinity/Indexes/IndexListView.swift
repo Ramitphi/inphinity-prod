@@ -52,6 +52,11 @@ struct IndexListView: View {
         .background(Ink.paper)
         .navigationTitle("Indexes")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { CreateView() } label: { Label("Build an index", systemImage: "plus.square") }
+            }
+        }
         .refreshable { await store.refresh() }
         .sensoryFeedback(.success, trigger: store.refreshCount)
     }
