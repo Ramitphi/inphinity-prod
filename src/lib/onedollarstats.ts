@@ -1,5 +1,5 @@
 /**
- * OneDollarStats (DECISIONS §45): simple page-view and event counts, next to Vercel Web Analytics and PostHog.
+ * OneDollarStats (DECISIONS §48): simple page-view and event counts, next to Vercel Web Analytics and PostHog.
  *
  * Checked in the package (0.0.25, pinned exactly) before adding it:
  * - **Nothing stored in the browser:** no cookies, localStorage or sessionStorage, so no consent banner (Ramit).

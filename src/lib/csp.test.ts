@@ -53,7 +53,7 @@ describe('vercel.json security headers', () => {
     expect(connect).toContain(origin(mainnet.rpcUrls.default.http[0]))
   })
 
-  test('OneDollarStats can send (image beacon first, then sendBeacon or fetch; DECISIONS §45)', () => {
+  test('OneDollarStats can send (image beacon first, then sendBeacon or fetch; DECISIONS §48)', () => {
     expect(csp['connect-src'] ?? []).toContain('https://collector.onedollarstats.com')
     expect(csp['img-src'] ?? []).toContain('https://collector.onedollarstats.com')
   })

@@ -1959,7 +1959,7 @@ indexer already counts them as trades). Creates, redeems and claims start counti
 added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
 Vercel → Settings → Domains (Ramit).
 
-## 45. OneDollarStats page-view and event counts (30 Nov 2026; asked by Ramit)
+## 48. OneDollarStats page-view and event counts (30 Nov 2026; asked by Ramit)
 
 **Why.** Ramit wants OneDollarStats' simple dashboard (visitors, pages, referrers, UTM, events) alongside Vercel Web
 Analytics and PostHog.

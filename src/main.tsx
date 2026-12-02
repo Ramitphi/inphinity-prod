@@ -15,7 +15,7 @@ import './index.css'
 const queryClient = new QueryClient()
 // Custom events (src/lib/analytics.ts) go to Vercel Web Analytics; page views come from <Analytics />.
 // The same events also go to PostHog (src/lib/posthog.ts) for per-person funnels and paths, and to OneDollarStats
-// (src/lib/onedollarstats.ts, DECISIONS §45), which also counts page views itself.
+// (src/lib/onedollarstats.ts, DECISIONS §48), which also counts page views itself.
 startPosthog()
 startOneDollarStats()
 setSender((name, props) => { vercelTrack(name, props); capture(name, props); oneDollarEvent(name, props) })
