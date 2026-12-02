@@ -16,9 +16,9 @@ struct InphinityApp: App {
     }
 }
 
-/// The four tabs. Widget and Live Activity taps arrive as `inphinity://index/0x…` and open that index.
+/// The five tabs. Widget and Live Activity taps arrive as `inphinity://index/0x…` and open that index.
 struct RootView: View {
-    enum Tab: Hashable { case indexes, feed, portfolio, about }
+    enum Tab: Hashable { case indexes, feed, create, portfolio, about }
 
     @Environment(IndexStore.self) private var store
     @Environment(LiveActivityController.self) private var activities
@@ -38,6 +38,11 @@ struct RootView: View {
             NavigationStack { FeedView() }
                 .tabItem { Label("Feed", systemImage: "newspaper") }
                 .tag(Tab.feed)
+
+            // Its own NavigationStack inside: the three steps are pushed on it.
+            CreateView()
+                .tabItem { Label("Create", systemImage: "plus.square.on.square") }
+                .tag(Tab.create)
 
             NavigationStack { PortfolioView() }
                 .tabItem { Label("Portfolio", systemImage: "briefcase") }

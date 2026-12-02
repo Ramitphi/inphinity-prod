@@ -2045,3 +2045,93 @@ re-implements only formatting and small maths, each tested against the web's out
 `swift:6.0-noble` Docker image (also clean in Swift 6 language mode); the SwiftUI app and widget files were only
 syntax-checked, and `xcodegen` was not run. A Swift 6.0 runtime bug (`async let x = try? …` inside a task group crashed
 with "freed pointer was not the last allocation") was found by the tests and avoided with small non-throwing helpers.
+
+## 46. iOS Create tab: design natively, create through a swappable `IndexCreating` (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (2 Dec) asked for a Create tab in the iOS app that works like the web's Create (§19, §23, §43): three steps
+(Basket → Name & rules → Review & create), presets including "Mag 7, live market cap", weights with − / + and typed
+percents, the eligible-stock tiles with Depth 2%, the ticker check, rebalancing and fee options with the split preview,
+the first-buy floor, and quote-create blockers in plain words. A separate session is building wallet connection and
+signing for the app (`claude/ios-wallet`), so this work had to stop exactly where signing starts.
+
+**Options weighed: where the create happens.**
+
+| Option | For | Against |
+|---|---|---|
+| A. Native create now (build-create, check, sign in the app) | One place, no browser hop | Needs a wallet in the app, which is the other session's job; would duplicate its signing, gas, Builder Code and approval-warning work; App Store guideline 3.1.5 review changes (§45) |
+| **B. Native design + review, then `IndexCreating`; the default implementation hands off to the web, pre-filled** | Everything up to signing is native and tested; no keys, no transactions in the app; the wallet session swaps in a signer without touching the UI | Until then, one hop to Safari View, and the website asks for the attestation again (Safari View doesn't share Safari's storage) |
+| C. Only a button that opens inphinity.trade/create | Nothing to build | Not a native tab; nothing reusable for the wallet phase |
+
+**Chosen: B.** `IndexCreating` (`InphinityKit/IndexCreating.swift`) takes a `CreateRequest` (the web's `CreateBody`
+plus each component's Bankr symbol) and returns `.handedOff(URL)` or `.created(index:, transaction:)`. The default,
+`WebHandoffCreator`, opens `https://inphinity.trade/create?basket=…&review=1` in Safari View.
+
+**The web side: a full basket by URL.** The web already took `?basket=SYM:bps,…&name=&symbol=&firstBuy=` (Feed
+proposals) and `?with=` (Stocks page), but not the rules. Added, in a new `src/lib/create-form.ts` (pure functions,
+with tests): `rebalance` (auto-monthly | auto-drift | manual | off), `drift` (10–200 in steps of 10), `fee` (25, 50, 75
+or 100 bps), `holders` (0–100%) and `review=1` (open on step 3 once the basket, name and a free ticker check out).
+Anything out of range is dropped, so old links behave as before. The same file now holds the form's rules that
+`Create.tsx` used inline (equal split, validation messages, the TOTAL line, the fee split, the request body) so the
+iOS tests can compare against the web's own functions; `Create.tsx` behaves as before (checked with Playwright on the
+production build against live Bankr data: the full link opens Review with name, ticker, drift 70%, fee 0.75%, holders
+25%, MU 40% / NVDA 60% and first buy 150.5; an old Feed link still opens on Basket).
+
+**Options weighed: how the app reads Create data.**
+
+| Option | For | Against |
+|---|---|---|
+| **Bankr's public API directly** (components, create-config, ticker, quote-create) | Same calls and answers as the web; public, free, CORS-enabled; no server code | Breaks §45's "the app only reads our routes" for these four; Bankr rate-limits per IP (one phone is far below it) |
+| New `/api/create-*` routes on inphinity.trade | One origin; CDN caching | More server code to keep in step with Bankr; the ticker check and quote are per-user and uncacheable anyway |
+
+**Chosen: Bankr directly**, read-only (`BankrAPI`); build-create is not in the app. Mag 7 prices come from the seven
+Chainlink feeds through our existing `/api/rpc` (read methods only, §18), as the web reads them.
+
+**Location for the gate.** The web's middleware sets the `inphinity_geo` cookie (Vercel IP geolocation) on every page
+response. The app sends `HEAD https://www.inphinity.trade/create` and reads that cookie (`Geo.fromSetCookie`), then
+applies the web's rules, ported (`Geo.restriction`, `Geo.entryGate`): blocked in the US and territories, the UK and
+sanctioned countries/regions; elsewhere, and when unknown, the attestation is required. Weighed against a new
+`/api/geo` route (more server code for the same signal) and the device's region setting (not a location). The
+attestation is stored on the device (`create.attestedAt`), like the web's localStorage flag. The website checks again
+after the hand-off.
+
+**Smaller decisions.**
+- **Quote for a watched wallet.** With no wallet in the app, the Review step quotes for the Portfolio tab's watched
+  address (read-only) and says so; with none, it says what a quote would show and that the website quotes again. A
+  watched wallet without USDC gets `INSUFFICIENT_BALANCE` and `sharesOut: "0"` (seen live, 2 Dec): shown as a note, not a
+  stop, since another wallet may sign on the website. Every other blocker stops the button, in plain words
+  (`CreateBlocker.plainText`; `webText` is the web's `describeBlocker` exactly).
+- **Exactness.** Swift ports (`CreateRules`, `Units.parse`, `Mag7`, `Geo`, `CreateLink`) are tested against
+  `Fixtures/create-web.json`, written from the web's functions by `bun scripts/ios-create-fixtures.ts`: equal splits for
+  1–20 stocks, `toWeightsBps` (including the floor and a live Mag 7 feed answer, to the bps), the fee split for every fee
+  × holders' share, every validation message, viem's `parseUnits` rounding, blocker text, geo rules, the request JSON
+  (body and quote-create body, compared as JSON) and the hand-off URL byte for byte.
+- **Privacy.** The watched address now also goes to Bankr for the quote, and the app asks inphinity.trade for the
+  country: the in-app Data disclosure says so; still no analytics.
+- **Not ported:** the web's sidebar summary (the Review step and the Basket bar cover it), the USDC balance and ETH
+  checks and the approval warning (wallet session), and the `with=` pre-select (no entry point in the app yet).
+
+**How the wallet work plugs in.** Implement `IndexCreating` and inject it; the UI needs no change:
+
+```swift
+struct WalletIndexCreator: IndexCreating {          // name as the wallet session likes
+    let wallet: AppWallet                            // the wallet session's connected-account type
+    func create(_ request: CreateRequest) async throws -> CreateResult {
+        // 1. POST api.bankr.bot/indexes/build-create with AccountCreateBody(account: wallet.address, body: request.body)
+        // 2. Check it like the web's checkBuildCreate (src/lib/create-check.ts, H-1): decode every transaction, compare
+        //    with request.body and the account, refuse anything else
+        // 3. Show the approval warning (§43), then sign and send in order, with the Builder Code suffix and our gas rule (§40)
+        // 4. Read the new vault from the receipt (createdVault) and return .created(index:, transaction:)
+    }
+}
+// RootView:
+CreateView().environment(\.indexCreator, WalletIndexCreator(wallet: wallet))
+```
+
+The Review step runs the location and attestation gate before calling either creator, and switches its button hint
+and notes when `\.indexCreator` is set. Two small follow-ups for that session: quote with the connected address
+instead of the watched one (`CreateReviewStep.account`), and treat `INSUFFICIENT_BALANCE` as a stop once the signer is
+the quoted wallet (`hardBlockers`). App Store notes then follow §45's phase-2 plan.
+
+**Limits.** Linux session: `InphinityKit` built and its 66 tests pass on Swift 6.0.3 in Docker (also clean in Swift 6
+language mode); the SwiftUI Create files were syntax-checked only (`swiftc -parse`), not compiled against the iOS SDK
+or run in a simulator. The `HEAD` + `Set-Cookie` read was checked with curl, not on a device.

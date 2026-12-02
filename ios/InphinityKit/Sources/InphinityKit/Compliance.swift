@@ -6,7 +6,7 @@ public enum Compliance {
     /// The one-line notice shown under every tab.
     public static let footer = "Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or endorsed by Coinbase, Base, Bankr or the companies"
 
-    public static let lastUpdated = "16 November 2026"
+    public static let lastUpdated = "2 December 2026"
 
     public struct Section: Sendable, Identifiable, Equatable {
         public let title: String
@@ -19,7 +19,7 @@ public enum Compliance {
     public static let sections: [Section] = [
         Section(title: "Who can use it", paragraphs: [
             "Inphinity is not available to US persons or to anyone in the United States or its territories, the United Kingdom, or a sanctioned country or region. You must be 18 or older and allowed to use these tokens where you live.",
-            "This app only shows prices, baskets, news and a wallet's positions. Buying, selling, creating and redeeming happen on inphinity.trade, which turns buying and creating off for visitors in those places and asks everyone else to confirm their eligibility first. These checks do not make you eligible: you are responsible for following the law where you are.",
+            "This app shows prices, baskets, news and a wallet's positions, and lets you design an index on the Create tab. Buying, selling, creating and redeeming happen on inphinity.trade, which turns buying and creating off for visitors in those places and asks everyone else to confirm their eligibility first; the Create tab applies the same location check and confirmation before it hands a design over. These checks do not make you eligible: you are responsible for following the law where you are.",
         ]),
         Section(title: "What Inphinity is", paragraphs: [
             "Inphinity prepares transactions for your own wallet to sign on inphinity.trade. It holds no keys or funds, deploys no contracts and does not issue, sell, hold or redeem any token. This app holds no keys and signs nothing.",
@@ -46,7 +46,7 @@ public enum Compliance {
             "Inphinity is an entrant in Base's Stocks Maxxing Season builder program; taking part is not an endorsement by Base or Coinbase.",
         ]),
         Section(title: "Data", paragraphs: [
-            "No account and no personal data. A wallet address you add to Portfolio is kept on this device only and sent to inphinity.trade only to read that wallet's public positions. The app sends no analytics.",
+            "No account and no personal data. A wallet address you add to Portfolio is kept on this device only and sent to inphinity.trade only to read that wallet's public positions, and, on the Create tab's review, to Bankr's public API for a free quote of the index you designed. The Create tab also asks inphinity.trade for your approximate country (from your IP address, as the website does) and keeps your eligibility confirmation on this device. The app sends no analytics.",
         ]),
     ]
 }

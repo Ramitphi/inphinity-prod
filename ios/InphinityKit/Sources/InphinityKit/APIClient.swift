@@ -4,7 +4,8 @@ import FoundationNetworking
 #endif
 
 /// Where the app reads from and links to. The API is inphinity.trade's own routes (CDN-cached, the same answers the web
-/// app gets); the app never calls Bankr or an RPC itself.
+/// app gets). The exceptions are the Create tab's free reads from Bankr's public API (`BankrAPI`) and the Mag 7 feed reads
+/// through `/api/rpc` (DECISIONS §46).
 public enum Inphinity {
     /// The host that serves the app and its API (inphinity.trade redirects here with a 308).
     public static let apiBase = URL(string: "https://www.inphinity.trade")!
@@ -46,6 +47,14 @@ public enum APIError: Error, Equatable, LocalizedError, Sendable {
 /// How bytes are fetched; tests pass a fake, the app uses URLSession.
 public protocol HTTPTransport: Sendable {
     func get(_ url: URL) async throws -> (Data, Int)
+    /// A JSON POST (Bankr's quote-create, `/api/rpc` reads). Transports that only read can leave the default.
+    func post(_ url: URL, json: Data) async throws -> (Data, Int)
+}
+
+extension HTTPTransport {
+    public func post(_ url: URL, json: Data) async throws -> (Data, Int) {
+        throw APIError.transport("This transport can't POST")
+    }
 }
 
 public struct URLSessionTransport: HTTPTransport {
@@ -56,6 +65,20 @@ public struct URLSessionTransport: HTTPTransport {
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "accept")
         request.timeoutInterval = 20
+        return try await send(request)
+    }
+
+    public func post(_ url: URL, json: Data) async throws -> (Data, Int) {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "accept")
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.httpBody = json
+        request.timeoutInterval = 20
+        return try await send(request)
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
         // A continuation over dataTask works on every platform (async `data(for:)` is missing on older Linux Foundation).
         return try await withCheckedThrowingContinuation { continuation in
             let task = session.dataTask(with: request) { data, response, error in
