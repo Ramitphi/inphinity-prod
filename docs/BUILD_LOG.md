@@ -188,6 +188,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~18:30 (13:00) | **Public analytics and a verified record of creates, redeems and claims** (asked by Ramit; DECISIONS §44). `POST /api/activity`, `GET /api/analytics`, `src/pages/Analytics.tsx` for analytics.inphinity.trade. Tested on a local Postgres filled by `scripts/pnl-sync.ts` from the chain (84 index transactions, 16 through Inphinity) and Ramit's real GANS create posted through the route (stored with $106.20; the reverted first attempt refused). | this PR |
 | ~19:00 (13:30) | **Analytics: daily table and top 10 wallets, with CSV downloads** (asked by Ramit; DECISIONS §44 item 4). Checked on a fresh local Postgres filled from the chain: 2 wallets so far through Inphinity (10 trades / $231.87 and 6 / $10.93), daily rows for 28–29 Nov, both CSVs downloaded (31 and 3 lines). | this PR |
 
+### Thursday 3 December
+
+| Time IST (UTC) | What | Link |
+|---|---|---|
+| ~03:25 (21:55, 2 Dec) | **DeltaV startup profile filled in** (asked by Ramit). Through the DeltaV MCP connector: one-liner, product, problem, solution, insight, market, competitors, differentiators, traction from `/api/analytics` (2 wallets, 22 trades, ~$358 through Inphinity as of 2 Dec), failed experiments, links, logo (`public/logo.png`) and a 1500×500 banner in the OG card's design. No fundraising, revenue or investor fields (no signal). AGENTS.md now asks agents to prompt Ramit for a weekly DeltaV update after shipping. | https://deltav.monad.xyz/startup/inphinity |
+
 ## Open items
 
 - [ ] WalletConnect on phones (DECISIONS §41): Ramit retries approve → buy with Rainbow on iPhone Safari against the staging preview; if the buy still doesn't show, force-quit Rainbow and reopen it; then decide on fewer confirmations per buy (DECISIONS §41 update)
