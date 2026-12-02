@@ -190,6 +190,7 @@ The app icon is `public/logo.png` scaled to 1024 px; swap in a vector export bef
 - Built in Linux sessions: `InphinityKit` was compiled and tested there (Swift 6.0.3, also in Swift 6 language
   mode), but the SwiftUI app, widget and Reown code was only parsed (and the non-UI app files type-checked against
   stubs), never compiled against the iOS SDK. The Reown calls were checked against the reown-swift 2.4.0 sources.
+  `xcodegen` (2.48.0, built on Linux) does generate the project from `project.yml`.
   Expect a few small fixes on the first Xcode build.
 - No wallet transaction has been sent from the app yet: Ramit's first small buy on a real iPhone is the end-to-end
   test.

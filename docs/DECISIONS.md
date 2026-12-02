@@ -2121,6 +2121,8 @@ redeem calldata (with the Builder Code) succeed in `eth_call` simulation on Base
 minimum above the quote reverts, and the FeeSplitter answers an empty claim with `NothingToClaim`; reads through
 `/api/rpc` work without an Origin. The SwiftUI and Reown code could not be compiled here (Linux, no iOS SDK): it was
 parsed, the non-UI parts were type-checked against stubs, and the Reown calls were checked against the 2.4.0 sources.
+XcodeGen 2.48.0 (built on Linux) generates the project from `project.yml`: reown-swift at exactly 2.4.0, both products
+linked to the app, `Config/Base.xcconfig` as the base configuration, the App Group entitlement and `ReownProjectID`.
 
 **App Store (guideline 3.1.5 and the geo gate).** 3.1.5(b) allows wallet apps and apps that let people trade
 cryptocurrency, but (iii) an app that facilitates transactions must come from the developer that offers the service and
