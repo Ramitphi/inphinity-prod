@@ -23,7 +23,7 @@ and `docs/research/BASE_DOCS_MAP.md`.
   after starting `dockerd`). The app and widgets need Xcode on a Mac (`brew install xcodegen && cd ios && xcodegen`).
   The app reads inphinity.trade's `/api/*` routes (change their JSON shapes together with `InphinityKit`'s models), Base
   through `/api/rpc`, and Bankr's create API. Its transaction code (`InphinityKit/Sources/InphinityKit/Chain`, DECISIONS
-  §46) mirrors `src/lib/bankr.ts`, `funding.ts`, `tradecost.ts`, `create-check.ts` and `geo.ts`: after changing those,
+  §47) mirrors `src/lib/bankr.ts`, `funding.ts`, `tradecost.ts`, `create-check.ts` and `geo.ts`: after changing those,
   run `bun scripts/ios-fixtures.ts` and the Swift tests.
 - `bun run lint` runs `oxlint --fix` and **rewrites files**. To only check, run `npx oxlint --type-aware src`.
   The hackathon code has known lint errors; fix them in a dedicated change, not mixed into features.

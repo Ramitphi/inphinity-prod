@@ -1,69 +1,6 @@
 import Foundation
 
-// MARK: - Bankr's create API (docs.bankr.bot "index tokens for developers")
-
-/// The create request, as the web's `CreateBody` (src/lib/bankr.ts). Encoded in the same key order.
-public struct CreateBody: Codable, Equatable, Sendable {
-    public struct Component: Codable, Equatable, Sendable {
-        public var address: String
-        public var weightBps: Int
-        public init(address: String, weightBps: Int) { self.address = address; self.weightBps = weightBps }
-    }
-    public struct Rebalance: Codable, Equatable, Sendable {
-        /// `off`, `manual` or `auto`.
-        public var mode: String
-        /// `none`, `monthly` or `drift`.
-        public var rule: String
-        public var driftBps: Int
-        public init(mode: String, rule: String, driftBps: Int) { self.mode = mode; self.rule = rule; self.driftBps = driftBps }
-    }
-    public struct FirstBuy: Codable, Equatable, Sendable {
-        /// Only `stable` (USDC) is supported.
-        public var token: String
-        public var amountRaw: String
-        public init(token: String = "stable", amountRaw: String) { self.token = token; self.amountRaw = amountRaw }
-    }
-    public struct Fees: Codable, Equatable, Sendable {
-        public var feeBps: Int
-        public var holderShareBps: Int
-        public init(feeBps: Int, holderShareBps: Int) { self.feeBps = feeBps; self.holderShareBps = holderShareBps }
-    }
-
-    public var name: String
-    public var symbol: String
-    public var description: String?
-    public var components: [Component]
-    public var rebalance: Rebalance
-    public var firstBuy: FirstBuy
-    public var fees: Fees
-
-    public init(name: String, symbol: String, description: String? = nil, components: [Component], rebalance: Rebalance,
-                firstBuy: FirstBuy, fees: Fees) {
-        self.name = name; self.symbol = symbol; self.description = description; self.components = components
-        self.rebalance = rebalance; self.firstBuy = firstBuy; self.fees = fees
-    }
-}
-
-public struct QuoteCreate: Codable, Equatable, Sendable {
-    public struct Blocker: Codable, Equatable, Sendable {
-        public var code: String
-        public var floorUsd: Double?
-        public var seedUsd: Double?
-        public var symbol: String?
-    }
-    public var sharesOut: String
-    public var blockers: [Blocker]
-
-    /// Human text for a blocker (bankr.ts `describeBlocker`).
-    public static func describe(_ b: Blocker) -> String {
-        switch b.code {
-        case "SEED_BELOW_FLOOR":
-            return "The first buy must be worth at least $\(Fmt.trim(b.floorUsd ?? 100)) (it is $\(String(format: "%.2f", b.seedUsd ?? 0)))."
-        default:
-            return b.code.replacingOccurrences(of: "_", with: " ").lowercased() + (b.symbol.map { " (\($0))" } ?? "")
-        }
-    }
-}
+// MARK: - Bankr's build-create (the Create tab owns the other Bankr calls: BankrAPI.swift, CreateModels.swift)
 
 /// One unsigned transaction from build-create, kept loosely typed: `checkBuildCreate` validates every field.
 public struct BuiltTx: Codable, Equatable, Sendable {
@@ -83,105 +20,13 @@ public struct BuildCreate: Codable, Equatable, Sendable {
     public var sharesOut: String?
 }
 
-/// A stock Bankr allows in a new index.
-public struct EligibleComponent: Codable, Equatable, Sendable, Identifiable {
-    public var address: String
-    public var symbol: String
-    public var name: String
-    public var isStock: Bool?
-    public var depth2PctUsd: Double?
-    public var eligible: Bool
-    public var refusal: String?
-    public var id: String { address.lowercased() }
-}
-
-public struct CreateConfig: Codable, Equatable, Sendable {
-    public struct Bound: Codable, Equatable, Sendable { public var min: Int; public var max: Int; public var step: Int }
-    public struct Bounds: Codable, Equatable, Sendable { public var feeBps: Bound; public var holderShareBps: Bound }
-    public struct Defaults: Codable, Equatable, Sendable { public var feeBps: Int; public var holderShareBps: Int }
-    public struct Creation: Codable, Equatable, Sendable { public var status: String }
-    public var factory: String
-    public var bounds: Bounds
-    public var defaults: [String: Defaults]
-    public var seedFloorUsd: [String: Double]
-    public var creation: Creation
-}
-
-public struct BankrAPIError: Error, Equatable, LocalizedError, Sendable {
-    public let message: String
-    public let status: Int
-    public var errorDescription: String? { message }
-}
-
-/// Bankr's public API (`https://api.bankr.bot`, CORS-open, rate-limited per IP), the create endpoints only. Reads of
-/// indexes go through inphinity.trade (`InphinityAPI`). Never signs: build-create returns unsigned transactions that
-/// `CreateCheck` validates before the wallet sees them.
-public struct BankrAPI: Sendable {
-    public static let base = URL(string: "https://api.bankr.bot")!
-    public static let chain = "base"
-    let transport: HTTPTransport
-    let base: URL
-
-    public init(base: URL = BankrAPI.base, transport: HTTPTransport = URLSessionTransport()) {
-        self.base = base; self.transport = transport
-    }
-
-    public func components(kind: String = "stocks") async throws -> [EligibleComponent] {
-        struct R: Decodable { let components: [EligibleComponent] }
-        return try await get("indexes/components", ["chain": Self.chain, "kind": kind], as: R.self).components
-    }
-
-    public func createConfig() async throws -> CreateConfig {
-        try await get("indexes/create-config", ["chain": Self.chain], as: CreateConfig.self)
-    }
-
-    public func tickerAvailable(_ ticker: String) async throws -> Bool {
-        struct R: Decodable { let available: Bool }
-        return try await get("indexes/ticker", ["chain": Self.chain, "ticker": ticker], as: R.self).available
-    }
-
-    /// Free check: shares the first buy mints and `blockers` that must be empty before building.
-    public func quoteCreate(account: String, body: CreateBody) async throws -> QuoteCreate {
-        try await post("indexes/quote-create", Self.requestBody(account: account, body: body), as: QuoteCreate.self)
-    }
-
-    /// Unsigned transactions (approval + create) for `account`. Check them with `CreateCheck.check` before signing.
+extension BankrAPI {
+    /// Unsigned transactions (approval + create) for `account`. Never signs. Check them with `CreateCheck.check`
+    /// before anything reaches the wallet.
     public func buildCreate(account: String, body: CreateBody) async throws -> BuildCreate {
-        try await post("indexes/build-create", Self.requestBody(account: account, body: body), as: BuildCreate.self)
-    }
-
-    /// `{ chain, account, ...body }`, as the web sends it.
-    static func requestBody(account: String, body: CreateBody) throws -> Data {
-        var o = try JSONDecoder().decode([String: JSON].self, from: JSONEncoder().encode(body))
-        o["chain"] = .string(chain)
-        o["account"] = .string(account)
-        return try JSONEncoder().encode(o)
-    }
-
-    private func url(_ path: String, _ query: [String: String]) -> URL {
-        var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
-        c.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        return c.url!
-    }
-
-    private func get<T: Decodable>(_ path: String, _ query: [String: String], as: T.Type) async throws -> T {
-        try decode(try await transport.get(url(path, query)))
-    }
-
-    private func post<T: Decodable>(_ path: String, _ body: Data, as: T.Type) async throws -> T {
-        try decode(try await transport.post(url(path, [:]), body: body))
-    }
-
-    private func decode<T: Decodable>(_ r: (Data, Int)) throws -> T {
-        let (data, code) = r
-        guard (200..<300).contains(code) else {
-            let j = try? JSONDecoder().decode(JSON.self, from: data)
-            let detail = (j?["details"]?.array ?? []).compactMap { $0["message"]?.string }.joined(separator: "; ")
-            let msg = [j?["error"]?.string ?? j?["message"]?.string ?? "HTTP \(code)", detail.isEmpty ? nil : detail]
-                .compactMap { $0 }.joined(separator: " ")
-            throw BankrAPIError(message: "Bankr API \(code): \(msg)", status: code)
-        }
-        do { return try JSONDecoder().decode(T.self, from: data) } catch { throw APIError.decoding(String(describing: error)) }
+        let json = try JSONEncoder().encode(AccountCreateBody(chain: Self.chain, account: account, body: body))
+        let (data, code) = try await transport.post(base.appendingPathComponent("indexes/build-create"), json: json)
+        return try decode(data, code: code, as: BuildCreate.self)
     }
 }
 
@@ -227,7 +72,7 @@ public enum CreateCheck {
         case refused(String)
     }
 
-    static func usdc(_ raw: BigUInt) -> String { "\(Fmt.trim(Units.double(raw, decimals: 6))) USDC" }
+    static func usdc(_ raw: BigUInt) -> String { "\(Fmt.trim(TokenAmount.double(raw, decimals: 6))) USDC" }
 
     /// Validates `built` against the request `body` from `account`; `quotedShares` from quote-create bounds the
     /// factory call's minimum shares (required).

@@ -5,7 +5,7 @@ import ReownAppKit
 import WalletConnectNetworking
 import InphinityKit
 
-/// The connected wallet, over WalletConnect v2 through Reown AppKit (DECISIONS §46): MetaMask, Rainbow, Trust, the
+/// The connected wallet, over WalletConnect v2 through Reown AppKit (DECISIONS §47): MetaMask, Rainbow, Trust, the
 /// Base app (Coinbase Wallet) and any other WalletConnect wallet, opened by deep link. Base only (eip155:8453). The app
 /// holds no keys: every transaction is signed in the wallet app. All Reown-specific code lives in this file, so an SDK
 /// rename is a one-file fix.

@@ -30,7 +30,7 @@ struct TradeSheet: View {
     }
     private var decimals: Int { side == .buy ? Bankr.usdcDecimals : Bankr.shareDecimals }
     private var unit: String { side == .buy ? "USDC" : detail.symbol }
-    private var amount: BigUInt { Units.parse(amountText, decimals: decimals) ?? BigUInt() }
+    private var amount: BigUInt { TokenAmount.parse(amountText, decimals: decimals) ?? BigUInt() }
     private var gate: Geo.Gate { eligibility.gate(side) }
     private var tooMuch: Bool { balance.map { amount > $0 } ?? false }
     private var belowMin: Bool { side == .buy && !amount.isZero && minBuy.map { amount < $0 } == true }
@@ -52,7 +52,7 @@ struct TradeSheet: View {
     }
     private var errorContext: ErrorText.Context {
         let s = symbols
-        return ErrorText.Context(minBuyUsdc: minBuy.map { Units.format($0, decimals: 6) }, marketOpen: detail.status?.marketOpen,
+        return ErrorText.Context(minBuyUsdc: minBuy.map { TokenAmount.format($0, decimals: 6) }, marketOpen: detail.status?.marketOpen,
                                  symbolOf: { s[$0.lowercased()] })
     }
 
@@ -90,7 +90,7 @@ struct TradeSheet: View {
             Text(side == .buy ? "You pay" : "\(detail.symbol) to \(side.rawValue)").font(.grotesk(13, .medium, relativeTo: .footnote))
             Spacer()
             if let balance {
-                Button("Balance \(Fmt.tokenUnits(balance, decimals: decimals))") { amountText = Units.format(balance, decimals: decimals) }
+                Button("Balance \(Fmt.tokenUnits(balance, decimals: decimals))") { amountText = TokenAmount.format(balance, decimals: decimals) }
                     .font(.mono(13)).disabled(flow.inFlow)
             }
         }
@@ -115,8 +115,8 @@ struct TradeSheet: View {
         if tooMuch, let balance {
             hint("Not enough \(unit): you have \(Fmt.tokenUnits(balance, decimals: decimals)).", bad: true)
         } else if side == .buy {
-            let shown = minBuy.map { "$\(Units.format($0, decimals: 6))" }
-                ?? "about $\(Units.format(Bankr.estimateMinBuy(componentCount: detail.components.count, feeBps: detail.feeBps), decimals: 6))"
+            let shown = minBuy.map { "$\(TokenAmount.format($0, decimals: 6))" }
+                ?? "about $\(TokenAmount.format(Bankr.estimateMinBuy(componentCount: detail.components.count, feeBps: detail.feeBps), decimals: 6))"
             hint("Minimum buy: \(shown). Smaller buys can't fill every stock in the basket.", bad: belowMin)
         }
 
@@ -133,7 +133,7 @@ struct TradeSheet: View {
             Notice(text: "You receive: \(parts.joined(separator: " · ")). Free, and works even when trading is paused.")
         }
         if belowMin, let minBuy {
-            Notice(text: "This amount is too small for every stock in the basket to fill. Try at least $\(Units.format(minBuy, decimals: 6)).", kind: .alert)
+            Notice(text: "This amount is too small for every stock in the basket to fill. Try at least $\(TokenAmount.format(minBuy, decimals: 6)).", kind: .alert)
         } else if let quoteError, !amount.isZero {
             Notice(text: quoteError, kind: .alert)
         }

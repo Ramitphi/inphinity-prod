@@ -1,11 +1,12 @@
 # Inphinity for iOS
 
-A native SwiftUI app for Inphinity: the stock indexes on Base, their prices and baskets, the news Feed, Portfolio, and
-the iOS showcase: **Home Screen and Lock Screen widgets** and a **Live Activity / Dynamic Island** that follows an
-index's NAV. **Connect a wallet** (WalletConnect, through Reown AppKit) to buy, sell, redeem, create an index and claim
-creator fees: the app prepares each transaction exactly as inphinity.trade does and your wallet app signs it; the app
-holds no keys. Without a wallet, Portfolio watches any address. Why it's built this way: `docs/DECISIONS.md` §45 (v1)
-and §46 (wallet and trading).
+A native SwiftUI app for Inphinity: the stock indexes on Base, their prices and baskets, the news Feed, Portfolio, a
+native **Create** tab to design your own index, and the iOS showcase: **Home Screen and Lock Screen widgets** and a
+**Live Activity / Dynamic Island** that follows an index's NAV. **Connect a wallet** (WalletConnect, through Reown
+AppKit) to buy, sell, redeem, create an index and claim creator fees: the app prepares each transaction exactly as
+inphinity.trade does and your wallet app signs it; the app holds no keys. Without a wallet, Portfolio watches any
+address and Create hands the finished design to inphinity.trade, pre-filled. Why it's built this way:
+`docs/DECISIONS.md` §45 (the app), §46 (Create) and §47 (wallet and trading).
 
 ![Intended look, rendered from live data](docs/mock.png)
 
@@ -18,16 +19,17 @@ simulator. Run the app to see the real thing.*
 |---|---|
 | `project.yml` | XcodeGen spec: the app target, the widget extension, the local package, Reown AppKit (pinned 2.4.0). The `.xcodeproj` is generated, not committed |
 | `Config/` | `Base.xcconfig` (committed) and `Secrets.xcconfig` (git-ignored: the Reown project ID; copy `Secrets.example.xcconfig`) |
-| `InphinityKit/` | Swift package with no UIKit: API models and client, formatters, NAV / P&L / Feed maths, compliance text, and `Chain/`: ABI encoding, Keccak, Bankr swap / approval / redeem / claim encoding, `TxRunner` (simulate → estimate + 35% → send with the Builder Code), `CreateCheck`, the geo gate. **Unit tests** against saved live responses and against fixtures generated from the web code |
-| `Inphinity/` | The app: tabs Indexes, Feed, Portfolio, About; index page with Swift Charts; `Wallet/` (Reown AppKit, eligibility); `Trade/` (trade sheet, Create, creator fees, stepper); Live Activity controller; fonts and assets |
+| `InphinityKit/` | Swift package with no UIKit: API models and client, formatters, NAV / P&L / Feed maths, compliance text, the Create rules (`CreateDraft`, `CreateRules`, `BankrAPI`, `Mag7`, `Geo`, `IndexCreating`), and `Chain/`: ABI encoding, Keccak, Bankr swap / approval / redeem / claim encoding, `TxRunner` (simulate → estimate + 35% → send with the Builder Code), `CreateCheck`, the trade sheet's geo gate. **Unit tests** against saved live responses and against fixtures generated from the web code |
+| `Inphinity/` | The app: tabs Indexes, Feed, Create, Portfolio, About; index page with Swift Charts; `Wallet/` (Reown AppKit, eligibility, the Create tab's native signer); `Trade/` (trade sheet, creator fees, stepper); Live Activity controller; fonts and assets |
 | `InphinityWidgets/` | WidgetKit extension: small + Lock Screen widget (index picked via App Intents), medium "top three", the Live Activity UI |
 | `Shared/` | Compiled into both targets: theme (colours, fonts), small views (sparkline, change, basket bar), the Live Activity's attributes, deep links |
 | `docs/` | The HTML mock and its data |
 
 Data comes from inphinity.trade's public routes (`/api/indexes`, `/api/index-detail`, `/api/nav-history`,
-`/api/nav-change`, `/api/feed`, `/api/pnl`, `/api/geo`), Base reads through `/api/rpc` (read methods only), and, for
-Create, Bankr's public API (`components`, `create-config`, `ticker`, `quote-create`, `build-create`). Transactions
-are sent by the wallet app, never through our servers.
+`/api/nav-change`, `/api/feed`, `/api/pnl`, `/api/geo`), Base reads through `/api/rpc` (read methods only; also the Mag 7
+Chainlink prices), a `HEAD /create` on inphinity.trade for the Create tab's location cookie, and Bankr's public API for
+Create (`/indexes/components`, `/indexes/create-config`, `/indexes/ticker`, `/indexes/quote-create`, and, when a wallet
+signs, `/indexes/build-create`). Transactions are sent by the wallet app, never through our servers.
 
 ## Build and run on your Mac
 
@@ -51,7 +53,7 @@ Run `xcodegen` again whenever you add or remove files (the project is generated 
 
 ```bash
 cd ios/InphinityKit
-swift test               # 71 tests, no simulator needed (also runs on Linux); 2 live ones skip
+swift test               # 95 tests, no simulator needed (also runs on Linux); 2 live ones skip
 INPHINITY_LIVE=1 swift test --filter LiveSimulationTests   # Swift-built trades simulated on Base (eth_call, no key)
 ```
 
@@ -67,6 +69,36 @@ bun scripts/ios-fixtures.ts     # from the repo root; reads Base, sends nothing
 
 The live test gives a fresh address USDC, shares and allowances only inside an `eth_call` (state overrides), then
 runs the Swift-built buy, sell, redeem and claim calldata with the Builder Code against Base mainnet.
+
+The Create tests compare the Swift rules with the web's own answers in `Fixtures/create-web.json` (equal splits, Mag 7
+cap weights to the bps, validation messages, the fee split, first-buy parsing, blocker text, geo rules, the request
+JSON and the hand-off URL), and decode Bankr answers saved on 2 Dec 2026. After changing any of
+`src/lib/create-form.ts`, `mag7.ts`, `geo.ts` or `describeBlocker`, regenerate that fixture too:
+
+```bash
+bun scripts/ios-create-fixtures.ts   # from the repo root
+```
+
+On Linux without a toolchain: `docker run --rm -v "$PWD":/pkg -w /pkg swift:6.0-noble swift test` in `InphinityKit`.
+
+### Try the Create tab on a simulator
+
+1. Run the app (above) and open **Create**. The stock tiles load from Bankr; each shows its pool depth at 2%.
+2. **Basket:** tap tiles, or **Mag 7, live market cap** (weights from live Chainlink prices × shares outstanding;
+   rebalancing switches to Manual) or **Mag 7, equal**. Adjust weights with − / + (1%), by typing a percent, or with
+   VoiceOver (swipe up or down on a weight). Next stays off until there are 2–20 stocks, each ≥ 1%, totalling 100%;
+   the bar says why.
+3. **Rules:** name and ticker (checked on Bankr 0.4 s after you stop typing), rebalancing (drift slider for "when a
+   weight drifts"), the index fee and holders' share, with the Bankr / you / holders split.
+4. **Review:** the summary, the first buy (Bankr's floor, $100 today), and Bankr's quote if a wallet is watched in
+   Portfolio (tokens you get, and blockers in plain words; a watched wallet without USDC shows a balance note, which
+   doesn't stop a hand-off). Then the eligibility box: a location from inphinity.trade (a simulator on a US network is
+   blocked, as the website would be; use a VPN outside the US/UK to try the rest) and the attestation.
+5. **Create onchain:** with no wallet connected, it opens inphinity.trade's Create page in Safari View with everything
+   filled in and on its Review step (`/create?basket=…&review=1`), where your wallet signs. With a wallet connected
+   (Portfolio → Connect wallet), the app signs natively instead: a fresh quote for the connected wallet, the
+   "your wallet may show a warning" sheet, then Bankr's build-create, checked transaction by transaction
+   (`CreateCheck`), and one wallet prompt per step (see "Wallet connection" below).
 
 ### See the widgets
 
@@ -126,7 +158,7 @@ runs and **Connect wallet** says the build has no project ID.
 - **On a simulator:** wallet apps can't be installed on the simulator. Connect wallet → pick a wallet → the picker
   shows a **QR code**; scan it with MetaMask (or any wallet) on your phone. Requests then appear on the phone. Good
   for checking the flow; the return to the app is manual on a simulator.
-- **Create** (＋ on Indexes): pick 2+ stocks, name, ticker, first buy ≥ $100. Before the wallet opens, a sheet
+- **Create** (the Create tab, with a wallet connected): design the index, then **Create onchain**. Before the wallet opens, a sheet
   explains MetaMask's "high-risk approval" warning; the app checks every transaction Bankr's build-create returns
   and stops (nothing sent) if any differs from what you asked for.
 - **Creator fees:** Portfolio shows "Earned as a creator" for a connected wallet with fees to claim.
@@ -156,7 +188,7 @@ What every transaction does before your wallet opens: `eth_call` simulation (a r
   holds no keys; it connects to the user's own wallet app over WalletConnect, which shows and signs every transaction.
   It prepares trades of Bankr index tokens on Base; buying and creating are blocked in the US, the UK and sanctioned
   regions (IP check) and need a self-attestation everywhere else; selling and redeeming stay open." Have counsel
-  confirm before submitting (DECISIONS §46). The read-only v1 (branch `claude/ios-app`) can ship first.
+  confirm before submitting (DECISIONS §47). The read-only v1 (branch `claude/ios-app`) can ship first.
 - **Availability.** Inphinity is not for US persons. In App Store Connect → Pricing and Availability, leave the
   **United States** (and its territories) and the **United Kingdom** unticked, and every sanctioned country or region.
   The storefront is not where someone is, so the app also checks location (`GET /api/geo`, the same rules as the web)
@@ -168,6 +200,8 @@ What every transaction does before your wallet opens: `eth_call` simulation (a r
   the connection's IP location on the server. None of this is linked to an identity or used for tracking; declare
   it as Apple's questionnaire asks (likely "Financial info → Other financial info: not linked, not tracking", and
   coarse location used for app functionality). Camera use is for QR scanning only (the purpose string says so).
+- **Create tab:** without a wallet it hands the design to the website; with a wallet connected the app signs the
+  create, so the 3.1.5(b)(iii) note above applies to it too.
 - **Wording:** keep the footer and Disclosures (`InphinityKit/Sources/InphinityKit/Compliance.swift`). Never imply
   endorsement by Coinbase, Base, Bankr, Apple or any company, or rights in the companies. Screenshots must not show
   company logos.
@@ -195,8 +229,10 @@ The app icon is `public/logo.png` scaled to 1024 px; swap in a vector export bef
 - No wallet transaction has been sent from the app yet: Ramit's first small buy on a real iPhone is the end-to-end
   test.
 - Live Activity updates only while the app is open (no push server yet).
+- Without a wallet, Create hands off to the website: Safari View doesn't share Safari's storage, so the website asks
+  for the attestation again.
 - No ENS names in Portfolio; English only; iPhone only. The trade sheet has no funding panel (no "get USDC / ETH"
-  links yet) and Create has no Mag 7 presets.
+  links yet).
 
 ## Checklist for Ramit (wallet phase)
 
@@ -204,12 +240,12 @@ On the Mac:
 - [ ] `brew install xcodegen`, copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig`, set
       `REOWN_PROJECT_ID`, set `DEVELOPMENT_TEAM` in `project.yml`, run `xcodegen`, open, build. Fix what the first
       iOS-SDK compile finds (most likely small SwiftUI or Reown API names).
-- [ ] Run `cd InphinityKit && swift test` (71 pass, 2 live skip) and `INPHINITY_LIVE=1 swift test --filter LiveSimulationTests`.
+- [ ] Run `cd InphinityKit && swift test` (95 pass, 2 live skip) and `INPHINITY_LIVE=1 swift test --filter LiveSimulationTests`.
 - [ ] Simulator: Connect wallet → QR → scan with your phone's MetaMask; open an index, check the quote, the minimum
       buy, the eligibility box and the steps (cancel in the wallet to see "Cancelled in your wallet.").
 - [ ] iPhone + MetaMask, small amounts: buy ($2–5), sell a little, redeem a little; check each on Basescan (Builder
       Code at the end of the input data, gas limit ≈ estimate × 1.35). Optionally claim creator fees, and create a
-      test index only if you mean to ($100+ first buy).
+      test index from the Create tab with the wallet connected only if you mean to ($100+ first buy).
 - [ ] Try the Base app (Coinbase Wallet) and Rainbow too; disconnect and reconnect; put MetaMask on another network
       and check the switch prompt.
 

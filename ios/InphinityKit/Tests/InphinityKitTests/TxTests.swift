@@ -314,16 +314,16 @@ final class BigUIntABITests: XCTestCase {
     }
 
     func testUnits() {
-        XCTAssertEqual(Units.parse("12.5", decimals: 6), 12_500_000)
-        XCTAssertEqual(Units.parse(".5", decimals: 6), 500_000)
-        XCTAssertEqual(Units.parse("100", decimals: 18), BigUInt("100000000000000000000"))
-        XCTAssertNil(Units.parse("1.1234567", decimals: 6))
-        XCTAssertNil(Units.parse("1,5", decimals: 6))
-        XCTAssertNil(Units.parse("-1", decimals: 6))
-        XCTAssertNil(Units.parse(".", decimals: 6))
-        XCTAssertEqual(Units.format(106_200_172, decimals: 6), "106.200172")
-        XCTAssertEqual(Units.format(BigUInt("500000000000000")!, decimals: 18), "0.0005")
-        XCTAssertEqual(Units.format(0, decimals: 6), "0")
+        XCTAssertEqual(TokenAmount.parse("12.5", decimals: 6), 12_500_000)
+        XCTAssertEqual(TokenAmount.parse(".5", decimals: 6), 500_000)
+        XCTAssertEqual(TokenAmount.parse("100", decimals: 18), BigUInt("100000000000000000000"))
+        XCTAssertNil(TokenAmount.parse("1.1234567", decimals: 6))
+        XCTAssertNil(TokenAmount.parse("1,5", decimals: 6))
+        XCTAssertNil(TokenAmount.parse("-1", decimals: 6))
+        XCTAssertNil(TokenAmount.parse(".", decimals: 6))
+        XCTAssertEqual(TokenAmount.format(106_200_172, decimals: 6), "106.200172")
+        XCTAssertEqual(TokenAmount.format(BigUInt("500000000000000")!, decimals: 18), "0.0005")
+        XCTAssertEqual(TokenAmount.format(0, decimals: 6), "0")
         XCTAssertEqual(CreateCheck.usdc(106_200_172), "106.200172 USDC")
         XCTAssertEqual(CreateCheck.usdc(200_000_000), "200 USDC")
     }
@@ -351,9 +351,9 @@ final class BigUIntABITests: XCTestCase {
         let body = try XCTUnwrap(Activity.body(.redeem, hash: "0x" + String(repeating: "a", count: 64)))
         let o = try JSONDecoder().decode([String: String].self, from: body)
         XCTAssertEqual(o, ["kind": "redeem", "hash": "0x" + String(repeating: "a", count: 64)])
-        let req = try BankrAPI.requestBody(account: ME, body: CreateBody(
+        let req = try JSONEncoder().encode(AccountCreateBody(account: ME, body: CreateBody(
             name: "X", symbol: "XX", components: [.init(address: "0xb200000000000000000000c2e324d24d7eecd1fb", weightBps: 10000)],
-            rebalance: .init(mode: "off", rule: "none", driftBps: 0), firstBuy: .init(amountRaw: "105000000"), fees: .init(feeBps: 50, holderShareBps: 0)))
+            rebalance: .init(mode: "off", rule: "none", driftBps: 0), firstBuy: .init(amountRaw: "105000000"), fees: .init(feeBps: 50, holderShareBps: 0))))
         let j = try JSONDecoder().decode(JSON.self, from: req)
         XCTAssertEqual(j["chain"], .string("base"))
         XCTAssertEqual(j["account"], .string(ME))

@@ -20,10 +20,10 @@ struct InphinityApp: App {
     }
 }
 
-/// The four tabs. Widget and Live Activity taps arrive as `inphinity://index/0x…` and open that index; a wallet app
+/// The five tabs. Widget and Live Activity taps arrive as `inphinity://index/0x…` and open that index; a wallet app
 /// returning after a WalletConnect request also opens `inphinity://`, which the wallet store handles first.
 struct RootView: View {
-    enum Tab: Hashable { case indexes, feed, portfolio, about }
+    enum Tab: Hashable { case indexes, feed, create, portfolio, about }
 
     @Environment(IndexStore.self) private var store
     @Environment(LiveActivityController.self) private var activities
@@ -31,6 +31,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .indexes
     @State private var indexPath = NavigationPath()
+    @State private var createSigner = CreateSigner()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -44,6 +45,16 @@ struct RootView: View {
             NavigationStack { FeedView() }
                 .tabItem { Label("Feed", systemImage: "newspaper") }
                 .tag(Tab.feed)
+
+            // Its own NavigationStack inside: the three steps are pushed on it.
+            // With a wallet connected, "Create onchain" signs here (DECISIONS §47); otherwise the web hand-off.
+            CreateView()
+                .environment(\.indexCreator, wallet.isConnected ? WalletIndexCreator(signer: createSigner, wallet: wallet) as (any IndexCreating)? : nil)
+                .sheet(isPresented: Binding(get: { createSigner.session != nil }, set: { if !$0 { createSigner.dismiss() } })) {
+                    CreateSigningSheet(signer: createSigner)
+                }
+                .tabItem { Label("Create", systemImage: "plus.square.on.square") }
+                .tag(Tab.create)
 
             NavigationStack { PortfolioView() }
                 .tabItem { Label("Portfolio", systemImage: "briefcase") }

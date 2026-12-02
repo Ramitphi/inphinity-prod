@@ -56,8 +56,8 @@ public enum TradeCost {
     public static func costVsNav(buy: Bool, amountIn: BigUInt, out: BigUInt, navPerShare: Double?) -> Double? {
         guard !amountIn.isZero, let nav = navPerShare, nav > 0 else { return nil }
         return buy
-            ? 100 * (1 - Units.double(out, decimals: 18) * nav / Units.double(amountIn, decimals: 6))
-            : 100 * (1 - Units.double(out, decimals: 6) / (Units.double(amountIn, decimals: 18) * nav))
+            ? 100 * (1 - TokenAmount.double(out, decimals: 18) * nav / TokenAmount.double(amountIn, decimals: 6))
+            : 100 * (1 - TokenAmount.double(out, decimals: 6) / (TokenAmount.double(amountIn, decimals: 18) * nav))
     }
 
     public static func tooCostly(_ cost: Double?, feeBps: Int) -> Bool {
@@ -198,6 +198,6 @@ public enum Activity {
 
     public static func report(_ kind: Kind, hash: String, transport: HTTPTransport = URLSessionTransport()) {
         guard let body = body(kind, hash: hash) else { return }
-        Task.detached { _ = try? await transport.post(url, body: body) }
+        Task.detached { _ = try? await transport.post(url, json: body) }
     }
 }

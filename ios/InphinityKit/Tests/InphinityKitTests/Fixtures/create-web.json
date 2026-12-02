@@ -1,0 +1,1396 @@
+{
+ "equal": [
+  {
+   "n": 1,
+   "bps": [
+    10000
+   ]
+  },
+  {
+   "n": 2,
+   "bps": [
+    5000,
+    5000
+   ]
+  },
+  {
+   "n": 3,
+   "bps": [
+    3334,
+    3333,
+    3333
+   ]
+  },
+  {
+   "n": 4,
+   "bps": [
+    2500,
+    2500,
+    2500,
+    2500
+   ]
+  },
+  {
+   "n": 5,
+   "bps": [
+    2000,
+    2000,
+    2000,
+    2000,
+    2000
+   ]
+  },
+  {
+   "n": 6,
+   "bps": [
+    1667,
+    1667,
+    1667,
+    1667,
+    1666,
+    1666
+   ]
+  },
+  {
+   "n": 7,
+   "bps": [
+    1429,
+    1429,
+    1429,
+    1429,
+    1428,
+    1428,
+    1428
+   ]
+  },
+  {
+   "n": 8,
+   "bps": [
+    1250,
+    1250,
+    1250,
+    1250,
+    1250,
+    1250,
+    1250,
+    1250
+   ]
+  },
+  {
+   "n": 9,
+   "bps": [
+    1112,
+    1111,
+    1111,
+    1111,
+    1111,
+    1111,
+    1111,
+    1111,
+    1111
+   ]
+  },
+  {
+   "n": 10,
+   "bps": [
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000
+   ]
+  },
+  {
+   "n": 11,
+   "bps": [
+    910,
+    909,
+    909,
+    909,
+    909,
+    909,
+    909,
+    909,
+    909,
+    909,
+    909
+   ]
+  },
+  {
+   "n": 12,
+   "bps": [
+    834,
+    834,
+    834,
+    834,
+    833,
+    833,
+    833,
+    833,
+    833,
+    833,
+    833,
+    833
+   ]
+  },
+  {
+   "n": 13,
+   "bps": [
+    770,
+    770,
+    770,
+    769,
+    769,
+    769,
+    769,
+    769,
+    769,
+    769,
+    769,
+    769,
+    769
+   ]
+  },
+  {
+   "n": 14,
+   "bps": [
+    715,
+    715,
+    715,
+    715,
+    714,
+    714,
+    714,
+    714,
+    714,
+    714,
+    714,
+    714,
+    714,
+    714
+   ]
+  },
+  {
+   "n": 15,
+   "bps": [
+    667,
+    667,
+    667,
+    667,
+    667,
+    667,
+    667,
+    667,
+    667,
+    667,
+    666,
+    666,
+    666,
+    666,
+    666
+   ]
+  },
+  {
+   "n": 16,
+   "bps": [
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625,
+    625
+   ]
+  },
+  {
+   "n": 17,
+   "bps": [
+    589,
+    589,
+    589,
+    589,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588,
+    588
+   ]
+  },
+  {
+   "n": 18,
+   "bps": [
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    556,
+    555,
+    555,
+    555,
+    555,
+    555,
+    555,
+    555,
+    555
+   ]
+  },
+  {
+   "n": 19,
+   "bps": [
+    527,
+    527,
+    527,
+    527,
+    527,
+    527,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526,
+    526
+   ]
+  },
+  {
+   "n": 20,
+   "bps": [
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500
+   ]
+  }
+ ],
+ "toWeightsBps": [
+  {
+   "values": [
+    1,
+    1,
+    1
+   ],
+   "bps": [
+    3334,
+    3333,
+    3333
+   ]
+  },
+  {
+   "values": [
+    3,
+    2,
+    1
+   ],
+   "bps": [
+    5000,
+    3333,
+    1667
+   ]
+  },
+  {
+   "values": [
+    1000,
+    1
+   ],
+   "bps": [
+    9900,
+    100
+   ]
+  },
+  {
+   "values": [
+    1000,
+    1,
+    1,
+    1
+   ],
+   "bps": [
+    9700,
+    100,
+    100,
+    100
+   ]
+  },
+  {
+   "values": [
+    0.5,
+    0.25,
+    0.25
+   ],
+   "bps": [
+    5000,
+    2500,
+    2500
+   ]
+  },
+  {
+   "values": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "bps": [
+    1429,
+    1429,
+    1429,
+    1429,
+    1428,
+    1428,
+    1428
+   ]
+  },
+  {
+   "values": [
+    4041399814200.0005,
+    3804439468989.5996,
+    3702952800000,
+    2523786480620.4,
+    4383790000000,
+    1795759480232.5,
+    1666878025828.2
+   ],
+   "bps": [
+    1844,
+    1736,
+    1689,
+    1151,
+    2000,
+    819,
+    761
+   ]
+  },
+  {
+   "values": [
+    1,
+    8,
+    27,
+    64,
+    125,
+    216,
+    343,
+    512,
+    729,
+    1000,
+    1331,
+    1728,
+    2197,
+    2744,
+    3375,
+    4096,
+    4913,
+    5832,
+    6859,
+    8000
+   ],
+   "bps": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    110,
+    156,
+    215,
+    286,
+    371,
+    472,
+    589,
+    725,
+    879,
+    1055,
+    1252,
+    1473,
+    1717
+   ]
+  }
+ ],
+ "mag7": [
+  {
+   "symbol": "AAPLc",
+   "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+   "shares": 14532182000
+  },
+  {
+   "symbol": "MSFTc",
+   "feed": "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c",
+   "shares": 7426194552
+  },
+  {
+   "symbol": "GOOGLc",
+   "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+   "shares": 12294000000
+  },
+  {
+   "symbol": "AMZNc",
+   "feed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295",
+   "shares": 10813138306
+  },
+  {
+   "symbol": "NVDAc",
+   "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
+   "shares": 24100000000
+  },
+  {
+   "symbol": "METAc",
+   "feed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D",
+   "shares": 2556241253
+  },
+  {
+   "symbol": "TSLAc",
+   "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+   "shares": 3952757946
+  }
+ ],
+ "mag7Live": {
+  "prices": [
+   350.51030388,
+   472.9405,
+   296.57055013,
+   263.715,
+   151.29384318,
+   648.65297845,
+   417.6025
+  ],
+  "bps": [
+   2309,
+   1592,
+   1653,
+   1293,
+   1653,
+   752,
+   748
+  ]
+ },
+ "feeSplit": [
+  {
+   "fee": 25,
+   "holderPct": 0,
+   "bankr": 1000,
+   "creator": 1500,
+   "holders": 0,
+   "text": [
+    "0.10%",
+    "0.15%",
+    "0.00%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 1,
+   "bankr": 1000,
+   "creator": 1485,
+   "holders": 15,
+   "text": [
+    "0.10%",
+    "0.1485%",
+    "0.0015%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 20,
+   "bankr": 1000,
+   "creator": 1200,
+   "holders": 300,
+   "text": [
+    "0.10%",
+    "0.12%",
+    "0.03%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 33,
+   "bankr": 1000,
+   "creator": 1005,
+   "holders": 495,
+   "text": [
+    "0.10%",
+    "0.1005%",
+    "0.0495%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 50,
+   "bankr": 1000,
+   "creator": 750,
+   "holders": 750,
+   "text": [
+    "0.10%",
+    "0.0750%",
+    "0.0750%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 67,
+   "bankr": 1000,
+   "creator": 495,
+   "holders": 1005,
+   "text": [
+    "0.10%",
+    "0.0495%",
+    "0.1005%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 99,
+   "bankr": 1000,
+   "creator": 15,
+   "holders": 1485,
+   "text": [
+    "0.10%",
+    "0.0015%",
+    "0.1485%"
+   ]
+  },
+  {
+   "fee": 25,
+   "holderPct": 100,
+   "bankr": 1000,
+   "creator": 0,
+   "holders": 1500,
+   "text": [
+    "0.10%",
+    "0.00%",
+    "0.15%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 0,
+   "bankr": 2000,
+   "creator": 3000,
+   "holders": 0,
+   "text": [
+    "0.20%",
+    "0.30%",
+    "0.00%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 1,
+   "bankr": 2000,
+   "creator": 2970,
+   "holders": 30,
+   "text": [
+    "0.20%",
+    "0.2970%",
+    "0.0030%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 20,
+   "bankr": 2000,
+   "creator": 2400,
+   "holders": 600,
+   "text": [
+    "0.20%",
+    "0.24%",
+    "0.06%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 33,
+   "bankr": 2000,
+   "creator": 2010,
+   "holders": 990,
+   "text": [
+    "0.20%",
+    "0.2010%",
+    "0.0990%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 50,
+   "bankr": 2000,
+   "creator": 1500,
+   "holders": 1500,
+   "text": [
+    "0.20%",
+    "0.15%",
+    "0.15%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 67,
+   "bankr": 2000,
+   "creator": 990,
+   "holders": 2010,
+   "text": [
+    "0.20%",
+    "0.0990%",
+    "0.2010%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 99,
+   "bankr": 2000,
+   "creator": 30,
+   "holders": 2970,
+   "text": [
+    "0.20%",
+    "0.0030%",
+    "0.2970%"
+   ]
+  },
+  {
+   "fee": 50,
+   "holderPct": 100,
+   "bankr": 2000,
+   "creator": 0,
+   "holders": 3000,
+   "text": [
+    "0.20%",
+    "0.00%",
+    "0.30%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 0,
+   "bankr": 3000,
+   "creator": 4500,
+   "holders": 0,
+   "text": [
+    "0.30%",
+    "0.45%",
+    "0.00%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 1,
+   "bankr": 3000,
+   "creator": 4455,
+   "holders": 45,
+   "text": [
+    "0.30%",
+    "0.4455%",
+    "0.0045%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 20,
+   "bankr": 3000,
+   "creator": 3600,
+   "holders": 900,
+   "text": [
+    "0.30%",
+    "0.36%",
+    "0.09%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 33,
+   "bankr": 3000,
+   "creator": 3015,
+   "holders": 1485,
+   "text": [
+    "0.30%",
+    "0.3015%",
+    "0.1485%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 50,
+   "bankr": 3000,
+   "creator": 2250,
+   "holders": 2250,
+   "text": [
+    "0.30%",
+    "0.2250%",
+    "0.2250%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 67,
+   "bankr": 3000,
+   "creator": 1485,
+   "holders": 3015,
+   "text": [
+    "0.30%",
+    "0.1485%",
+    "0.3015%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 99,
+   "bankr": 3000,
+   "creator": 45,
+   "holders": 4455,
+   "text": [
+    "0.30%",
+    "0.0045%",
+    "0.4455%"
+   ]
+  },
+  {
+   "fee": 75,
+   "holderPct": 100,
+   "bankr": 3000,
+   "creator": 0,
+   "holders": 4500,
+   "text": [
+    "0.30%",
+    "0.00%",
+    "0.45%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 0,
+   "bankr": 4000,
+   "creator": 6000,
+   "holders": 0,
+   "text": [
+    "0.40%",
+    "0.60%",
+    "0.00%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 1,
+   "bankr": 4000,
+   "creator": 5940,
+   "holders": 60,
+   "text": [
+    "0.40%",
+    "0.5940%",
+    "0.0060%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 20,
+   "bankr": 4000,
+   "creator": 4800,
+   "holders": 1200,
+   "text": [
+    "0.40%",
+    "0.48%",
+    "0.12%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 33,
+   "bankr": 4000,
+   "creator": 4020,
+   "holders": 1980,
+   "text": [
+    "0.40%",
+    "0.4020%",
+    "0.1980%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 50,
+   "bankr": 4000,
+   "creator": 3000,
+   "holders": 3000,
+   "text": [
+    "0.40%",
+    "0.30%",
+    "0.30%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 67,
+   "bankr": 4000,
+   "creator": 1980,
+   "holders": 4020,
+   "text": [
+    "0.40%",
+    "0.1980%",
+    "0.4020%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 99,
+   "bankr": 4000,
+   "creator": 60,
+   "holders": 5940,
+   "text": [
+    "0.40%",
+    "0.0060%",
+    "0.5940%"
+   ]
+  },
+  {
+   "fee": 100,
+   "holderPct": 100,
+   "bankr": 4000,
+   "creator": 0,
+   "holders": 6000,
+   "text": [
+    "0.40%",
+    "0.00%",
+    "0.60%"
+   ]
+  }
+ ],
+ "basketProblem": [
+  {
+   "bps": [],
+   "problem": "Pick at least 2 stocks to continue."
+  },
+  {
+   "bps": [
+    10000
+   ],
+   "problem": "Pick at least 2 stocks to continue."
+  },
+  {
+   "bps": [
+    5000,
+    5000
+   ],
+   "problem": null
+  },
+  {
+   "bps": [
+    5000,
+    4500
+   ],
+   "problem": "Weights add up to 95.00%. They need to total 100%."
+  },
+  {
+   "bps": [
+    9950,
+    50
+   ],
+   "problem": "Every stock needs at least 1%. Raise it or remove the stock."
+  },
+  {
+   "bps": [
+    5000,
+    5001
+   ],
+   "problem": "Weights add up to 100.01%. They need to total 100%."
+  },
+  {
+   "bps": [
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476,
+    476
+   ],
+   "problem": "An index holds at most 20 stocks. Remove some to continue."
+  },
+  {
+   "bps": [
+    3334,
+    3333,
+    3333
+   ],
+   "problem": null
+  },
+  {
+   "bps": [
+    100,
+    9900
+   ],
+   "problem": null
+  },
+  {
+   "bps": [
+    0,
+    10000
+   ],
+   "problem": "Every stock needs at least 1%. Raise it or remove the stock."
+  }
+ ],
+ "nameProblem": [
+  {
+   "name": "",
+   "symbol": "MAG7",
+   "free": true,
+   "problem": "Give your index a name to continue."
+  },
+  {
+   "name": "  ",
+   "symbol": "MAG7",
+   "free": null,
+   "problem": "Give your index a name to continue."
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "",
+   "free": true,
+   "problem": "The ticker needs 2 to 10 letters or digits."
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "M",
+   "free": true,
+   "problem": "The ticker needs 2 to 10 letters or digits."
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "ABCDEFGHIJK",
+   "free": true,
+   "problem": "The ticker needs 2 to 10 letters or digits."
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "mag7",
+   "free": false,
+   "problem": "The ticker MAG7 is taken. Try another."
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "MAG7",
+   "free": null,
+   "problem": null
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "MAG7",
+   "free": true,
+   "problem": null
+  },
+  {
+   "name": "Mag 7",
+   "symbol": "MAG-7",
+   "free": true,
+   "problem": "The ticker needs 2 to 10 letters or digits."
+  }
+ ],
+ "totalText": [
+  {
+   "total": 0,
+   "text": "0.00% (under by 100.00%)"
+  },
+  {
+   "total": 9999,
+   "text": "99.99% (under by 0.01%)"
+  },
+  {
+   "total": 10000,
+   "text": "100.00% ■ fully allocated"
+  },
+  {
+   "total": 10001,
+   "text": "100.01% (over by 0.01%)"
+  },
+  {
+   "total": 12345,
+   "text": "123.45% (over by 23.45%)"
+  },
+  {
+   "total": 9500,
+   "text": "95.00% (under by 5.00%)"
+  }
+ ],
+ "parseUsdc": [
+  {
+   "input": "105",
+   "raw": "105000000"
+  },
+  {
+   "input": "105.5",
+   "raw": "105500000"
+  },
+  {
+   "input": "0.01",
+   "raw": "10000"
+  },
+  {
+   "input": "0.000001",
+   "raw": "1"
+  },
+  {
+   "input": "0.0000001",
+   "raw": "0"
+  },
+  {
+   "input": "1.1234567",
+   "raw": "1123457"
+  },
+  {
+   "input": "",
+   "raw": "0"
+  },
+  {
+   "input": "abc",
+   "raw": "0"
+  },
+  {
+   "input": "0",
+   "raw": "0"
+  },
+  {
+   "input": "-5",
+   "raw": "0"
+  },
+  {
+   "input": "1e3",
+   "raw": "0"
+  },
+  {
+   "input": "1,000",
+   "raw": "0"
+  },
+  {
+   "input": " 7 ",
+   "raw": "0"
+  },
+  {
+   "input": "100.",
+   "raw": "100000000"
+  }
+ ],
+ "createBody": [
+  {
+   "form": {
+    "name": " Chips & Memory ",
+    "symbol": "chips",
+    "components": [
+     {
+      "address": "0xb20000000000000000000078ee7ce2fe4908108c",
+      "bps": 6000
+     },
+     {
+      "address": "0xb200000000000000000000fd2f87532b90095211",
+      "bps": 4000
+     }
+    ],
+    "rebalance": "auto-monthly",
+    "drift": 50,
+    "feeBps": 25,
+    "holderPct": 0,
+    "firstBuyRaw": "105000000"
+   },
+   "body": "{\"name\":\"Chips & Memory\",\"symbol\":\"CHIPS\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6000},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":4000}],\"rebalance\":{\"mode\":\"auto\",\"rule\":\"monthly\",\"driftBps\":0},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"105000000\"},\"fees\":{\"feeBps\":25,\"holderShareBps\":0}}",
+   "quoteCreate": "{\"chain\":\"base\",\"account\":\"0x1111111111111111111111111111111111111111\",\"name\":\"Chips & Memory\",\"symbol\":\"CHIPS\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6000},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":4000}],\"rebalance\":{\"mode\":\"auto\",\"rule\":\"monthly\",\"driftBps\":0},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"105000000\"},\"fees\":{\"feeBps\":25,\"holderShareBps\":0}}",
+   "account": "0x1111111111111111111111111111111111111111"
+  },
+  {
+   "form": {
+    "name": "Mag 7",
+    "symbol": "MAG7",
+    "components": [
+     {
+      "address": "0xb20000000000000000000078ee7ce2fe4908108c",
+      "bps": 6001
+     },
+     {
+      "address": "0xb200000000000000000000fd2f87532b90095211",
+      "bps": 3999
+     }
+    ],
+    "rebalance": "auto-drift",
+    "drift": 70,
+    "feeBps": 50,
+    "holderPct": 25,
+    "firstBuyRaw": "150500000"
+   },
+   "body": "{\"name\":\"Mag 7\",\"symbol\":\"MAG7\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6001},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":3999}],\"rebalance\":{\"mode\":\"auto\",\"rule\":\"drift\",\"driftBps\":7000},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"150500000\"},\"fees\":{\"feeBps\":50,\"holderShareBps\":2500}}",
+   "quoteCreate": "{\"chain\":\"base\",\"account\":\"0x1111111111111111111111111111111111111111\",\"name\":\"Mag 7\",\"symbol\":\"MAG7\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6001},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":3999}],\"rebalance\":{\"mode\":\"auto\",\"rule\":\"drift\",\"driftBps\":7000},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"150500000\"},\"fees\":{\"feeBps\":50,\"holderShareBps\":2500}}",
+   "account": "0x1111111111111111111111111111111111111111"
+  },
+  {
+   "form": {
+    "name": "Ünïcode “quotes”",
+    "symbol": "UNI2",
+    "components": [
+     {
+      "address": "0xb20000000000000000000078ee7ce2fe4908108c",
+      "bps": 6002
+     },
+     {
+      "address": "0xb200000000000000000000fd2f87532b90095211",
+      "bps": 3998
+     }
+    ],
+    "rebalance": "manual",
+    "drift": 50,
+    "feeBps": 75,
+    "holderPct": 50,
+    "firstBuyRaw": "100000000"
+   },
+   "body": "{\"name\":\"Ünïcode “quotes”\",\"symbol\":\"UNI2\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6002},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":3998}],\"rebalance\":{\"mode\":\"manual\",\"rule\":\"none\",\"driftBps\":0},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"100000000\"},\"fees\":{\"feeBps\":75,\"holderShareBps\":5000}}",
+   "quoteCreate": "{\"chain\":\"base\",\"account\":\"0x1111111111111111111111111111111111111111\",\"name\":\"Ünïcode “quotes”\",\"symbol\":\"UNI2\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6002},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":3998}],\"rebalance\":{\"mode\":\"manual\",\"rule\":\"none\",\"driftBps\":0},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"100000000\"},\"fees\":{\"feeBps\":75,\"holderShareBps\":5000}}",
+   "account": "0x1111111111111111111111111111111111111111"
+  },
+  {
+   "form": {
+    "name": "x",
+    "symbol": "XY",
+    "components": [
+     {
+      "address": "0xb20000000000000000000078ee7ce2fe4908108c",
+      "bps": 6003
+     },
+     {
+      "address": "0xb200000000000000000000fd2f87532b90095211",
+      "bps": 3997
+     }
+    ],
+    "rebalance": "off",
+    "drift": 200,
+    "feeBps": 100,
+    "holderPct": 100,
+    "firstBuyRaw": "1000000000000"
+   },
+   "body": "{\"name\":\"x\",\"symbol\":\"XY\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6003},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":3997}],\"rebalance\":{\"mode\":\"off\",\"rule\":\"none\",\"driftBps\":0},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"1000000000000\"},\"fees\":{\"feeBps\":100,\"holderShareBps\":10000}}",
+   "quoteCreate": "{\"chain\":\"base\",\"account\":\"0x1111111111111111111111111111111111111111\",\"name\":\"x\",\"symbol\":\"XY\",\"components\":[{\"address\":\"0xb20000000000000000000078ee7ce2fe4908108c\",\"weightBps\":6003},{\"address\":\"0xb200000000000000000000fd2f87532b90095211\",\"weightBps\":3997}],\"rebalance\":{\"mode\":\"off\",\"rule\":\"none\",\"driftBps\":0},\"firstBuy\":{\"token\":\"stable\",\"amountRaw\":\"1000000000000\"},\"fees\":{\"feeBps\":100,\"holderShareBps\":10000}}",
+   "account": "0x1111111111111111111111111111111111111111"
+  }
+ ],
+ "createLink": [
+  {
+   "params": {
+    "basket": [
+     {
+      "symbol": "NVDAc",
+      "bps": 6000
+     },
+     {
+      "symbol": "MUc",
+      "bps": 4000
+     }
+    ],
+    "name": "Chips & Memory",
+    "symbol": "CHIPS",
+    "rebalance": "auto-drift",
+    "drift": 70,
+    "feeBps": 75,
+    "holderPct": 25,
+    "firstBuy": "150.5",
+    "review": true
+   },
+   "url": "https://inphinity.trade/create?basket=NVDAc%3A6000%2CMUc%3A4000&name=Chips+%26+Memory&symbol=CHIPS&rebalance=auto-drift&drift=70&fee=75&holders=25&firstBuy=150.5&review=1"
+  },
+  {
+   "params": {
+    "basket": [
+     {
+      "symbol": "AAPLc",
+      "bps": 3334
+     },
+     {
+      "symbol": "MSFTc",
+      "bps": 3333
+     },
+     {
+      "symbol": "TSLAc",
+      "bps": 3333
+     }
+    ],
+    "name": "Ünïcode “quotes” + spaces/slash",
+    "symbol": "UNI",
+    "rebalance": "manual",
+    "drift": 50,
+    "feeBps": 50,
+    "holderPct": 0,
+    "firstBuy": "105",
+    "review": true
+   },
+   "url": "https://inphinity.trade/create?basket=AAPLc%3A3334%2CMSFTc%3A3333%2CTSLAc%3A3333&name=%C3%9Cn%C3%AFcode+%E2%80%9Cquotes%E2%80%9D+%2B+spaces%2Fslash&symbol=UNI&rebalance=manual&fee=50&holders=0&firstBuy=105&review=1"
+  },
+  {
+   "params": {
+    "name": "Only a name"
+   },
+   "url": "https://inphinity.trade/create?name=Only+a+name"
+  },
+  {
+   "params": {},
+   "url": "https://inphinity.trade/create"
+  }
+ ],
+ "describeBlocker": [
+  {
+   "blocker": {
+    "code": "SEED_BELOW_FLOOR",
+    "floorUsd": 100,
+    "seedUsd": 49.99
+   },
+   "text": "The first buy must be worth at least $100 (it is $49.99)."
+  },
+  {
+   "blocker": {
+    "code": "SEED_BELOW_FLOOR"
+   },
+   "text": "The first buy must be worth at least $100 (it is $0.00)."
+  },
+  {
+   "blocker": {
+    "code": "INSUFFICIENT_BALANCE",
+    "symbol": "USDC"
+   },
+   "text": "insufficient balance (USDC)"
+  },
+  {
+   "blocker": {
+    "code": "TICKER_TAKEN"
+   },
+   "text": "ticker taken"
+  }
+ ],
+ "geo": [
+  {
+   "cookie": "US-CA",
+   "country": "US",
+   "region": "CA",
+   "restriction": "the US"
+  },
+  {
+   "cookie": "PR",
+   "country": "PR",
+   "region": null,
+   "restriction": "the US"
+  },
+  {
+   "cookie": "GB-ENG",
+   "country": "GB",
+   "region": "ENG",
+   "restriction": "the UK"
+  },
+  {
+   "cookie": "CU",
+   "country": "CU",
+   "region": null,
+   "restriction": "a sanctioned country"
+  },
+  {
+   "cookie": "UA-43",
+   "country": "UA",
+   "region": "43",
+   "restriction": "a sanctioned region"
+  },
+  {
+   "cookie": "UA-30",
+   "country": "UA",
+   "region": "30",
+   "restriction": null
+  },
+  {
+   "cookie": "IN-MH",
+   "country": "IN",
+   "region": "MH",
+   "restriction": null
+  },
+  {
+   "cookie": "in-mh",
+   "country": "in",
+   "region": "mh",
+   "restriction": null
+  },
+  {
+   "cookie": "",
+   "country": null,
+   "region": null,
+   "restriction": null
+  },
+  {
+   "cookie": "DE",
+   "country": "DE",
+   "region": null,
+   "restriction": null
+  },
+  {
+   "cookie": "US",
+   "country": "US",
+   "region": null,
+   "restriction": "the US"
+  },
+  {
+   "cookie": "SY-DI",
+   "country": "SY",
+   "region": "DI",
+   "restriction": "a sanctioned country"
+  }
+ ]
+}

@@ -299,7 +299,6 @@ public enum ErrorText {
 
     public static func friendly(_ error: Error, _ ctx: Context = Context()) -> String {
         if let e = error as? TxError { return e.errorDescription ?? "Something went wrong." }
-        if let e = error as? BankrAPIError { return e.message }
         if let e = error as? RPCError {
             if let r = Bankr.decodeRevert(e.revertData) { return describe(r, ctx) }
             if case .node(_, let m, let data) = e {

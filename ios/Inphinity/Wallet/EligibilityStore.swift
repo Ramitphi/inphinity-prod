@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import InphinityKit
 
-/// The eligibility gate in front of Buy and Create (the web's `useEligibility`, DECISIONS §20 and §46): the location
+/// The eligibility gate in front of Buy and Create (the web's `useEligibility`, DECISIONS §20 and §47): the location
 /// restriction from inphinity.trade's `GET /api/geo` (Vercel's IP geolocation; only the restriction comes back), and
 /// the self-attestation, stored on this device. Sell, Redeem and fee claims never pass through it.
 @MainActor
@@ -16,7 +16,7 @@ final class EligibilityStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        attested = defaults.object(forKey: Eligibility.storageKey) != nil
+        attested = !(defaults.string(forKey: Eligibility.storageKey) ?? "").isEmpty
     }
 
     var gates: (entry: Geo.Gate, exit: Geo.Gate) { Geo.gates(answer, attested: attested) }

@@ -114,7 +114,7 @@ public struct RPCClient: EthReading {
         let body = try JSONEncoder().encode(JSON.object([
             "jsonrpc": .string("2.0"), "id": .number(1), "method": .string(method), "params": .array(params),
         ]))
-        let (data, code) = try await transport.post(url, body: body)
+        let (data, code) = try await transport.post(url, json: body)
         guard (200..<300).contains(code) else { throw RPCError.http(code) }
         guard let reply = try? JSONDecoder().decode(JSON.self, from: data) else { throw RPCError.malformed("not JSON") }
         if let err = reply["error"] {
@@ -175,33 +175,5 @@ public struct RPCClient: EthReading {
             return Log(address: a.lowercased(), topics: (l["topics"]?.array ?? []).compactMap { $0.string.flatMap(Hex.decode) }, data: d)
         }
         return Receipt(transactionHash: hash, status: BigUInt(hex: status) == 1, blockNumber: block, logs: logs)
-    }
-}
-
-extension HTTPTransport {
-    /// Transports that only read (test fakes) don't post.
-    public func post(_ url: URL, body: Data) async throws -> (Data, Int) {
-        throw APIError.transport("POST is not supported by this transport")
-    }
-}
-
-extension URLSessionTransport {
-    public func post(_ url: URL, body: Data) async throws -> (Data, Int) {
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.setValue("application/json", forHTTPHeaderField: "accept")
-        request.timeoutInterval = 30
-        return try await withCheckedThrowingContinuation { continuation in
-            let task = session.dataTask(with: request) { data, response, error in
-                if let error {
-                    continuation.resume(throwing: APIError.transport(error.localizedDescription))
-                    return
-                }
-                continuation.resume(returning: (data ?? Data(), (response as? HTTPURLResponse)?.statusCode ?? 0))
-            }
-            task.resume()
-        }
     }
 }

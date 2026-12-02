@@ -101,7 +101,7 @@ public enum ISODate {
 extension Fmt {
     /// A raw token amount for display, as the web's `units(v, decimals)`.
     public static func tokenUnits(_ v: BigUInt, decimals: Int) -> String {
-        units(Units.double(v, decimals: decimals))
+        units(TokenAmount.double(v, decimals: decimals))
     }
 
     /// A number without trailing zeros, as JavaScript prints it ("1.5", "2").

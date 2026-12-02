@@ -99,20 +99,6 @@ struct EligibilityBox: View {
     }
 }
 
-/// A square checkbox, so the attestation reads like the web's.
-struct CheckboxStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square").font(.title3)
-                configuration.label.multilineTextAlignment(.leading)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(configuration.isOn ? [.isSelected] : [])
-    }
-}
-
 /// On Sell and Redeem in a restricted place: exits stay open, and this says so.
 struct ExitNoticeView: View {
     let gate: Geo.Gate

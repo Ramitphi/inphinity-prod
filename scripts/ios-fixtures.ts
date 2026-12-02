@@ -2,7 +2,7 @@
  * Writes the fixtures the iOS app's InphinityKit tests compare against (ios/InphinityKit/Tests/InphinityKitTests/
  * Fixtures/web-tx.json), generated with the web app's own code: src/lib/bankr.ts (swap, quote, redeem, claim, errors),
  * src/lib/funding.ts (gas buffer, approvals), src/lib/tradecost.ts, src/lib/create-check.ts, src/lib/geo.ts and the
- * ERC-8021 Builder Code suffix from ox. The Swift encoders must give the same bytes (DECISIONS §46).
+ * ERC-8021 Builder Code suffix from ox. The Swift encoders must give the same bytes (DECISIONS §47).
  *
  * Reads Base mainnet for one live stock index (its pool key, a quote and a redeem preview), so the fixtures hold real
  * shapes. Sends nothing, signs nothing, needs no key.

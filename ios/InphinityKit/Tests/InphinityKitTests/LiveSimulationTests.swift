@@ -69,7 +69,7 @@ final class LiveSimulationTests: XCTestCase {
         let buy = RawTx(to: Bankr.universalRouter, data: try Bankr.encodeSwap(key, currencyIn: Bankr.usdc, amountIn: usdcIn, minOut: Bankr.withSlippage(shares, bps: 100), deadline: deadline))
         let usdcFunds = funded(token: Bankr.usdc, balanceSlot: Self.usdcBalances, allowanceSlot: Self.usdcAllowances, amount: usdcIn)
         try await simulate(buy, usdcFunds)
-        print("✓ buy 100 USDC → ≥ \(Units.format(Bankr.withSlippage(shares, bps: 100), decimals: 18)) shares (Swift calldata + Builder Code)")
+        print("✓ buy 100 USDC → ≥ \(TokenAmount.format(Bankr.withSlippage(shares, bps: 100), decimals: 18)) shares (Swift calldata + Builder Code)")
 
         // The slippage guard is enforced: a minimum above the quote reverts.
         let greedy = RawTx(to: Bankr.universalRouter, data: try Bankr.encodeSwap(key, currencyIn: Bankr.usdc, amountIn: usdcIn, minOut: shares.multiplied(by: 2), deadline: deadline))
@@ -85,7 +85,7 @@ final class LiveSimulationTests: XCTestCase {
         let sell = RawTx(to: Bankr.universalRouter, data: try Bankr.encodeSwap(key, currencyIn: vault, amountIn: sellAmount, minOut: Bankr.withSlippage(usdcOut, bps: 100), deadline: deadline))
         let allowanceSlot = (BigUInt(bigEndian: shareSlot) + 1).word!
         try await simulate(sell, funded(token: vault, balanceSlot: shareSlot, allowanceSlot: allowanceSlot, amount: sellAmount))
-        print("✓ sell \(Units.format(sellAmount, decimals: 18)) shares → ≥ \(Units.format(Bankr.withSlippage(usdcOut, bps: 100), decimals: 6)) USDC")
+        print("✓ sell \(TokenAmount.format(sellAmount, decimals: 18)) shares → ≥ \(TokenAmount.format(Bankr.withSlippage(usdcOut, bps: 100), decimals: 6)) USDC")
 
         // Redeem one share for the basket (no approvals).
         let one = BigUInt.pow10(18)

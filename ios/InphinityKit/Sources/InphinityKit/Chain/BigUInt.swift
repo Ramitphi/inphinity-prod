@@ -244,7 +244,7 @@ extension BigUInt: Codable {
 }
 
 /// Decimal amounts with a fixed number of decimals, as viem's `parseUnits` / `formatUnits`.
-public enum Units {
+public enum TokenAmount {
     /// "12.5" with 6 decimals → 12500000. Nil for anything that isn't a plain non-negative decimal or has more decimals
     /// than allowed (the web's `parse` refuses those too, by showing 0).
     public static func parse(_ text: String, decimals: Int) -> BigUInt? {
