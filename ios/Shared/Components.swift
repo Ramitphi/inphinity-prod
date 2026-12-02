@@ -148,3 +148,44 @@ struct Fact: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Cards
+
+/// A raised ledger card: paper face, a 1-point edge, and a hard offset block behind it (no blur), so it reads as an
+/// object on the page in the web's square-cornered style. Pressing pushes it down into its shadow.
+struct LedgerCard: ViewModifier {
+    var pressed = false
+    static let lift: CGFloat = 5
+
+    func body(content: Content) -> some View {
+        let shift = pressed ? Self.lift - 1 : 0
+        content
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.card)
+            .overlay(Rectangle().strokeBorder(Ink.cardEdge, lineWidth: 1))
+            .offset(x: shift, y: shift)
+            .background(
+                Rectangle().fill(Ink.cardShadow).offset(x: Self.lift, y: Self.lift)
+            )
+            .padding(.trailing, Self.lift)
+            .padding(.bottom, Self.lift)
+            .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func ledgerCard(pressed: Bool = false) -> some View { modifier(LedgerCard(pressed: pressed)) }
+}
+
+/// For a NavigationLink or Button whose label is a card: the card sinks while pressed, with a light tap.
+struct LedgerCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .ledgerCard(pressed: configuration.isPressed)
+            .animation(.spring(response: 0.18, dampingFraction: 0.8), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, new in new }
+    }
+}

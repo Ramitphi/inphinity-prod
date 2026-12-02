@@ -20,6 +20,13 @@ enum Ink {
     static let loss = dynamic(light: 0xB3372B, dark: 0xFF7A6B)
     static let lossWash = dynamic(light: 0xF9ECE9, dark: 0x2E1512)
 
+    /// Cards on a page: the page sits back (wash / near-black), the card's face comes forward, and a hard offset
+    /// block under it gives the lift. In dark mode the face is lighter than the page and the block a dark grey.
+    static let canvas = dynamic(light: 0xF4F4F4, dark: 0x050505)
+    static let card = dynamic(light: 0xFFFFFF, dark: 0x161616)
+    static let cardEdge = dynamic(light: 0x0A0A0A, dark: 0x3D3D3D)
+    static let cardShadow = dynamic(light: 0x0A0A0A, dark: 0x2A2A2A)
+
     static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }

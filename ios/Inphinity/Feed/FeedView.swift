@@ -29,12 +29,11 @@ struct FeedView: View {
                 if feed == nil, loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
 
                 ForEach(feed?.items ?? []) { story in
-                    Hairline()
                     StoryCard(story: story, match: FeedMatch.best(for: story.signal, among: store.baskets),
                               change: { store.change($0) }, openSource: { web = WebLink(url: $0) })
+                        .ledgerCard()
                 }
 
-                Hairline()
                 Text("Stories come from company newsrooms and SEC filings, summarised and tagged by a model. \"Opinion\" lines are Inphinity's, never the company's. An index is linked when it holds the story's companies; that is not advice or a recommendation.")
                     .font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
                 ComplianceFooter()
@@ -42,7 +41,8 @@ struct FeedView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
-        .background(Ink.paper)
+        .scrollIndicators(.hidden)
+        .background(Ink.canvas)
         .navigationTitle("Feed")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: IndexRoute.self) { IndexDetailView(address: $0.address) }
@@ -143,7 +143,6 @@ struct StoryCard: View {
                 .buttonStyle(.borderless)
             }
         }
-        .padding(.vertical, 10)
     }
 
     @ViewBuilder
