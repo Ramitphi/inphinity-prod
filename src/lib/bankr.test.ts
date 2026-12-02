@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
-import { BANKR, blockedText, isBankrPool, isStockOnly, normaliseDetail, type IndexDetail } from './bankr'
+import { BANKR, blockedText, decodeRevert, isBankrPool, isStockOnly, normaliseDetail, type IndexDetail } from './bankr'
 
 const CSUITE = '0xfbc906144e4919ec075fe2edec2a18583177eb3f'
 
@@ -51,4 +51,16 @@ describe('isBankrPool', () => {
   test('vault paired with USDC on the Bankr hook', () => expect(isBankrPool(CSUITE, key)).toBe(true))
   test('another hook', () => expect(isBankrPool(CSUITE, { ...key, hooks: '0x0000000000000000000000000000000000000001' })).toBe(false))
   test('pool of another vault', () => expect(isBankrPool('0x4a2f6e708868d503fd6401c24dd13bb44136591f', key)).toBe(false))
+})
+
+describe('decodeRevert', () => {
+  test('MAG7 sell above circulating supply (V4Quoter revert, 2 Dec 2026) unwraps to SellExceedsSupply', () => {
+    // UnexpectedRevertBytes(WrappedError(hook, beforeSwap, SellExceedsSupply(), HookCallFailed()))
+    const data = ('0x6190b2b0' + '0'.repeat(62) + '20' + '0'.repeat(61) + '104'
+      + '90bfb865' + '0'.repeat(24) + '2fd0ba044faa96a9d1b0f010c0dac3f696aa2888' + '575e24b4' + '0'.repeat(56)
+      + '0'.repeat(62) + '80' + '0'.repeat(62) + 'c0'
+      + '0'.repeat(63) + '4' + 'd586ea38' + '0'.repeat(56)
+      + '0'.repeat(63) + '4' + 'a9e35b2f' + '0'.repeat(56) + '0'.repeat(56)) as `0x${string}`
+    expect(decodeRevert(data)).toEqual({ name: 'SellExceedsSupply', args: [] })
+  })
 })
