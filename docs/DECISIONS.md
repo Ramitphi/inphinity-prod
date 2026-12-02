@@ -1959,7 +1959,7 @@ indexer already counts them as trades). Creates, redeems and claims start counti
 added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
 Vercel → Settings → Domains (Ramit).
 
-## 46. First growth campaign on Gifted Stock, verified by our own endpoint (2 Dec 2026; asked by Ramit)
+## 49. First growth campaign on Gifted Stock, verified by our own endpoint (2 Dec 2026; asked by Ramit)
 
 **Why.** Ramit wants a first campaign that brings social traction and gets people to make at least one trade on an
 Inphinity index. Gifted Stock (giftedstock.com) runs partner campaigns on Base: a project sets tasks, funds

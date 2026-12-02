@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 /**
- * Gifted Stock's Partner API task (DECISIONS §46): only Gifted Stock's signed calls are answered when a key is set,
+ * Gifted Stock's Partner API task (DECISIONS §49): only Gifted Stock's signed calls are answered when a key is set,
  * a wallet with a qualifying buy through Inphinity gets 200, anyone else 400 with a one-line message.
  */
 import { beforeEach, describe, expect, test } from 'bun:test'

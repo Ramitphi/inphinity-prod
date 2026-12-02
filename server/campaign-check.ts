@@ -1,5 +1,5 @@
 /**
- * Gifted Stock campaign task: "buy an Inphinity index" (DECISIONS §46). Gifted Stock's Partner API task calls our
+ * Gifted Stock campaign task: "buy an Inphinity index" (DECISIONS §49). Gifted Stock's Partner API task calls our
  * endpoint (api/campaign-check.ts) when a participant presses Verify; we answer 200 (done) or 400 with a message
  * (not yet). Their format is Zealy's: a JSON body with `accounts.wallet` (lowercase) and, when a key is saved in the
  * task, `x-api-key` plus `x-giftedstock-timestamp` and `x-giftedstock-signature` = hex HMAC-SHA256 of

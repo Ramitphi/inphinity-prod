@@ -1,6 +1,6 @@
 /**
  * POST /api/campaign-check[?since=YYYY-MM-DD&minUsd=N] → Gifted Stock's Partner API task for "buy an Inphinity
- * index" (server/campaign-check.ts, DECISIONS §46). 200 when the wallet has a qualifying buy through Inphinity, 400
+ * index" (server/campaign-check.ts, DECISIONS §49). 200 when the wallet has a qualifying buy through Inphinity, 400
  * with a message when not yet. With `GIFTEDSTOCK_TASK_KEY` set (the same key saved in the campaign task), every call
  * must carry a valid signature; anything else gets 401, which Gifted Stock shows as "the API did not answer", never
  * as a failed task. Only POST is exported. A miss also starts a background sync so a fresh buy counts soon.
