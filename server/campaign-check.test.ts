@@ -53,20 +53,29 @@ describe('task settings and wallet', () => {
 describe('POST /api/campaign-check', () => {
   let buys: Record<string, number>
   let misses: number
+  /** A buy the indexer has not stored yet: it lands when the handler catches up. */
+  let pending: number
   const sql = ((_: TemplateStringsArray, ...vals: unknown[]) => Promise.resolve([{ usd: buys[String(vals[0])] ?? null }])) as unknown as Sql
-  const deps = (key: string | null = KEY): Deps => ({ key, sql: () => sql, nowS: () => NOW, afterMiss: () => { misses++ } })
+  const deps = (key: string | null = KEY): Deps => ({ key, sql: () => sql, nowS: () => NOW, catchUp: () => { misses++; if (pending) { buys[W] = pending; pending = 0 } return Promise.resolve() } })
   const req = (raw: string, url = 'https://www.inphinity.trade/api/campaign-check', signed = true) => new Request(url, {
     method: 'POST', body: raw,
     headers: signed ? { 'x-giftedstock-timestamp': String(NOW), 'x-giftedstock-signature': sign(raw), 'x-real-ip': '1.2.3.4' } : { 'x-real-ip': '1.2.3.4' },
   })
-  beforeEach(() => { resetCampaignCheckForTests(); buys = {}; misses = 0 })
+  beforeEach(() => { resetCampaignCheckForTests(); buys = {}; misses = 0; pending = 0 })
 
   test('a wallet that bought through Inphinity is done (200)', async () => {
     buys[W] = 25
     const r = await handle(req(body()), deps())
     expect(r.status).toBe(200)
+    expect(misses).toBe(0)
   })
-  test('a wallet with no buy gets 400 with the message, and a background sync starts', async () => {
+  test('a buy the indexer has not stored yet passes on the first Verify: a miss catches up, then looks again', async () => {
+    pending = 2
+    const r = await handle(req(body()), deps())
+    expect(r.status).toBe(200)
+    expect(misses).toBe(1)
+  })
+  test('a wallet with no buy gets 400 with the message after one catch-up', async () => {
     const r = await handle(req(body()), deps())
     expect(r.status).toBe(400)
     expect(((await r.json()) as { message: string }).message).toContain('inphinity.trade')

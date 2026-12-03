@@ -1989,3 +1989,12 @@ signatures expire after 5 minutes. A miss starts a background sync so a new buy 
 only whether a wallet bought, which is public onchain anyway, and Gifted Stock makes the participant sign before it
 calls us.
 
+**Update, 3 Dec (asked by Ramit after a test wallet failed its first Verify).** A buy at 16:03:30 UTC reached the
+database at 16:05:01, so a Verify in between answered "not yet… up to 15 minutes". A miss now catches the indexer up
+*before* answering: it syncs if the last round is more than 5 s old (instead of 60 s), for up to ~4 s inline (the
+whole wait is capped at 6 s, under Gifted Stock's 10 s timeout), then looks again; what's still pending keeps syncing
+for 20 s in the background. A buy made a few seconds earlier usually passes on the first press; otherwise a second
+press a minute later does. The message now says "Bought just now? Wait a minute, then verify again." Options weighed:
+a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
+wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
+
