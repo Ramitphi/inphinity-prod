@@ -190,6 +190,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~20:30 (15:00, 2 Dec) | **Gifted Stock campaign task endpoint** (asked by Ramit; DECISIONS §49). Read giftedstock.com/campaigns, llms-full.txt, SKILL.md and the Partner API task docs (hosts added to the session allowlist). `POST /api/campaign-check` verifies "bought an Inphinity index" with Gifted Stock's HMAC signature. Tested on a local Postgres filled from the chain: Ramit's wallet 200; with minUsd=200 or since=2026-12-02, 400; a random wallet 400. | this PR |
 | ~21:55 (16:25) | **Campaign check: a miss catches the indexer up before answering** (asked by Ramit; DECISIONS §49 update). His test wallet's buy (tx `0xf4dbb4cb…65a8`, 16:03:30 UTC, Builder Code present) reached the database at 16:05:01; a Verify in between failed. Now a miss syncs (5 s freshness, ~4 s inline, 6 s cap) and re-checks; message says to wait a minute. | this PR |
 
+### Thursday 3 December
+
+| Time IST (UTC) | What | Link |
+|---|---|---|
+| ~03:25 (21:55, 2 Dec) | **DeltaV startup profile filled in** (asked by Ramit). Through the DeltaV MCP connector: one-liner, product, problem, solution, insight, market, competitors, differentiators, traction from `/api/analytics` (2 wallets, 22 trades, ~$358 through Inphinity as of 2 Dec), failed experiments, links, logo (`public/logo.png`) and a 1500×500 banner in the OG card's design. No fundraising, revenue or investor fields (no signal). AGENTS.md now asks agents to prompt Ramit for a weekly DeltaV update after shipping. | https://deltav.monad.xyz/startup/inphinity |
+
 ## Open items
 
 - [ ] WalletConnect on phones (DECISIONS §41): Ramit retries approve → buy with Rainbow on iPhone Safari against the staging preview; if the buy still doesn't show, force-quit Rainbow and reopen it; then decide on fewer confirmations per buy (DECISIONS §41 update)
