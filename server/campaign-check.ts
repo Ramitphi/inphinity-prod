@@ -61,5 +61,5 @@ export async function inphinityBuy(sql: Sql, wallet: string, p: CheckParams): Pr
 export function notYetMessage(p: CheckParams): string {
   const amount = p.minUsd > 1 ? ` of at least $${p.minUsd}` : ''
   const when = p.since ? ` since ${p.since.toISOString().slice(0, 10)}` : ''
-  return `No buy of an index${amount} on inphinity.trade from this wallet${when} yet. Buy one, then verify again: a new buy can take up to 15 minutes to count.`.slice(0, 200)
+  return `No buy of an index${amount} on inphinity.trade from this wallet${when} yet. Bought just now? Wait a minute, then verify again.`.slice(0, 200)
 }

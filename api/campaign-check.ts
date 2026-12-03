@@ -3,7 +3,9 @@
  * index" (server/campaign-check.ts, DECISIONS §49). 200 when the wallet has a qualifying buy through Inphinity, 400
  * with a message when not yet. With `GIFTEDSTOCK_TASK_KEY` set (the same key saved in the campaign task), every call
  * must carry a valid signature; anything else gets 401, which Gifted Stock shows as "the API did not answer", never
- * as a failed task. Only POST is exported. A miss also starts a background sync so a fresh buy counts soon.
+ * as a failed task. Only POST is exported. On a miss the indexer catches up for up to ~4 s before we look again, so a
+ * buy made a few seconds ago usually passes on the first Verify; anything still pending keeps syncing in the
+ * background for 20 s, so a second Verify a minute later passes (DECISIONS §49).
  */
 import { waitUntil } from '@vercel/functions'
 import { db } from '../server/db.js'
@@ -12,7 +14,11 @@ import { maybeSync } from '../server/sync.js'
 import { createLimiter, tooMany } from '../src/lib/ratelimit.js'
 import type { Sql } from '../server/db.js'
 
-export type Deps = { key: string | null; sql: () => Sql; nowS: () => number; afterMiss: (sql: Sql) => void }
+/** `catchUp` brings the indexer up to date (bounded in time; never throws) before a miss is re-checked. */
+export type Deps = { key: string | null; sql: () => Sql; nowS: () => number; catchUp: (sql: Sql) => Promise<unknown> }
+
+/** The longest a miss waits for the indexer before answering (Gifted Stock gives up at 10 s). */
+export const CATCH_UP_WAIT_MS = 6_000
 
 const limiter = createLimiter(300)
 export const resetCampaignCheckForTests = () => limiter.reset()
@@ -33,9 +39,12 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (!wallet) return answer(400, { message: 'Send the wallet as accounts.wallet.' })
   try {
     const sql = deps.sql()
-    const usd = await inphinityBuy(sql, wallet, params)
+    let usd = await inphinityBuy(sql, wallet, params)
+    if (usd === null) {
+      await deps.catchUp(sql)
+      usd = await inphinityBuy(sql, wallet, params)
+    }
     if (usd !== null) return answer(200, { message: 'Done: you bought an index on Inphinity.' })
-    deps.afterMiss(sql)
     return answer(400, { message: notYetMessage(params) })
   } catch (e) {
     console.error(e)
@@ -47,6 +56,12 @@ export const POST = (req: Request) => handle(req, {
   key: process.env.GIFTEDSTOCK_TASK_KEY?.trim() || null,
   sql: db,
   nowS: () => Math.floor(Date.now() / 1000),
-  // Catch up on recent trades in the background, so a buy made just now counts on the next Verify.
-  afterMiss: (sql) => waitUntil(maybeSync(sql, { inlineMs: 0, backgroundMs: 20_000, waitUntil }).then(() => undefined)),
+  // Catch up on recent trades before answering a miss: sync if the last round is over 5 s old (not the usual 60 s),
+  // for up to ~4 s inline, then 20 s in the background. Capped at CATCH_UP_WAIT_MS so Gifted Stock's 10 s timeout is
+  // never hit; a sync still running then carries on under waitUntil.
+  catchUp: (sql) => {
+    const run = maybeSync(sql, { maxAgeMs: 5_000, inlineMs: 4_000, backgroundMs: 20_000, waitUntil })
+    waitUntil(run)
+    return Promise.race([run, new Promise((ok) => setTimeout(ok, CATCH_UP_WAIT_MS))])
+  },
 })
