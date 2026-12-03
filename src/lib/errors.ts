@@ -40,6 +40,9 @@ export function describeRevert({ name, args }: BankrRevert, ctx: ErrorContext = 
       return 'This amount is too small to sell: every token in the basket has to fill. Sell a larger amount.'
     case 'SellTooLarge':
       return 'This sell is too large for the pools right now. Sell less, or redeem for the basket instead (no fee).'
+    case 'SellExceedsSupply':
+      return 'This sell is too large for the index\'s supply: one share always stays in circulation. Sell less, or redeem for the basket.'
+    case 'SellNotOpen': return 'Selling this index hasn\'t opened yet. You can still redeem for the basket.'
     case 'LegBelowMinimum':
       return `This amount is too small for ${token} to fill. Try a larger amount.`
     case 'BuysPaused': return 'Buying this index is paused right now.'

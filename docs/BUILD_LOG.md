@@ -196,6 +196,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 |---|---|---|
 | ~03:25 (21:55, 2 Dec) | **DeltaV startup profile filled in** (asked by Ramit). Through the DeltaV MCP connector: one-liner, product, problem, solution, insight, market, competitors, differentiators, traction from `/api/analytics` (2 wallets, 22 trades, ~$358 through Inphinity as of 2 Dec), failed experiments, links, logo (`public/logo.png`) and a 1500×500 banner in the OG card's design. No fundraising, revenue or investor fields (no signal). AGENTS.md now asks agents to prompt Ramit for a weekly DeltaV update after shipping. | https://deltav.monad.xyz/startup/inphinity |
 
+### Wednesday 2 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~20:35 (15:05) | **Finding: the MAG7 sell simulation failed with `SellExceedsSupply`, not "sell too large".** `scripts/bankr-simulate.ts` sold all ~48.5 shares a 100-USDC buy mints; MAG7 has 43.79 in circulation. The quoter's inner error `0xd586ea38` is `SellExceedsSupply()` from Bankr's IndexVault/IndexLens ABIs (missing from `revertAbi`). By bisection on MAG7 and CSUITE, the hook's sell limit is exactly circulating supply minus 1 share. Fix: the script steps the sell down (×1, ½, ¼, 1/10, 1/20, 1/100) and prints the decoded error for each failed quote, stops early on errors a smaller size can't fix, and redeems at most half the circulating supply. `SellExceedsSupply` and `SellNotOpen` added to `revertAbi` with plain-language messages. Simulation only, no transactions. | this PR |
+
 ## Open items
 
 - [ ] WalletConnect on phones (DECISIONS §41): Ramit retries approve → buy with Rainbow on iPhone Safari against the staging preview; if the buy still doesn't show, force-quit Rainbow and reopen it; then decide on fewer confirmations per buy (DECISIONS §41 update)

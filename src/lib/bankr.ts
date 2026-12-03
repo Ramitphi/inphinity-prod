@@ -394,8 +394,10 @@ export const revertAbi = parseAbi([
   // Not in Bankr's published ABIs (Nov 2026). Selector 0x3b36a5b9 seen in quoter reverts on 23 Nov 2026 when every
   // index reported navStale before the US open; keccak256("PriceStale(address)") matches. The address is a component.
   'error PriceStale(address token)',
-  // IndexVault
+  // IndexVault (also raised through the hook and the lens during a sell)
   'error ZeroShares()',
+  'error SellExceedsSupply()',
+  'error SellNotOpen()',
 ])
 
 export type BankrRevert = { name: string; args: readonly unknown[] }
