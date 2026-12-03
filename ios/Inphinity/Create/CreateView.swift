@@ -1,0 +1,152 @@
+import SwiftUI
+import InphinityKit
+
+/// The Create tab: build your own index in three steps, as on the web (src/pages/Create.tsx). Step 1 is the root of
+/// the tab's NavigationStack; Rules and Review are pushed, so Back and the swipe work as everywhere in iOS.
+/// The rules live in InphinityKit (`CreateDraft`, `CreateRules`), checked against the web's own answers.
+struct CreateView: View {
+    @State private var model = CreateModel()
+    @State private var path: [CreateStep] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            CreateBasketStep(model: model, path: $path)
+                .navigationDestination(for: CreateStep.self) { step in
+                    switch step {
+                    case .basket: CreateBasketStep(model: model, path: $path)
+                    case .rules: CreateRulesStep(model: model, path: $path)
+                    case .review: CreateReviewStep(model: model, path: $path)
+                    }
+                }
+        }
+        .task { await model.loadIfNeeded() }
+        .task(id: model.draft.cleanSymbol) { await model.checkTicker() }
+    }
+}
+
+/// Step 1: tap stocks, set weights, or start from a Mag 7 preset.
+struct CreateBasketStep: View {
+    @Bindable var model: CreateModel
+    @Binding var path: [CreateStep]
+    @State private var presetFailed = false
+
+    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 8)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                CreateStepHeader(step: .basket)
+                Text("Pick tokenized stocks and weights. One transaction deploys your index token on Base, opens its pools and makes your first buy.")
+                    .font(.grotesk(15, relativeTo: .body)).foregroundStyle(Ink.muted)
+
+                if model.creationPaused { Notice(text: "Bankr has paused index creation for now.", kind: .alert) }
+                if let e = model.loadError { Notice(text: e + " Pull to try again.", kind: .alert) }
+
+                presets
+
+                LedgerHeader(title: "Tap stocks to add them", trailing: model.eligible.isEmpty ? nil : "\(model.eligible.count) eligible")
+                if model.isLoading, model.eligible.isEmpty {
+                    ProgressView("Loading the stocks Bankr allows in indexes…").font(.grotesk(14)).frame(maxWidth: .infinity)
+                }
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(model.eligible) { c in
+                        StockTile(component: c, selected: model.draft.contains(c.address)) {
+                            withAnimation(.snappy(duration: 0.2)) { model.draft.toggle(c.address, board: model.board) }
+                        }
+                    }
+                }
+
+                weights
+
+                if model.draft.preset == .mag7Cap, let rows = model.mag7 {
+                    Notice(text: "Live market-cap weights: each stock's Chainlink price on Base × \(Mag7.sourceNote). Total \(Fmt.usdCompact(rows.reduce(0) { $0 + $1.cap })). Rebalancing is set to Manual: Bankr's Auto mode would restore these starting weights, while market caps keep moving. To stay cap-weighted, propose fresh weights (48-hour notice) every month or so.")
+                }
+
+                Text("Bankr allows \(model.eligible.isEmpty ? "a few" : String(model.eligible.count)) tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000: Bankr's measure of how much its pools can trade. Depth 2% on each tile is the largest trade a stock's pool takes at 2% price impact.")
+                    .font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
+                ComplianceFooter()
+            }
+            .padding(16)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .background(Ink.paper)
+        .navigationTitle("Build an index")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await model.load() }
+        .safeAreaInset(edge: .bottom) {
+            StepBar(why: model.draft.picks.isEmpty ? nil : model.basketProblem) {
+                Button("Split equally") { model.draft.splitEqually(board: model.board) }
+                    .buttonStyle(LedgerButtonStyle(solid: false))
+                    .disabled(model.draft.picks.isEmpty)
+                Button("Next: rules →") { path.append(.rules) }
+                    .buttonStyle(LedgerButtonStyle(solid: true))
+                    .disabled(model.basketProblem != nil)
+                    .opacity(model.basketProblem != nil ? 0.45 : 1)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: model.draft.picks.count)
+        .sensoryFeedback(.success, trigger: model.basketProblem == nil) { _, ok in ok }
+        .alert("Not all Mag 7 stocks are eligible on Bankr right now.", isPresented: $presetFailed) { Button("OK", role: .cancel) {} }
+    }
+
+    private var presets: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FieldLabel(text: "Start from a preset")
+            HStack(spacing: 8) {
+                Button {
+                    guard let rows = model.mag7 else { return }
+                    withAnimation(.snappy(duration: 0.2)) { presetFailed = !model.draft.applyMag7Cap(rows, eligible: model.eligible) }
+                } label: {
+                    Label("Mag 7, live market cap", systemImage: "chart.pie")
+                }
+                .disabled(model.mag7 == nil || model.eligible.isEmpty)
+                .accessibilityHint("Weights the seven largest US tech companies by their live market cap")
+
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { model.draft.applyMag7Equal(eligible: model.eligible) }
+                } label: {
+                    Label("Mag 7, equal", systemImage: "equal.square")
+                }
+                .disabled(model.eligible.isEmpty)
+            }
+            .font(.grotesk(14, .medium, relativeTo: .subheadline))
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: 0))
+            .tint(Ink.ink)
+            if model.mag7Error != nil, model.mag7 == nil {
+                Text("Live Mag 7 prices didn't load; the market-cap preset is off for now.")
+                    .font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var weights: some View {
+        if model.draft.picks.isEmpty {
+            Text("Tap stocks above to add them to your basket.").font(.grotesk(14)).foregroundStyle(Ink.muted)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                LedgerHeader(title: "Your basket", trailing: "\(model.draft.picks.count) stocks")
+                BasketBar(parts: model.picked.map { .init(symbol: $0.symbol, bps: model.draft.bps(of: $0.address)) })
+                ForEach(model.picked) { c in
+                    WeightRow(symbol: c.symbol, bps: model.draft.bps(of: c.address),
+                              onStep: { model.draft.step(c.address, by: $0) },
+                              onSet: { model.draft.setWeight(c.address, bps: $0) })
+                }
+                HStack {
+                    Text("TOTAL").font(.grotesk(12, .bold, relativeTo: .caption))
+                    Spacer()
+                    Text(CreateRules.totalText(model.draft.total)).font(.mono(13, .medium, relativeTo: .footnote))
+                        .foregroundStyle(model.draft.total == 10_000 ? Ink.gain : Ink.loss)
+                }
+                .padding(.top, 4)
+                .accessibilityElement(children: .combine)
+                if model.draft.picks.count == 1 { Notice(text: "Pick at least 2 stocks.", kind: .alert) }
+                if model.draft.picks.contains(where: { $0.bps < CreateRules.minWeightBps }) {
+                    Notice(text: "Every stock needs a weight of at least 1%.", kind: .alert)
+                }
+            }
+        }
+    }
+}

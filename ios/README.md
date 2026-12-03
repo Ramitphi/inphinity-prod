@@ -1,9 +1,11 @@
 # Inphinity for iOS (v1)
 
 A native SwiftUI app for Inphinity: the stock indexes on Base, their prices and baskets, the news Feed, a watch-only
-Portfolio, and the iOS showcase: **Home Screen and Lock Screen widgets** and a **Live Activity / Dynamic Island** that
-follows an index's NAV. Read-only: the app holds no keys and signs nothing. Buying, selling, creating and redeeming open
-inphinity.trade in an in-app Safari view. Why it's built this way: `docs/DECISIONS.md` §45.
+Portfolio, a native **Create** tab to design your own index, and the iOS showcase: **Home Screen and Lock Screen
+widgets** and a **Live Activity / Dynamic Island** that follows an index's NAV. The app holds no keys and signs nothing:
+buying, selling and redeeming open inphinity.trade in an in-app Safari view, and Create hands the finished design to
+inphinity.trade's Create page, pre-filled, where your wallet signs. Why it's built this way: `docs/DECISIONS.md` §45
+(the app) and §46 (Create).
 
 ![Intended look, rendered from live data](docs/mock.png)
 
@@ -15,14 +17,16 @@ simulator. Run the app to see the real thing.*
 | Path | What |
 |---|---|
 | `project.yml` | XcodeGen spec: the app target, the widget extension, the local package. The `.xcodeproj` is generated, not committed |
-| `InphinityKit/` | Swift package with no UIKit: API models and client, formatters, NAV / P&L / Feed maths, compliance text. **Unit tests** against saved live responses (`Tests/InphinityKitTests/Fixtures`) |
-| `Inphinity/` | The app: tabs Indexes, Feed, Portfolio, About; index page with Swift Charts; Live Activity controller; fonts and assets |
+| `InphinityKit/` | Swift package with no UIKit: API models and client, formatters, NAV / P&L / Feed maths, compliance text, and the Create rules (`CreateDraft`, `CreateRules`, `BankrAPI`, `Mag7`, `Geo`, `IndexCreating`). **Unit tests** against saved live responses and the web's own answers (`Tests/InphinityKitTests/Fixtures`) |
+| `Inphinity/` | The app: tabs Indexes, Feed, Create, Portfolio, About; index page with Swift Charts; Live Activity controller; fonts and assets |
 | `InphinityWidgets/` | WidgetKit extension: small + Lock Screen widget (index picked via App Intents), medium "top three", the Live Activity UI |
 | `Shared/` | Compiled into both targets: theme (colours, fonts), small views (sparkline, change, basket bar), the Live Activity's attributes, deep links |
 | `docs/` | The HTML mock and its data |
 
-Data comes only from inphinity.trade's public, CDN-cached routes (`/api/indexes`, `/api/index-detail`,
-`/api/nav-history`, `/api/nav-change`, `/api/feed`, `/api/pnl`); the app never calls Bankr or an RPC.
+Data comes from inphinity.trade's public, CDN-cached routes (`/api/indexes`, `/api/index-detail`,
+`/api/nav-history`, `/api/nav-change`, `/api/feed`, `/api/pnl`). The Create tab adds free reads only: Bankr's public API
+(`/indexes/components`, `/indexes/create-config`, `/indexes/ticker`, `/indexes/quote-create`, as the web calls them), the
+Mag 7 Chainlink prices through our `/api/rpc`, and a `HEAD /create` on inphinity.trade to read the location cookie.
 
 ## Build and run on your Mac
 
@@ -45,11 +49,38 @@ Run `xcodegen` again whenever you add or remove files (the project is generated 
 
 ```bash
 cd ios/InphinityKit
-swift test               # 40 tests, no simulator needed (also runs on Linux)
+swift test               # 66 tests, no simulator needed (also runs on Linux)
 ```
 
 They decode real responses saved from www.inphinity.trade on 1 Dec 2026 and check the formatters against the web
-app's `src/lib/format.ts`, the P&L maths against a live position, and the Feed's index matching.
+app's `src/lib/format.ts`, the P&L maths against a live position, and the Feed's index matching. The Create tests compare
+the Swift rules with the web's own answers in `Fixtures/create-web.json` (equal splits, Mag 7 cap weights to the bps,
+validation messages, the fee split, first-buy parsing, blocker text, geo rules, the request JSON and the hand-off URL),
+and decode Bankr answers saved on 2 Dec 2026. After changing any of `src/lib/create-form.ts`, `mag7.ts`, `geo.ts` or
+`describeBlocker`, regenerate the fixture and run the tests again:
+
+```bash
+bun scripts/ios-create-fixtures.ts   # from the repo root
+```
+
+On Linux without a toolchain: `docker run --rm -v "$PWD":/pkg -w /pkg swift:6.0-noble swift test` in `InphinityKit`.
+
+### Try the Create tab on a simulator
+
+1. Run the app (above) and open **Create**. The stock tiles load from Bankr; each shows its pool depth at 2%.
+2. **Basket:** tap tiles, or **Mag 7, live market cap** (weights from live Chainlink prices × shares outstanding;
+   rebalancing switches to Manual) or **Mag 7, equal**. Adjust weights with − / + (1%), by typing a percent, or with
+   VoiceOver (swipe up or down on a weight). Next stays off until there are 2–20 stocks, each ≥ 1%, totalling 100%;
+   the bar says why.
+3. **Rules:** name and ticker (checked on Bankr 0.4 s after you stop typing), rebalancing (drift slider for "when a
+   weight drifts"), the index fee and holders' share, with the Bankr / you / holders split.
+4. **Review:** the summary, the first buy (Bankr's floor, $100 today), and Bankr's quote if a wallet is watched in
+   Portfolio (tokens you get, and blockers in plain words; a watched wallet without USDC shows a balance note, which
+   doesn't stop a hand-off). Then the eligibility box: a location from inphinity.trade (a simulator on a US network is
+   blocked, as the website would be; use a VPN outside the US/UK to try the rest) and the attestation.
+5. **Create onchain** opens inphinity.trade's Create page in Safari View with everything filled in and on its Review
+   step (`/create?basket=…&review=1`). Connect a wallet there to sign; the website checks location, eligibility and
+   Bankr's transaction again. Nothing is sent onchain by the app.
 
 ### See the widgets
 
@@ -94,8 +125,12 @@ app's `src/lib/format.ts`, the P&L maths against a live position, and the Feed's
 - **Age rating:** the Disclosures say users must be 18 or older, so pick the highest age rating App Store Connect
   offers when you fill in the questionnaire, and say 18+ in the description.
 - **Privacy label:** "Data Not Collected": the app sends no analytics, and a watched wallet address stays on the
-  device (sent only to inphinity.trade to read public positions). Camera use is for QR scanning only (the purpose
-  string says so).
+  device (sent to inphinity.trade to read public positions, and to Bankr's public API for a Create quote). The Create
+  tab reads an approximate country from inphinity.trade (IP-based, not stored off the device). Camera use is for QR
+  scanning only (the purpose string says so). Re-check the label answers with this in mind before submitting.
+- **Create tab (guideline 3.1.5):** the app designs an index and hands it to the website; it does not sign or send
+  transactions, so the review notes can still say "the app does not facilitate transactions; creating happens on our
+  website from the user's own wallet". This changes when the wallet work signs in the app (DECISIONS §46).
 - **Wording:** keep the footer and Disclosures (`InphinityKit/Sources/InphinityKit/Compliance.swift`). Never imply
   endorsement by Coinbase, Base, Bankr, Apple or any company, or rights in the companies. Screenshots must not show
   company logos.
@@ -119,4 +154,6 @@ The app icon is `public/logo.png` scaled to 1024 px; swap in a vector export bef
   mode), but the SwiftUI app and widget code was only syntax-checked, never compiled against the iOS SDK, and
   `xcodegen` was not run. Expect a few small fixes on the first Xcode build.
 - Live Activity updates only while the app is open (no push server yet).
+- Create hands off to the website: the app can't sign yet, and Safari View doesn't share Safari's storage, so the
+  website asks for the attestation again. The Create tab was syntax-checked only (no iOS SDK in the session).
 - No ENS names in Portfolio; no creator fees; English only; iPhone only.
