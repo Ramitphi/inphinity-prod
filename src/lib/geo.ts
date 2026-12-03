@@ -77,3 +77,15 @@ export function gates(geo: { country?: string, region?: string }, attested: bool
     exit: { ok: true, blocked, unknown, needsAttestation: false },
   }
 }
+
+/**
+ * The answer of `GET /api/geo` (api/geo.ts) for the iOS app, which has no middleware cookie: the restriction derived
+ * from Vercel's geolocation request headers, and whether there was a country at all. The country itself is not sent.
+ */
+export type GeoAnswer = { blocked: string | null; unknown: boolean }
+
+export function geoAnswer(headers: Headers): GeoAnswer {
+  const country = headers.get('x-vercel-ip-country')?.trim()
+  const region = headers.get('x-vercel-ip-country-region')?.trim()
+  return { blocked: restriction(country, region), unknown: !country }
+}

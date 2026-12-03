@@ -1,11 +1,13 @@
 import SwiftUI
 import InphinityKit
 
-/// The Portfolio tab, watch-only: a wallet address the user pastes or scans, kept on this device
-/// (UserDefaults; DECISIONS §45), and its index positions with average-cost P&L from `/api/pnl`. Nothing is signed.
+/// The Portfolio tab: the connected wallet's index positions (DECISIONS §46), or, with no wallet connected, a
+/// watch-only address the user pastes or scans, kept on this device (UserDefaults; DECISIONS §45). Positions and
+/// average-cost P&L come from `/api/pnl`; the connected wallet also gets its creator fees and a claim.
 struct PortfolioView: View {
     @Environment(IndexStore.self) private var store
-    @AppStorage("portfolio.wallet") private var wallet = ""
+    @Environment(WalletStore.self) private var wallet
+    @AppStorage("portfolio.wallet") private var watched = ""
     @State private var pnl: PnlResponse?
     @State private var error: String?
     @State private var loading = false
@@ -14,10 +16,17 @@ struct PortfolioView: View {
 
     var body: some View {
         Group {
-            if let address = Address.normalized(wallet) {
+            if let address = wallet.account ?? Address.normalized(watched) {
                 positions(address)
             } else {
-                WalletEntryView { wallet = $0 }
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        WalletBar()
+                        Text("Or watch any wallet without connecting:").font(.grotesk(13, relativeTo: .footnote)).foregroundStyle(Ink.muted)
+                    }
+                    .padding(16)
+                    WalletEntryView { watched = $0 }
+                }
             }
         }
         .background(Ink.paper)
@@ -33,6 +42,9 @@ struct PortfolioView: View {
         let totals = PnlMath.totals(valued)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if wallet.isConnected {
+                    WalletBar()
+                } else {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("WATCHING").font(.grotesk(11, .bold, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Ink.muted)
@@ -41,13 +53,15 @@ struct PortfolioView: View {
                     }
                     Spacer()
                     Menu {
-                        Button("Change wallet", systemImage: "arrow.left.arrow.right") { wallet = ""; pnl = nil }
+                        Button("Connect a wallet", systemImage: "link") { self.wallet.connect() }
+                        Button("Change wallet", systemImage: "arrow.left.arrow.right") { watched = ""; pnl = nil }
                         Button("View on Basescan", systemImage: "safari") { web = WebLink(url: Inphinity.explorerAddress(address)) }
-                        Button("Forget this wallet", systemImage: "trash", role: .destructive) { wallet = ""; pnl = nil }
+                        Button("Forget this wallet", systemImage: "trash", role: .destructive) { watched = ""; pnl = nil }
                     } label: {
                         Image(systemName: "ellipsis.circle").font(.title3)
                     }
                     .accessibilityLabel("Wallet options")
+                }
                 }
 
                 // Totals
@@ -68,6 +82,8 @@ struct PortfolioView: View {
                 }
                 if let error { Notice(text: "Could not load positions: \(error). Pull to try again.", kind: .alert) }
 
+                if wallet.account == address { CreatorFeesCard(account: address) }
+
                 LedgerHeader(title: "Holdings", trailing: pnl.map { _ in "\(valued.count)" })
                 if loading, pnl == nil { ProgressView().frame(maxWidth: .infinity) }
                 if let pnl, valued.isEmpty {
@@ -80,11 +96,11 @@ struct PortfolioView: View {
                 }
 
                 Button { web = WebLink(url: Inphinity.portfolioPage) } label: {
-                    Label("Manage on inphinity.trade", systemImage: "arrow.up.right.square")
+                    Label("Open on inphinity.trade", systemImage: "arrow.up.right.square")
                 }
                 .buttonStyle(LedgerButtonStyle(solid: false))
 
-                Text("Watch-only: this app can't move funds. P&L uses average cost, read from the wallet's trades on Base: the USDC paid or received\(totals.estimated ? "; * marks moves not paid in USDC, valued at NAV at the time" : ""). A position whose history is incomplete shows no P&L. The address stays on this device and is sent only to inphinity.trade to read its public positions.")
+                Text("\(wallet.isConnected ? "Open an index to sell or redeem; your wallet app signs every transaction." : "Watch-only: connect a wallet to trade.") P&L uses average cost, read from the wallet's trades on Base: the USDC paid or received\(totals.estimated ? "; * marks moves not paid in USDC, valued at NAV at the time" : ""). A position whose history is incomplete shows no P&L. The address stays on this device and is sent only to inphinity.trade to read its public positions.")
                     .font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
                 ComplianceFooter()
             }

@@ -10,7 +10,7 @@ struct AboutView: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Inphinity").font(.grotesk(28, .bold, relativeTo: .largeTitle))
-                    Text("Indexes of tokenized stocks on Base. This app shows prices, baskets, news and a wallet's positions; trading happens on inphinity.trade from your own wallet.")
+                    Text("Indexes of tokenized stocks on Base. Prices, baskets, news and positions; buy, sell, redeem and create from your own wallet, which signs every transaction. The app holds no keys.")
                         .font(.grotesk(15, relativeTo: .body)).foregroundStyle(Ink.muted)
                 }
                 Notice(text: Compliance.footer)
