@@ -55,17 +55,25 @@ struct LedgerHeader: View {
     }
 }
 
-/// A square-cornered button style: solid signal blue, or outlined in ink.
+/// A square-cornered button style: solid signal blue (spends money or commits), solid ink, or outlined in ink.
 struct LedgerButtonStyle: ButtonStyle {
     var solid = true
+    var ink = false
+    var height: CGFloat = 48
+    @Environment(\.isEnabled) private var enabled
+
     func makeBody(configuration: Configuration) -> some View {
+        let fill: Color = solid ? Ink.signal : ink ? Ink.ink : .clear
+        let text: Color = solid ? Ink.onSignal : ink ? Ink.paper : Ink.ink
         configuration.label
             .font(.grotesk(16, .bold, relativeTo: .headline))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(solid ? Ink.onSignal : Ink.ink)
-            .background(solid ? Ink.signal : Color.clear)
-            .overlay(Rectangle().stroke(solid ? Color.clear : Ink.ink, lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .foregroundStyle(text)
+            .background(fill)
+            .overlay(Rectangle().strokeBorder(solid ? .clear : Ink.ink, style: StrokeStyle(lineWidth: 1, dash: enabled ? [] : [4, 3])))
+            .opacity(configuration.isPressed ? 0.75 : enabled || !solid ? 1 : 0.45)
             .contentShape(Rectangle())
     }
 }

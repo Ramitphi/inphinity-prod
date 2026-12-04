@@ -30,20 +30,19 @@ extension EnvironmentValues {
 struct CreateStepHeader: View {
     let step: CreateStep
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("STEP \(step.rawValue) OF 3").font(.grotesk(11, .bold, relativeTo: .caption2)).tracking(0.8).foregroundStyle(Ink.muted)
-            HStack(spacing: 4) {
-                ForEach(CreateStep.allCases, id: \.self) { s in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Rectangle().fill(s.rawValue <= step.rawValue ? Ink.signal : Ink.wash).frame(height: 3)
-                        Text("\(s.rawValue) · \(s.title)")
-                            .font(.grotesk(12, s == step ? .bold : .regular, relativeTo: .caption))
-                            .foregroundStyle(s == step ? Ink.ink : Ink.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+        // One line of three boxes (design canvas D7): done and current in ink, the rest outlined.
+        HStack(spacing: 0) {
+            ForEach(CreateStep.allCases, id: \.self) { s in
+                let on = s.rawValue <= step.rawValue
+                Text("\(s.rawValue) · \(s.title)")
+                    .font(.grotesk(13, s == step ? .bold : .medium, relativeTo: .footnote))
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .foregroundStyle(on ? Ink.paper : Ink.muted)
+                    .background(on ? Ink.ink : Ink.paper)
+                    .overlay(alignment: .trailing) { if s != .review { Rectangle().fill(on ? Ink.paper.opacity(0.4) : Ink.ink).frame(width: 1) } }
             }
         }
+        .overlay(Rectangle().strokeBorder(Ink.ink, lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(step.rawValue) of 3, \(step.title)")
     }
@@ -76,18 +75,19 @@ struct StockTile: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(Fmt.ticker(component.symbol)).font(.mono(16, .bold, relativeTo: .headline))
-                    Spacer(minLength: 0)
-                    Image(systemName: selected ? "checkmark.square.fill" : "plus.square").font(.system(size: 14))
-                }
-                Text(CreateRules.shortName(component.name)).font(.grotesk(12, relativeTo: .caption)).lineLimit(1)
-                Text("Depth 2% \(Fmt.usdCompact(component.depth2PctUsd))").font(.mono(10, relativeTo: .caption2)).lineLimit(1)
-                    .opacity(0.8)
+                Text(Fmt.ticker(component.symbol)).font(.mono(15, .bold, relativeTo: .headline))
+                Text(CreateRules.shortName(component.name)).font(.grotesk(11, relativeTo: .caption)).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(Fmt.usdCompact(component.depth2PctUsd)).font(.mono(10, relativeTo: .caption2)).lineLimit(1).opacity(0.75)
             }
+            .minimumScaleFactor(0.8)
             .foregroundStyle(selected ? Ink.paper : Ink.ink)
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+            .padding(8)
+            .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: selected ? "checkmark" : "plus").font(.system(size: 11, weight: .bold)).padding(6)
+                    .foregroundStyle(selected ? Ink.paper : Ink.muted)
+            }
             .background(selected ? Ink.ink : Ink.card)
             .overlay(Rectangle().strokeBorder(Ink.ink, lineWidth: 1))
             .contentShape(Rectangle())

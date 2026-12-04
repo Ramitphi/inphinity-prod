@@ -31,6 +31,31 @@ enum Ink {
     static let cardEdge = dynamic(light: 0x0A0A0A, dark: 0x3D3D3D)
     static let cardShadow = dynamic(light: 0x0A0A0A, dark: 0x2A2A2A)
 
+    /// Hairlines under the nav bar and in menus.
+    static let hair = dynamic(light: 0xD6D6D6, dark: 0x2E2E2E)
+    /// Text on a distribution-bar segment: always dark, since every segment is a light grey (web DECISIONS §32).
+    static let barText = Color(UIColor(hex: 0x0A0A0A))
+
+    /// A distribution bar's segment `i` of `n` (largest first): grey to white in light mode, mid grey to light grey in
+    /// dark mode. Never ink, which is kept for actions and selected states (web DECISIONS §32).
+    static func tone(_ i: Int, of n: Int) -> Color {
+        let t = n <= 1 ? 1.0 : Double(i) / Double(n - 1)
+        return Color(UIColor { tc in
+            let (a, b): (CGFloat, CGFloat) = tc.userInterfaceStyle == .dark ? (0x5C / 255, 0xD9 / 255) : (0xA8 / 255, 1)
+            return UIColor(white: a + (b - a) * CGFloat(t), alpha: 1)
+        })
+    }
+
+    /// The basket map's block `i` of `n` (largest first): ink down to paper in light mode, the reverse in dark mode,
+    /// with white text on the dark half and ink text on the light half (the web's basket map).
+    static func mapShade(_ i: Int, of n: Int) -> (fill: Color, text: Color) {
+        let t = n <= 1 ? 0.0 : CGFloat(i) / CGFloat(n - 1)
+        func level(_ dark: Bool) -> CGFloat { dark ? (242 - 202 * t) / 255 : (10 + 235 * t) / 255 }
+        let fill = Color(UIColor { UIColor(white: level($0.userInterfaceStyle == .dark), alpha: 1) })
+        let text = Color(UIColor { level($0.userInterfaceStyle == .dark) < 115 / 255 ? .white : UIColor(hex: 0x0A0A0A) })
+        return (fill, text)
+    }
+
     static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }

@@ -1,13 +1,16 @@
 import SwiftUI
 import InphinityKit
 
-/// Buy, sell or redeem an index from the connected wallet: the web's Trade box (src/components/Trade.tsx) made native.
+/// Buy, sell or redeem an index from the connected wallet (design canvas D4): the web's Trade box
+/// (src/components/Trade.tsx) made native — side, amount with quick picks, where the money goes, the numbers, one button.
 /// InphinityKit plans the steps (exact Permit2 approvals, a fresh V4Quoter quote, 1% slippage) and sends each one
 /// simulated first, with the Builder Code and gas = estimate + 35%. Buy needs the eligibility gate; Sell and Redeem
 /// are open everywhere.
 struct TradeSheet: View {
     let detail: IndexDetail
     var initialSide: Trade.Side = .buy
+    /// Dollars to pre-fill for a buy (the index page's buy bar, or the Feed's bet).
+    var initialAmount: String? = nil
 
     @Environment(WalletStore.self) private var wallet
     @Environment(EligibilityStore.self) private var eligibility
@@ -60,11 +63,8 @@ struct TradeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("Side", selection: $side) {
-                        ForEach(Trade.Side.allCases) { Text($0.rawValue.capitalized).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(flow.busy)
+                    LedgerSegments(selection: $side, options: Trade.Side.allCases.map { ($0, $0.rawValue.capitalized) })
+                        .disabled(flow.busy)
 
                     if let success { successView(success) } else { form }
                     ComplianceFooter()
@@ -72,12 +72,17 @@ struct TradeSheet: View {
                 .padding(16)
             }
             .background(Ink.paper)
-            .navigationTitle(detail.symbol)
+            .navigationTitle("\(side.rawValue.capitalized) \(detail.symbol)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() }.disabled(flow.busy) } }
             .interactiveDismissDisabled(flow.busy)
         }
-        .onAppear { side = initialSide }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .onAppear {
+            side = initialSide
+            if initialSide == .buy, let initialAmount, amountText.isEmpty { amountText = initialAmount }
+        }
         .onChange(of: side) { _, _ in amountText = ""; quote = nil; preview = nil; quoteError = nil; success = nil; flow.reset() }
         .task(id: "\(side)-\(wallet.account ?? "")") { await loadBalance() }
         .task(id: "\(side)-\(amountText)") { await refreshQuote() }
@@ -90,8 +95,9 @@ struct TradeSheet: View {
             Text(side == .buy ? "You pay" : "\(detail.symbol) to \(side.rawValue)").font(.grotesk(13, .medium, relativeTo: .footnote))
             Spacer()
             if let balance {
-                Button("Balance \(Fmt.tokenUnits(balance, decimals: decimals))") { amountText = TokenAmount.format(balance, decimals: decimals) }
-                    .font(.mono(13)).disabled(flow.inFlow)
+                Text("Balance \(Fmt.tokenUnits(balance, decimals: decimals))").font(.mono(12)).foregroundStyle(Ink.muted)
+                Button("Max") { amountText = TokenAmount.format(balance, decimals: decimals) }
+                    .font(.grotesk(13, .bold, relativeTo: .footnote)).underline().disabled(flow.inFlow)
             }
         }
         HStack {
@@ -106,9 +112,9 @@ struct TradeSheet: View {
         .overlay(Rectangle().stroke(tooMuch || belowMin ? Ink.loss : Ink.ink, lineWidth: 1))
 
         if side == .buy {
-            HStack {
-                ForEach([25, 50, 100, 250], id: \.self) { q in
-                    Button("$\(q)") { amountText = String(q) }.buttonStyle(LedgerButtonStyle(solid: amountText == String(q))).disabled(flow.inFlow)
+            HStack(spacing: 6) {
+                ForEach(BuyBar.amounts, id: \.self) { q in
+                    Button("$\(q)") { amountText = String(q) }.buttonStyle(ChipStyle(on: amountText == String(q), height: 38)).disabled(flow.inFlow)
                 }
             }
         }
@@ -120,6 +126,14 @@ struct TradeSheet: View {
             hint("Minimum buy: \(shown). Smaller buys can't fill every stock in the basket.", bad: belowMin)
         }
 
+        if side == .buy, let usd = Double(amountText), usd > 0 {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Where it goes").font(.grotesk(13, .bold, relativeTo: .footnote))
+                BasketBar(parts: detail.components.filter { $0.targetBps > 0 }.sorted { $0.targetBps > $1.targetBps }.map {
+                    .init(symbol: $0.symbol, bps: $0.targetBps, note: Fmt.usd(usd * Double($0.targetBps) / 10_000))
+                }, height: 40)
+            }
+        }
         if side != .redeem, let q = quote, !amount.isZero, !belowMin {
             fact("You get (about)", side == .buy ? "\(Fmt.tokenUnits(q, decimals: 18)) \(detail.symbol)" : "\(Fmt.tokenUnits(q, decimals: 6)) USDC")
             fact("Cost vs NAV", cost.map { Fmt.pct(-$0) } ?? "—")
@@ -188,11 +202,7 @@ struct TradeSheet: View {
         Text(text).font(.grotesk(12, relativeTo: .caption)).foregroundStyle(bad ? Ink.loss : Ink.muted)
     }
 
-    private func fact(_ k: String, _ v: String) -> some View {
-        HStack { Text(k).foregroundStyle(Ink.muted); Spacer(); Text(v).font(.mono(14)) }
-            .font(.grotesk(14, relativeTo: .subheadline))
-            .accessibilityElement(children: .combine)
-    }
+    private func fact(_ k: String, _ v: String) -> some View { KVRow(key: k, value: v) }
 
     @ViewBuilder private func successView(_ rows: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {

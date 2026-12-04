@@ -7,6 +7,7 @@ import InphinityKit
 struct CreateView: View {
     @State private var model = CreateModel()
     @State private var path: [CreateStep] = []
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -21,6 +22,28 @@ struct CreateView: View {
         }
         .task { await model.loadIfNeeded() }
         .task(id: model.draft.cleanSymbol) { await model.checkTicker() }
+        // A basket handed over from the Feed, Stocks or an index card lands on step 1 once the stocks have loaded.
+        .onChange(of: router.createHandoff) { _, _ in applyHandoff() }
+        .onChange(of: model.eligible.count) { _, _ in applyHandoff() }
+        .onAppear { applyHandoff() }
+    }
+
+    private func applyHandoff() {
+        guard let h = router.createHandoff, !model.eligible.isEmpty else { return }
+        router.createHandoff = nil
+        let bySymbol = Dictionary(model.eligible.map { ($0.symbol.lowercased(), $0.address) }, uniquingKeysWith: { a, _ in a })
+        let picks = h.weights.compactMap { w in bySymbol[w.symbol.lowercased()].map { Pick(address: $0, bps: w.bps) } }
+        guard !picks.isEmpty else { return }
+        var d = model.draft
+        d.picks = picks
+        d.preset = nil
+        // One stock from the Stocks tab is a start, not a basket: weights stay for the user to set.
+        if picks.count == 1 { d.picks = [Pick(address: picks[0].address, bps: 10_000)] }
+        if let n = h.name { d.name = String(n.prefix(CreateRules.nameMax)) }
+        if let s = h.symbol { d.symbol = CreateRules.cleanTicker(s) }
+        if let f = h.firstBuyUsd { d.firstBuy = String(Int(f.rounded(.up))) }
+        model.draft = d
+        path = []
     }
 }
 
@@ -30,7 +53,7 @@ struct CreateBasketStep: View {
     @Binding var path: [CreateStep]
     @State private var presetFailed = false
 
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 8)]
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
 
     var body: some View {
         ScrollView {
@@ -48,7 +71,7 @@ struct CreateBasketStep: View {
                 if model.isLoading, model.eligible.isEmpty {
                     ProgressView("Loading the stocks Bankr allows in indexes…").font(.grotesk(14)).frame(maxWidth: .infinity)
                 }
-                LazyVGrid(columns: columns, spacing: 8) {
+                LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(model.eligible) { c in
                         StockTile(component: c, selected: model.draft.contains(c.address)) {
                             withAnimation(.snappy(duration: 0.2)) { model.draft.toggle(c.address, board: model.board) }
@@ -99,7 +122,7 @@ struct CreateBasketStep: View {
                     guard let rows = model.mag7 else { return }
                     withAnimation(.snappy(duration: 0.2)) { presetFailed = !model.draft.applyMag7Cap(rows, eligible: model.eligible) }
                 } label: {
-                    Label("Mag 7, live market cap", systemImage: "chart.pie")
+                    Text("Mag 7 · market cap")
                 }
                 .disabled(model.mag7 == nil || model.eligible.isEmpty)
                 .accessibilityHint("Weights the seven largest US tech companies by their live market cap")
@@ -107,14 +130,11 @@ struct CreateBasketStep: View {
                 Button {
                     withAnimation(.snappy(duration: 0.2)) { model.draft.applyMag7Equal(eligible: model.eligible) }
                 } label: {
-                    Label("Mag 7, equal", systemImage: "equal.square")
+                    Text("Mag 7 · equal")
                 }
                 .disabled(model.eligible.isEmpty)
             }
-            .font(.grotesk(14, .medium, relativeTo: .subheadline))
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.roundedRectangle(radius: 0))
-            .tint(Ink.ink)
+            .buttonStyle(ChipStyle(on: false, height: 38))
             if model.mag7Error != nil, model.mag7 == nil {
                 Text("Live Mag 7 prices didn't load; the market-cap preset is off for now.")
                     .font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)

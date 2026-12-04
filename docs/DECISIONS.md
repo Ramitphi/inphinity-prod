@@ -2250,3 +2250,51 @@ index-token trades the user signs. Have counsel confirm before submitting; the r
 - **No batching, no paymaster**, as on the web (§40). **No analytics** added: the app still sends none.
 - Found while testing: `scripts/bankr-simulate.ts` fails on MAG7 today because it sells back the whole 100-USDC buy in
   one go (the V4Quoter reverts); the Swift live test sells a tenth. Not changed here (web script; separate fix).
+
+## 48. iOS in step with the website: design canvas row D, built in SwiftUI (5 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (4 Dec): the iOS app should match the website's design and be made for the phone. The plan was drawn
+first as row D of the design canvas (13 phone boards, light, plus two dark for reference); Ramit approved it ("that's
+what I was looking for … from the UI part, you can make exact same what you have laid out on canvas") and asked for a
+theme switch at the top that starts from the phone's own setting.
+
+**Answers that set the scope.** Feed Buy / Create work in the app (yes); About moves to the ••• menu and a Stocks tab
+takes its place; every screen supports both light and dark.
+
+**What changed, screen by screen.**
+
+- **Top bar on every tab:** the `Inphinity▪` wordmark, a one-tap sun / moon that flips to the other theme, and a •••
+  menu (About & disclosures, Appearance, Widgets, wallet, version). Appearance defaults to Match iPhone, so the app
+  opens in the phone's theme; touching and holding the sun / moon goes back to Match iPhone.
+- **Indexes (D1):** a card per index with NAV per token large, the 24h chip, a 48-hour line, the grey % bar and two
+  buttons (What's inside, Buy — Buy opens the index with the buy sheet); a last card to build your own.
+- **Index page (D2–D3):** the tab bar hides and a buy bar takes its place ($25 / $50 / $100 / $250 and "Buy $50 of X");
+  the boxed chart with Hour / Day / Week, dotted fill and a drag reader; the basket as a map in ink-to-paper shades;
+  four facts as big words; "About this index" and "Weights, prices and how it works" as pushed pages; Sell · Redeem
+  as one line. Bell (Live Activity) and share in the top bar.
+- **Trade sheet (D4):** segmented Buy / Sell / Redeem, amount with Balance and Max, quick amounts, "Where it goes" (the
+  basket bar with the dollars per stock), the numbers as key-value rows, one button. Opens with an amount pre-filled.
+- **Feed (D5–D6):** rules in one line with Edit rules (four chip questions), Moves / Maybe / News with counts, a card
+  per story with the move under it, skip with undo, folded off-interest stories, the disclaimer.
+- **Create (D7):** one-line step strip, a four-column stock grid, chip presets; takes a basket handed over from the
+  Feed or the Stocks tab.
+- **Portfolio (D9–D10):** the total large, P&L chips, where the money sits, USDC ready to invest, a card per holding
+  with Buy / Sell / Redeem; a connect-or-watch screen when no wallet is connected.
+- **Stocks (D8, new):** every stock Bankr allows in an index, its 2% depth, which indexes hold it, and Build.
+
+**Functionality the design needed (flagged to Ramit).**
+
+| Change | Why | What it leaves out |
+|---|---|---|
+| The Feed's rule engine ported to Swift (`InphinityKit/Mandate.swift` from `src/lib/mandate.ts` + `feed-order.ts`), tested against the web's own answers (`scripts/ios-mandate-fixtures.ts` → `mandate-web.json`, `MandateTests`) | The Feed cards need a proposal per story; iOS had none | The AI pick (and its confidence squares), the source interleave and "N more from …": the app shows the rules' proposal, as the site does when the AI picks fail |
+| Rules stored on the phone (`feedMandate` in UserDefaults) | Same as the site's local storage | Not synced with the site |
+| Feed Buy and Create act in the app | Ramit: yes | — |
+| Tab bar hidden on the index page | The buy bar needs the bottom edge | Back to switch tabs |
+| About in the ••• menu, Stocks tab added | Ramit's answer | — |
+
+**Options weighed: where the theme switch lives.** A three-way picker in the menu only (hidden, two taps); a one-tap
+toggle plus the picker in the menu (chosen: the common case is one tap, Match iPhone stays one touch-and-hold away);
+a segmented control on a settings screen (the app has none).
+
+**Not verified in the session.** No Swift toolchain here (the swift Docker image can't be pulled), so nothing was
+compiled. Ramit: `cd ios && xcodegen && open Inphinity.xcodeproj`, build, and `cd ios/InphinityKit && swift test`.

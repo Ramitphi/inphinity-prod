@@ -197,6 +197,12 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~20:30 (15:00) | **iOS: connect a wallet and trade in the app** (asked by Ramit; DECISIONS §47). Branch `claude/ios-wallet` on `claude/ios-app`, with the Create tab (`claude/ios-create`) merged in; native create signing plugs into its `IndexCreating`. Reown AppKit 2.4.0 (WalletConnect v2, Base only); InphinityKit `Chain/` ports the web's swap, Permit2, redeem, claim and create checks to pure Swift; `TxRunner` simulates, sends with gas = estimate + 35% and the Builder Code `bc_c8vbycik`; trade sheet, Create (with the approval-warning sheet and `CreateCheck`), creator-fee claim, connected wallet on Portfolio; eligibility gate from the new `GET /api/geo`. **Onchain: none** (no transaction sent, nothing signed, no key). Tested: `swift test` 95 with the Create tab merged in (byte-for-byte against fixtures from the web code, 44 build-create cases), live `eth_call` simulations on Base of the Swift-built buy, sell, redeem and claim; `bun test src/lib` 209, typecheck, build. **Finding:** `scripts/bankr-simulate.ts` fails on MAG7 today (sells the whole buy back at once; the quoter reverts); not changed. | [PR #70](https://github.com/Ramitphi/inphinity-prod/pull/70) (draft, base `claude/ios-app`) |
 | ~10:30 (05:00, 4 Dec) | **iOS: brand blue in dark mode, and a theme switch** (asked by Ramit; DECISIONS §45 update). Dark mode's purple #7C7CFF replaced by #1A1AFF for fills, white for blue text; Match iPhone / Light / Dark from a button on every tab and in About. Not built in the session (no Swift toolchain); Ramit builds it in Xcode. | this PR |
 
+### Saturday 5 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~03:45 (22:15, 4 Dec) | **iOS in step with the website** (asked by Ramit; DECISIONS §48). Design canvas row D built in SwiftUI on `claude/ios-app`: wordmark + one-tap theme toggle (starts from the phone's theme) + ••• menu on every tab; Indexes cards; index page with buy bar, boxed chart, basket map, facts and pushed About / Weights pages; restyled trade sheet; Feed with rules, Moves / Maybe / News and in-app Buy / Create (rule engine ported to `InphinityKit/Mandate.swift`, tested against web fixtures); Create grid and hand-off; Portfolio holding cards; new Stocks tab. Not compiled in the session (no Swift toolchain). | PR #68 |
+
 ## Open items
 
 - [ ] iOS Create tab (DECISIONS §46): first Xcode build and a simulator walk through the three steps and the hand-off (only syntax-checked in the session); the wallet session plugs its signer into `IndexCreating`
@@ -252,3 +258,4 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 - [ ] Feed cards (DECISIONS §28): run `bun run check` and `bun run build` (not run in the session); Ramit confirms the fix button's colour and whether "build your own around this story" comes back; check a create card, a geo-blocked card and stale news on real data
 - [ ] Portfolio cards (DECISIONS §30): look at it with a wallet that holds index tokens (not seen connected in the session), on desktop and phone; run `bun run check`; decide on data sources for the value chart, the 24h lock and creator earnings
 - [ ] Index page (DECISIONS §31): run `bun run check`; walk a buy with a connected wallet (quick amounts, the split bar, the steps) on desktop and phone; a price-history source for the chart
+- [ ] iOS row D (DECISIONS §48): build in Xcode and run `swift test` (not compiled in the session); check every tab in light and dark on a small and a large iPhone.

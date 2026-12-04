@@ -21,30 +21,22 @@ struct Hairline: View {
     }
 }
 
-/// A 24h change: +1.17% in green, −0.42% in red, with an arrow and a spoken label.
+/// A 24h change: ▲ +1.17% in green, ▼ −0.42% in red, with a spoken label (the web's chip, DECISIONS §33).
 struct ChangeText: View {
     let pct: Double?
     var size: CGFloat = 15
     var showArrow = true
 
     var body: some View {
-        HStack(spacing: 2) {
-            if showArrow, pct != nil {
-                Image(systemName: arrow).font(.system(size: size * 0.7, weight: .bold))
+        HStack(spacing: 3) {
+            if showArrow, pct != nil, NavMath.direction(pct) != .flat {
+                Text(NavMath.direction(pct) == .up ? "▲" : "▼").font(.system(size: size * 0.72, weight: .bold))
             }
-            Text(Fmt.pct(pct)).font(.mono(size, .medium)).monospacedDigit()
+            Text(Fmt.pct(pct)).font(.mono(size, .bold)).monospacedDigit()
         }
         .foregroundStyle(Ink.change(pct))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spoken(pct))
-    }
-
-    private var arrow: String {
-        switch NavMath.direction(pct) {
-        case .up: "arrow.up.right"
-        case .down: "arrow.down.right"
-        case .flat: "arrow.right"
-        }
     }
 
     static func spoken(_ pct: Double?) -> String {
@@ -58,14 +50,15 @@ struct ChangeText: View {
     }
 }
 
-/// A change in a tinted square chip (list rows, widgets).
+/// A change in a tinted square chip with a 1-point edge in the same colour (list cards, widgets).
 struct ChangeChip: View {
     let pct: Double?
     var size: CGFloat = 13
     var body: some View {
         ChangeText(pct: pct, size: size)
-            .padding(.horizontal, 6).padding(.vertical, 3)
+            .padding(.horizontal, 7).frame(minHeight: size + 11)
             .background(Ink.changeWash(pct))
+            .overlay(Rectangle().strokeBorder(NavMath.direction(pct) == .flat ? Ink.ink : Ink.change(pct), lineWidth: 1))
     }
 }
 
@@ -100,38 +93,60 @@ struct Sparkline: View {
     }
 }
 
-/// The basket as one bar of blocks sized by weight, tickers inside when they fit (the web's BasketBar).
+/// The basket as one bar: a segment per stock, as wide as its weight, largest first, in greys that lighten to white
+/// (`Ink.tone`), each with its ticker and its weight where it fits (the web's BasketBar, DECISIONS §32). `hot` stocks
+/// (a story's companies) are drawn in ink. `Part.note` replaces the weight line (dollars in "where it goes").
 struct BasketBar: View {
-    struct Part: Identifiable { let symbol: String; let bps: Int; var id: String { symbol } }
+    struct Part: Identifiable {
+        let symbol: String
+        let bps: Int
+        var note: String? = nil
+        var id: String { symbol }
+        init(symbol: String, bps: Int, note: String? = nil) { self.symbol = symbol; self.bps = bps; self.note = note }
+    }
     let parts: [Part]
-    var height: CGFloat = 22
+    var height: CGFloat = 40
+    var hot: Set<String> = []
+    /// False draws equal grey segments with tickers only (weights not loaded yet).
+    var showWeights = true
 
     var body: some View {
         GeometryReader { geo in
-            let total = max(1, parts.reduce(0) { $0 + $1.bps })
-            let spacing: CGFloat = 2
-            let usable = geo.size.width - spacing * CGFloat(max(0, parts.count - 1))
-            HStack(spacing: spacing) {
+            let total = CGFloat(max(1, parts.reduce(0) { $0 + $1.bps }))
+            HStack(spacing: 0) {
                 ForEach(Array(parts.enumerated()), id: \.element.id) { i, part in
-                    let w = usable * CGFloat(part.bps) / CGFloat(total)
+                    let share = CGFloat(part.bps) / total
+                    let w = geo.size.width * share
+                    let isHot = hot.contains(part.symbol)
                     ZStack {
-                        Rectangle().fill(Self.shade(i))
-                        if w > 34 {
-                            Text(Fmt.ticker(part.symbol)).font(.mono(9, .medium)).foregroundStyle(Ink.paper).lineLimit(1)
+                        Rectangle().fill(isHot ? Ink.ink : Ink.tone(i, of: parts.count))
+                        VStack(spacing: 1) {
+                            if share >= 0.1 || w > 44 { Text(Fmt.ticker(part.symbol)).font(.mono(10, .bold)) }
+                            if showWeights, share >= 0.12 || w > 52 {
+                                Text(part.note ?? Self.weight(share)).font(.mono(9.5))
+                            }
                         }
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(isHot ? Ink.paper : Ink.barText)
+                        .padding(.horizontal, 2)
                     }
                     .frame(width: max(2, w))
+                    .overlay(alignment: .trailing) {
+                        if i < parts.count - 1 { Rectangle().fill(isHot ? Ink.paper : Ink.ink).frame(width: 1) }
+                    }
                 }
             }
         }
         .frame(height: height)
+        .overlay(Rectangle().strokeBorder(Ink.ink, lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Basket: " + parts.map { "\(Fmt.ticker($0.symbol)) \(Fmt.bps($0.bps))" }.joined(separator: ", "))
+        .accessibilityLabel("Basket: " + parts.map { "\(Fmt.ticker($0.symbol)) \($0.note ?? Fmt.bps($0.bps))" }.joined(separator: ", "))
     }
 
-    /// Ink at falling opacity, so the bar reads as one ledger object in both modes.
-    static func shade(_ i: Int) -> Color {
-        Ink.ink.opacity(max(0.35, 1 - Double(i) * 0.1))
+    /// "30%" or "21.9%", as the web prints a segment's weight.
+    static func weight(_ share: CGFloat) -> String {
+        let v = Double(share) * 100
+        return abs(v - v.rounded()) < 0.05 ? String(format: "%.0f%%", v) : String(format: "%.1f%%", v)
     }
 }
 

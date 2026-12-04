@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import InphinityKit
 
 /// The app's look (asked by Ramit, 4 Dec 2026): follow the iPhone's setting, or always light, or always dark. Saved on
 /// the device. Applied to every window through UIKit's `overrideUserInterfaceStyle`, so sheets, Safari View and the
@@ -45,27 +46,82 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// The theme switch, top right on every tab: a square button showing the current look (sun or moon); tap it to pick
-/// Match iPhone, Light or Dark. The same choice is in About → Appearance.
+/// The theme switch, top right on every tab, next to •••: one tap flips light ↔ dark from whatever is showing now;
+/// "Match iPhone" (the default, so the app starts in the phone's own theme) is in the ••• menu and on a long press.
 struct AppearanceButton: View {
     @AppStorage(Appearance.storageKey) private var raw = Appearance.system.rawValue
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Menu {
-            Picker("Appearance", selection: $raw) {
-                ForEach(Appearance.allCases) { Label($0.label, systemImage: $0.symbol).tag($0.rawValue) }
-            }
+        Button {
+            raw = (scheme == .dark ? Appearance.light : Appearance.dark).rawValue
         } label: {
-            Image(systemName: scheme == .dark ? "moon.fill" : "sun.max.fill")
-                .font(.system(size: 16, weight: .semibold))
+            Image(systemName: scheme == .dark ? "sun.max" : "moon")
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Ink.ink)
                 .frame(width: 34, height: 34)
                 .overlay(Rectangle().stroke(Ink.ink, lineWidth: 1))
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Appearance")
+        .contextMenu {
+            Picker("Appearance", selection: $raw) {
+                ForEach(Appearance.allCases) { Label($0.label, systemImage: $0.symbol).tag($0.rawValue) }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: raw)
+        .accessibilityLabel(scheme == .dark ? "Switch to light" : "Switch to dark")
         .accessibilityValue((Appearance(rawValue: raw) ?? .system).label)
+    }
+}
+
+/// The ••• menu at the top right of every tab: About & disclosures, the appearance choice, the widgets help, the
+/// wallet, and the version. About lives here now that Stocks has its tab.
+struct MoreMenu: View {
+    @AppStorage(Appearance.storageKey) private var raw = Appearance.system.rawValue
+    @Environment(AppRouter.self) private var router
+    @Environment(WalletStore.self) private var wallet
+
+    var body: some View {
+        Menu {
+            Button("About & disclosures", systemImage: "info.circle") { router.showAbout = true }
+            Picker(selection: $raw) {
+                ForEach(Appearance.allCases) { Label($0.label, systemImage: $0.symbol).tag($0.rawValue) }
+            } label: {
+                Label("Appearance", systemImage: "circle.lefthalf.filled")
+            }
+            .pickerStyle(.menu)
+            Button("Widgets & Live Activity", systemImage: "square.text.square") { router.showAbout = true }
+            Section {
+                if let a = wallet.account {
+                    Button("Disconnect \(Address.short(a))", systemImage: "link") { Task { await wallet.disconnect() } }
+                } else {
+                    Button("Connect a wallet", systemImage: "link") { wallet.connect() }
+                }
+            }
+            Button("Version \(AboutView.version)") {}.disabled(true)
+        } label: {
+            Text("•••")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Ink.ink)
+                .frame(width: 34, height: 34)
+                .overlay(Rectangle().stroke(Ink.ink, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("More")
+    }
+}
+
+/// The name in the nav bar: "Inphinity" ending in the logo's blue square (the site's header wordmark).
+struct Wordmark: View {
+    var body: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+            Text("Inphinity").font(.grotesk(21, .bold, relativeTo: .headline)).tracking(-0.7)
+            Rectangle().fill(Ink.signal).frame(width: 6, height: 6).padding(.bottom, 3)
+        }
+        .foregroundStyle(Ink.ink)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Inphinity")
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -82,8 +138,16 @@ struct AppearancePicker: View {
 }
 
 extension View {
-    /// Puts the theme switch at the top right of a tab's first screen.
+    /// A tab's first screen: the wordmark on the left, the theme switch and ••• on the right (design canvas D1–D11).
     func appearanceToolbar() -> some View {
-        toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceButton() } }
+        toolbar {
+            ToolbarItem(placement: .topBarLeading) { Wordmark() }
+            ToolbarItem(placement: .principal) { Text("") }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                AppearanceButton()
+                MoreMenu()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

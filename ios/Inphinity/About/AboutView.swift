@@ -20,7 +20,7 @@ struct AboutView: View {
             Section {
                 AppearancePicker()
             } header: { Text("Appearance") } footer: {
-                Text("Match iPhone follows Settings → Display & Brightness. Also in the sun / moon button at the top of every tab.")
+                Text("Match iPhone (the default) follows Settings → Display & Brightness. The sun / moon button at the top of every tab flips between light and dark; touch and hold it to go back to Match iPhone.")
             }
 
             Section {
@@ -32,7 +32,7 @@ struct AboutView: View {
             Section {
                 Label("Home Screen: touch and hold an empty spot, tap Edit → Add Widget, search Inphinity. Small follows one index (touch and hold it, then Edit Widget to pick which); medium shows the top three.", systemImage: "square.grid.2x2")
                 Label("Lock Screen: touch and hold the Lock Screen, tap Customize → Lock Screen, then add an Inphinity widget above or below the clock.", systemImage: "lock")
-                Label("Live Activity: on an index page, tap Follow on Lock Screen. It updates while the app is open.", systemImage: "bell.badge")
+                Label("Live Activity: on an index page, tap the bell at the top. It updates while the app is open.", systemImage: "bell.badge")
             } header: { Text("Widgets") }
             .font(.grotesk(14, relativeTo: .subheadline))
 
@@ -45,7 +45,6 @@ struct AboutView: View {
         }
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
-        .appearanceToolbar()
         .sheet(item: $web) { SafariView(url: $0.url).ignoresSafeArea() }
     }
 
