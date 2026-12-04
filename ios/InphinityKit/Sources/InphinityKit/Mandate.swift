@@ -152,7 +152,12 @@ public enum MandateRules {
 
     /// A dictionary's entries, largest value first, then by key (a stable order the web gets from JSON insertion).
     static func ranked<V: Comparable>(_ d: [String: V]) -> [(key: String, value: V)] {
-        d.map { (key: $0.key, value: $0.value) }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        var out: [(key: String, value: V)] = d.map { (key: $0.key, value: $0.value) }
+        out.sort { a, b in
+            if a.value != b.value { return a.value > b.value }
+            return a.key < b.key
+        }
+        return out
     }
 
     /// Shared weight between two baskets: the sum of the smaller weight of each stock both hold (0–10000).
@@ -193,9 +198,11 @@ public enum MandateRules {
         var pinned = Set<Int>()
         var w: [Double] = []
         while true {
-            let free = names.enumerated().reduce(0.0) { pinned.contains($1.offset) ? $0 : $0 + $1.element.value }
-            let room = 1 - Double(pinned.count) * cap
-            w = names.enumerated().map { pinned.contains($0.offset) ? cap : ($0.element.value / free) * room }
+            var free = 0.0
+            for (i, n) in names.enumerated() where !pinned.contains(i) { free += n.value }
+            let room: Double = 1 - Double(pinned.count) * cap
+            w = []
+            for (i, n) in names.enumerated() { w.append(pinned.contains(i) ? cap : n.value / free * room) }
             guard let over = w.indices.first(where: { !pinned.contains($0) && w[$0] > cap + 1e-12 }) else { break }
             pinned.insert(over)
         }
@@ -203,7 +210,12 @@ public enum MandateRules {
         // Rounding can lift a pinned name one basis point over the cap; move it to the largest name with room.
         for i in bps.indices {
             while bps[i] > capBps {
-                guard let j = bps.indices.filter({ bps[$0] < capBps }).max(by: { bps[$0] != bps[$1] ? bps[$0] < bps[$1] : $0 > $1 }) else { break }
+                var j: Int? = nil
+                for k in bps.indices where bps[k] < capBps {
+                    // Largest weight with room; on a tie, the earlier name.
+                    if let cur = j { if bps[k] > bps[cur] { j = k } } else { j = k }
+                }
+                guard let j else { break }
                 bps[i] -= 1
                 bps[j] += 1
             }
@@ -224,8 +236,13 @@ public enum MandateRules {
 
     /// The same, for weights in a known order: equal weights keep that order (as the web's stable sort does).
     public static func indexName(ordered weights: [(symbol: String, bps: Int)], theme: ThemeId, topic: String?) -> (name: String, symbol: String) {
-        let top = weights.enumerated().sorted { $0.element.bps != $1.element.bps ? $0.element.bps > $1.element.bps : $0.offset < $1.offset }
-            .map(\.element.symbol)
+        var order: [(i: Int, symbol: String, bps: Int)] = []
+        for (i, w) in weights.enumerated() { order.append((i: i, symbol: w.symbol, bps: w.bps)) }
+        order.sort { a, b in
+            if a.bps != b.bps { return a.bps > b.bps }
+            return a.i < b.i
+        }
+        let top: [String] = order.map { $0.symbol }
         let clean = topic.map { t -> String in
             let kept = t.unicodeScalars.filter { CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) || " &'-".unicodeScalars.contains($0) }
             return String(kept).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -234,44 +251,70 @@ public enum MandateRules {
         if let clean, clean.count >= 3 {
             name = String(clean.prefix(40))
         } else {
-            let label = theme.label.split(separator: " ").map { w in w.prefix(1).uppercased() + w.dropFirst() }.joined(separator: " ")
-            name = top.prefix(2).map(shortName).joined(separator: " & ") + " " + label
+            let words: [String] = theme.label.split(separator: " ").map { (w: Substring) -> String in
+                let first: String = String(w.prefix(1)).uppercased()
+                return first + String(w.dropFirst())
+            }
+            let lead: [String] = top.prefix(2).map { shortName($0) }
+            name = lead.joined(separator: " & ") + " " + words.joined(separator: " ")
         }
-        let sym = String(top.prefix(2).map { String(tk($0).prefix(4)) }.joined().uppercased().prefix(8))
+        let parts: [String] = top.prefix(2).map { String(tk($0).prefix(4)) }
+        let sym = String(parts.joined().uppercased().prefix(8))
         return (name, sym.isEmpty ? "NEWS" : sym)
     }
 
     /// Turns one tagged story into one proposal under the rules, given the live index baskets.
     public static func propose(_ signal: Signal, _ m: Mandate, indexes: [IndexBasket], topic: String? = nil) -> Proposal {
         // 1. Interest: the user's theme with the highest probability, if any clears the threshold.
-        let themes = signal.themes.compactMap { k, v in ThemeId(rawValue: k).map { (theme: $0, p: v) } }
-            .sorted { $0.p != $1.p ? $0.p > $1.p : (ThemeId.allCases.firstIndex(of: $0.theme)! < ThemeId.allCases.firstIndex(of: $1.theme)!) }
+        var themes: [(theme: ThemeId, p: Double)] = []
+        for (k, v) in signal.themes {
+            if let t = ThemeId(rawValue: k) { themes.append((theme: t, p: v)) }
+        }
+        let order: [ThemeId] = ThemeId.allCases
+        themes.sort { a, b in
+            if a.p != b.p { return a.p > b.p }
+            return (order.firstIndex(of: a.theme) ?? 0) < (order.firstIndex(of: b.theme) ?? 0)
+        }
         guard let hit = themes.first(where: { m.interests.contains($0.theme) && $0.p >= themeThreshold }) else {
             return .offInterest(best: themes.first?.theme)
         }
         let theme = hit.theme
 
         // 2. The story's stocks. None means nothing on Base gives direct exposure.
-        let named = signal.stocks.filter { $0.value >= stockThreshold }
+        let named: [String: Double] = signal.stocks.filter { $0.value >= stockThreshold }
         if named.isEmpty { return .noExposure(theme: theme, related: theme.related) }
 
         // 3. Exclusions come first; they are never traded around.
-        let banned = ranked(named).map(\.key).filter { m.exclude.contains($0) }
-        let allowed = named.filter { !m.exclude.contains($0.key) }
-        let allowAll = banned.isEmpty ? nil
-            : MandateFix(label: "Allow \(banned.map(tk).joined(separator: ", "))", maxWeightBps: nil, exclude: m.exclude.filter { !banned.contains($0) })
+        let banned: [String] = ranked(named).map { $0.key }.filter { m.exclude.contains($0) }
+        let allowed: [String: Double] = named.filter { !m.exclude.contains($0.key) }
+        var allowAll: MandateFix? = nil
+        if !banned.isEmpty {
+            let label = "Allow " + banned.map { tk($0) }.joined(separator: ", ")
+            let rest: [String] = m.exclude.filter { !banned.contains($0) }
+            allowAll = MandateFix(label: label, maxWeightBps: nil, exclude: rest)
+        }
 
         // 4. Existing indexes, compared with the story's stocks (weighted by relevance, before any cap).
-        let keys = ranked(allowed).map(\.key)
-        let relevance = keys.isEmpty ? [] : (CreateRules.toWeightsBps(keys.map { allowed[$0]! }, minBps: 1) ?? [])
-        let target = Dictionary(uniqueKeysWithValues: zip(keys, relevance))
-        let scored = indexes.enumerated()
-            .map { (order: $0.offset, s: SkippedIndex(index: $0.element, overlapBps: overlapBps(target, $0.element.weights), reasons: violations($0.element, m))) }
-            .filter { $0.s.overlapBps >= buyOverlapBps }
-            .sorted { $0.s.overlapBps != $1.s.overlapBps ? $0.s.overlapBps > $1.s.overlapBps : $0.order < $1.order }
-            .map(\.s)
-        let fit = scored.first { $0.reasons.isEmpty }
-        let skipped = scored.filter { !$0.reasons.isEmpty && (fit == nil || $0.overlapBps > fit!.overlapBps) }
+        let keys: [String] = ranked(allowed).map { $0.key }
+        let scores: [Double] = keys.map { allowed[$0] ?? 0 }
+        let relevance: [Int] = keys.isEmpty ? [] : (CreateRules.toWeightsBps(scores, minBps: 1) ?? [])
+        let target: [String: Int] = Dictionary(uniqueKeysWithValues: zip(keys, relevance))
+        // Plain steps with explicit types: one chained expression here is too much for the type checker.
+        var candidates: [(order: Int, s: SkippedIndex)] = []
+        for (i, basket) in indexes.enumerated() {
+            let overlap: Int = overlapBps(target, basket.weights)
+            guard overlap >= buyOverlapBps else { continue }
+            let reasons: [String] = violations(basket, m)
+            candidates.append((order: i, s: SkippedIndex(index: basket, overlapBps: overlap, reasons: reasons)))
+        }
+        candidates.sort { a, b in
+            if a.s.overlapBps != b.s.overlapBps { return a.s.overlapBps > b.s.overlapBps }
+            return a.order < b.order
+        }
+        let scored: [SkippedIndex] = candidates.map { $0.s }
+        let fit: SkippedIndex? = scored.first { $0.reasons.isEmpty }
+        let fitBps: Int = fit?.overlapBps ?? -1
+        let skipped: [SkippedIndex] = scored.filter { !$0.reasons.isEmpty && $0.overlapBps > fitBps }
         if let fit { return .buy(theme: theme, index: fit.index, overlapBps: fit.overlapBps, skipped: skipped) }
 
         // 5. A new index within the rules, or a refusal that names the rule and the ways out.
