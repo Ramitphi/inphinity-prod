@@ -51,6 +51,7 @@ struct IndexListView: View {
         .background(Ink.canvas)
         .navigationTitle("Indexes")
         .navigationBarTitleDisplayMode(.inline)
+        .appearanceToolbar()
         .refreshable { await store.refresh() }
         .sensoryFeedback(.success, trigger: store.refreshCount)
     }
@@ -102,7 +103,7 @@ struct IndexRow: View {
                         Text("What's inside").font(.grotesk(13, .medium, relativeTo: .footnote))
                         Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
                     }
-                    .foregroundStyle(Ink.signal)
+                    .foregroundStyle(Ink.accent)
                 }
             }
             if item.tradingPaused {

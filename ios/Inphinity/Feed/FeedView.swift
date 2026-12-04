@@ -45,6 +45,7 @@ struct FeedView: View {
         .background(Ink.canvas)
         .navigationTitle("Feed")
         .navigationBarTitleDisplayMode(.inline)
+        .appearanceToolbar()
         .navigationDestination(for: IndexRoute.self) { IndexDetailView(address: $0.address) }
         .task { if feed == nil { await load() } }
         .refreshable {
@@ -153,7 +154,7 @@ struct StoryCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(match.isStrong ? "HOLDS THIS STORY" : "HOLDS A LITTLE OF IT")
                             .font(.grotesk(10, .bold, relativeTo: .caption2)).tracking(0.6)
-                            .foregroundStyle(match.isStrong ? Ink.signal : Ink.muted)
+                            .foregroundStyle(match.isStrong ? Ink.accent : Ink.muted)
                         Text(match.index.symbol).font(.grotesk(17, .bold, relativeTo: .headline))
                         Text("\(Fmt.bps(match.exposureBps)) in \(match.companies.map(Fmt.ticker).joined(separator: ", "))")
                             .font(.mono(12, relativeTo: .caption)).foregroundStyle(Ink.muted)

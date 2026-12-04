@@ -11,7 +11,7 @@ struct SafariView: UIViewControllerRepresentable {
         let config = SFSafariViewController.Configuration()
         config.entersReaderIfAvailable = false
         let vc = SFSafariViewController(url: url, configuration: config)
-        vc.preferredControlTintColor = UIColor(hex: 0x1A1AFF)
+        vc.preferredControlTintColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xF2F2F2) : UIColor(hex: 0x1A1AFF) }
         vc.dismissButtonStyle = .close
         return vc
     }

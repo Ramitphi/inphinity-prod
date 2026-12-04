@@ -12,9 +12,13 @@ enum Ink {
     static let wash = dynamic(light: 0xF4F4F4, dark: 0x171717)
     /// Secondary text, 4.5:1 or better on paper and wash in both modes.
     static let muted = dynamic(light: 0x5F5F5F, dark: 0xA3A3A3)
-    /// Signal blue for actions. Lifted in dark mode so it keeps contrast on near-black.
-    static let signal = dynamic(light: 0x1A1AFF, dark: 0x7C7CFF)
-    static let onSignal = dynamic(light: 0xFFFFFF, dark: 0x0A0A0A)
+    /// Signal blue, the brand colour, the same #1A1AFF in both modes (as on inphinity.trade): solid buttons, bars,
+    /// markers, selected borders. White on it is 8.6:1. (Dark mode used a lifted #7C7CFF, which read as purple.)
+    static let signal = Color(UIColor(hex: 0x1A1AFF))
+    static let onSignal = Color(UIColor(hex: 0xFFFFFF))
+    /// Blue *text and icons* (links, the app tint, a ticked box). #1A1AFF on near-black is only ~2.3:1, too dark to
+    /// read, so in dark mode these are ink-white and the blue stays for solid fills, as the website does.
+    static let accent = dynamic(light: 0x1A1AFF, dark: 0xF2F2F2)
     static let gain = dynamic(light: 0x17794A, dark: 0x4CC38A)
     static let gainWash = dynamic(light: 0xEAF4EE, dark: 0x0F2A1D)
     static let loss = dynamic(light: 0xB3372B, dark: 0xFF7A6B)

@@ -2046,6 +2046,16 @@ re-implements only formatting and small maths, each tested against the web's out
 syntax-checked, and `xcodegen` was not run. A Swift 6.0 runtime bug (`async let x = try? …` inside a task group crashed
 with "freed pointer was not the last allocation") was found by the tests and avoided with small non-throwing helpers.
 
+**Update, 4 Dec (asked by Ramit after a first run on his iPhone in Dark Mode): one brand blue, and a theme switch.**
+Dark mode had swapped the brand blue #1A1AFF for a lifted #7C7CFF, which read as purple and made the app feel like a
+different product. Now `Ink.signal` is #1A1AFF in both modes for every solid fill (buttons, bars, markers, selected
+borders; white on it is 8.6:1). Blue *text and icons* use a new `Ink.accent`: #1A1AFF in light, ink-white #F2F2F2 in
+dark, because #1A1AFF text on near-black is about 2.3:1 and unreadable; the website keeps blue for fills the same way.
+Options weighed: keep a lifted blue for dark text (still violet at any readable lightness) vs white text with blue
+fills (chosen). A sun / moon button at the top right of every tab (and About → Appearance) picks Match iPhone, Light or
+Dark, saved on the device and applied to every window through `overrideUserInterfaceStyle`, so sheets and Safari View
+follow it.
+
 ## 46. iOS Create tab: design natively, create through a swappable `IndexCreating` (2 Dec 2026; asked by Ramit)
 
 **Why.** Ramit (2 Dec) asked for a Create tab in the iOS app that works like the web's Create (§19, §23, §43): three steps
