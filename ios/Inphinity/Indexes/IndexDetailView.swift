@@ -12,6 +12,7 @@ struct IndexDetailView: View {
     @State private var error: String?
     @State private var web: WebLink?
     @State private var refreshes = 0
+    @State private var trade: TradeRoute?
 
     var body: some View {
         ScrollView {
@@ -36,6 +37,7 @@ struct IndexDetailView: View {
         .refreshable { await load(force: true) }
         .sensoryFeedback(.success, trigger: refreshes)
         .sheet(item: $web) { SafariView(url: $0.url).ignoresSafeArea() }
+        .sheet(item: $trade) { r in TradeSheet(detail: r.detail, initialSide: r.side) }
     }
 
     private func load(force: Bool) async {
@@ -69,13 +71,21 @@ struct IndexDetailView: View {
 
             NavChartView(address: d.address)
 
-            // Trade
+            // Trade, from the connected wallet (DECISIONS §46); the website stays one tap away.
             VStack(spacing: 10) {
-                Button { web = WebLink(url: Inphinity.indexPage(d.address)) } label: {
-                    Label("Trade on inphinity.trade", systemImage: "arrow.up.right.square")
+                HStack(spacing: 8) {
+                    Button { trade = TradeRoute(detail: d, side: .buy) } label: { Text("Buy") }
+                        .buttonStyle(LedgerButtonStyle(solid: true))
+                    Button { trade = TradeRoute(detail: d, side: .sell) } label: { Text("Sell") }
+                        .buttonStyle(LedgerButtonStyle(solid: false))
+                    Button { trade = TradeRoute(detail: d, side: .redeem) } label: { Text("Redeem") }
+                        .buttonStyle(LedgerButtonStyle(solid: false))
                 }
-                .buttonStyle(LedgerButtonStyle(solid: true))
-                .accessibilityHint("Opens the index on inphinity.trade, where you buy, sell or redeem from your own wallet")
+                .accessibilityHint("Opens the trade sheet; your own wallet app signs")
+                Button { web = WebLink(url: Inphinity.indexPage(d.address)) } label: {
+                    Label("Open on inphinity.trade", systemImage: "arrow.up.right.square")
+                }
+                .font(.grotesk(14, .medium, relativeTo: .subheadline))
 
                 if activities.isAvailable {
                     Button {
@@ -86,7 +96,7 @@ struct IndexDetailView: View {
                     }
                     .buttonStyle(LedgerButtonStyle(solid: false))
                 }
-                Text("Buying, selling and redeeming happen on inphinity.trade from your own wallet. Not available to US persons.")
+                Text("You buy, sell and redeem from your own wallet; the app prepares each transaction and your wallet app signs it. Not available to US persons.")
                     .font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
             }
 
@@ -231,4 +241,11 @@ struct BasketMap: View {
             .minimumScaleFactor(0.6)
         }
     }
+}
+
+/// Which trade sheet to open, and on which side.
+struct TradeRoute: Identifiable {
+    let detail: IndexDetail
+    let side: Trade.Side
+    var id: String { detail.address + side.rawValue }
 }

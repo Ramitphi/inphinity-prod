@@ -1,5 +1,6 @@
 # XcodeGen spec for the Inphinity iOS app. Generate the Xcode project with `xcodegen` in this folder (see README.md);
-# the .xcodeproj is not committed. Set your Apple team in DEVELOPMENT_TEAM below (or in Xcode) before running on a phone.
+# the .xcodeproj is not committed. Set your Apple team in DEVELOPMENT_TEAM below (or in Xcode) before running on a phone,
+# and the Reown project ID in Config/Secrets.xcconfig before connecting a wallet.
 name: Inphinity
 options:
   bundleIdPrefix: trade.inphinity
@@ -24,6 +25,11 @@ settings:
 packages:
   InphinityKit:
     path: InphinityKit
+  # WalletConnect v2 through Reown AppKit (DECISIONS §47). Pinned exactly: 2.4.0 (14 Sep 2026) is the newest release
+  # older than two weeks on 2 Dec 2026 (2.4.1 came out on 26 Nov). Bump deliberately, after reading its changelog.
+  reown-swift:
+    url: https://github.com/reown-com/reown-swift
+    exactVersion: 2.4.0
 
 targets:
   Inphinity:
@@ -34,8 +40,21 @@ targets:
       - path: Shared
     dependencies:
       - package: InphinityKit
+      - package: reown-swift
+        product: ReownAppKit
+      - package: reown-swift
+        product: WalletConnectNetworking
       - target: InphinityWidgets
         embed: true
+    # REOWN_PROJECT_ID comes from Config/Secrets.xcconfig (git-ignored; see Config/Secrets.example.xcconfig).
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    entitlements:
+      path: Inphinity/Inphinity.entitlements
+      properties:
+        # WalletConnect keeps its session keys in this group's keychain and defaults (Networking.configure).
+        com.apple.security.application-groups: [group.trade.inphinity.app]
     info:
       path: Inphinity/Info.plist
       properties:
@@ -57,6 +76,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: trade.inphinity.app
             CFBundleURLSchemes: [inphinity]
+        # Wallet apps return here (inphinity://) after a WalletConnect request; widgets use inphinity://index/0x….
+        ReownProjectID: $(REOWN_PROJECT_ID)
+        # Lets Reown's picker see which wallets are installed (canOpenURL needs each scheme listed).
+        LSApplicationQueriesSchemes: [metamask, rainbow, trust, cbwallet, zerion, uniswap, okex, bitkeep, safe, ledgerlive, phantom, rabby, argent, imtokenv2, tpoutside]
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

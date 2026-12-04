@@ -17,7 +17,7 @@ struct WalletEntryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Watch a wallet").font(.grotesk(28, .bold, relativeTo: .largeTitle))
-                Text("Add a wallet address to see its index positions and P&L. Watch-only: this app never asks for a seed phrase or a private key, and it can't move funds.")
+                Text("Add a wallet address to see its index positions and P&L. Watch-only: watching can't move funds. The app never asks for a seed phrase or a private key; to trade, connect a wallet and approve each transaction in your wallet app.")
                     .font(.grotesk(15, relativeTo: .body)).foregroundStyle(Ink.muted)
 
                 TextField("0x…", text: $text, axis: .vertical)

@@ -1,0 +1,5 @@
+// Build settings shared by every configuration (referenced from project.yml).
+// The Reown (WalletConnect) project ID is not committed: copy Secrets.example.xcconfig to Secrets.xcconfig (git-ignored)
+// and put the ID there. Without it the app builds and runs, and wallet connection says it isn't set up.
+REOWN_PROJECT_ID =
+#include? "Secrets.xcconfig"

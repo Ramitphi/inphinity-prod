@@ -97,3 +97,15 @@ public enum ISODate {
         return plain.date(from: s)
     }
 }
+
+extension Fmt {
+    /// A raw token amount for display, as the web's `units(v, decimals)`.
+    public static func tokenUnits(_ v: BigUInt, decimals: Int) -> String {
+        units(TokenAmount.double(v, decimals: decimals))
+    }
+
+    /// A number without trailing zeros, as JavaScript prints it ("1.5", "2").
+    public static func trim(_ n: Double) -> String {
+        n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n)
+    }
+}
