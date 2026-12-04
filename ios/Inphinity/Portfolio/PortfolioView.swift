@@ -32,6 +32,7 @@ struct PortfolioView: View {
         .background(Ink.paper)
         .navigationTitle("Portfolio")
         .navigationBarTitleDisplayMode(.inline)
+        .appearanceToolbar()
         .navigationDestination(for: IndexRoute.self) { IndexDetailView(address: $0.address) }
         .sheet(item: $web) { SafariView(url: $0.url).ignoresSafeArea() }
         .sensoryFeedback(.success, trigger: refreshes)

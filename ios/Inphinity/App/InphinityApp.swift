@@ -7,6 +7,7 @@ struct InphinityApp: App {
     @State private var activities = LiveActivityController()
     @State private var wallet = WalletStore()
     @State private var eligibility = EligibilityStore()
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system.rawValue
 
     var body: some Scene {
         WindowGroup {
@@ -15,7 +16,9 @@ struct InphinityApp: App {
                 .environment(activities)
                 .environment(wallet)
                 .environment(eligibility)
-                .tint(Ink.signal)
+                .tint(Ink.accent)
+                .onAppear { Appearance.apply(appearance) }
+                .onChange(of: appearance) { _, raw in Appearance.apply(raw) }
         }
     }
 }

@@ -73,6 +73,7 @@ struct CreateBasketStep: View {
         .background(Ink.paper)
         .navigationTitle("Build an index")
         .navigationBarTitleDisplayMode(.inline)
+        .appearanceToolbar()
         .refreshable { await model.load() }
         .safeAreaInset(edge: .bottom) {
             StepBar(why: model.draft.picks.isEmpty ? nil : model.basketProblem) {

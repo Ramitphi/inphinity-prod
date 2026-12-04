@@ -186,7 +186,7 @@ struct OptionRow: View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(selected ? Ink.signal : Ink.muted)
+                    .foregroundStyle(selected ? Ink.accent : Ink.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.grotesk(15, .bold, relativeTo: .body))
                     Text(note).font(.grotesk(13, relativeTo: .footnote)).foregroundStyle(Ink.muted)

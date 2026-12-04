@@ -18,6 +18,12 @@ struct AboutView: View {
             .listRowSeparator(.hidden)
 
             Section {
+                AppearancePicker()
+            } header: { Text("Appearance") } footer: {
+                Text("Match iPhone follows Settings → Display & Brightness. Also in the sun / moon button at the top of every tab.")
+            }
+
+            Section {
                 NavigationLink("Disclosures") { DisclosuresView() }
                 Button("Disclosures on inphinity.trade") { web = WebLink(url: Inphinity.disclosures) }
                 Button("Open inphinity.trade") { web = WebLink(url: Inphinity.site) }
@@ -39,6 +45,7 @@ struct AboutView: View {
         }
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
+        .appearanceToolbar()
         .sheet(item: $web) { SafariView(url: $0.url).ignoresSafeArea() }
     }
 

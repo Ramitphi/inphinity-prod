@@ -268,7 +268,7 @@ struct CheckboxStyle: ToggleStyle {
         Button { configuration.isOn.toggle() } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 20)).foregroundStyle(configuration.isOn ? Ink.signal : Ink.ink)
+                    .font(.system(size: 20)).foregroundStyle(configuration.isOn ? Ink.accent : Ink.ink)
                 configuration.label.frame(maxWidth: .infinity, alignment: .leading)
             }
             .foregroundStyle(Ink.ink)
