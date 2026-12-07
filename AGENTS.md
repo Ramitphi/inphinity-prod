@@ -88,5 +88,12 @@ and `docs/research/BASE_DOCS_MAP.md`.
 
 ## Wallets (addresses only)
 
+- **Ramit's own trading wallets (exclude from every number posted or shared: DeltaV updates, X posts, grant forms,
+  decks).** Ramit, 7 Dec 2026: "we avoid our own volume, whatever trades we do to test." Report users, trades and
+  volume with these removed, and say so when it matters:
+  - `0x02f9be9d8844afe421fe622025956340963e7a22`: MetaMask (EIP-7702 smart account).
+  - `0x905040585a59c5b0e83be2b247fc15a81ff4e533`: Rainbow.
+  - Not his: `0x70d9b2084d24823789073d3732a327b2c18a7e6f` is a Gifted Stock campaign participant he shared for
+    debugging.
 - Team wallet `0xC658A9Bd5ADE6CCd87874f5De925528CE57b4C93`: testnet only; issuer of the 16 Base Sepolia mock
   stocks. Ramit holds the key.
