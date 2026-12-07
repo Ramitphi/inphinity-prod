@@ -1992,6 +1992,13 @@ beacon, then sendBeacon or fetch; it skips localhost and automated browsers; it 
 **Ramit's side:** the OneDollarStats project must be for `inphinity.trade` (events are filed by hostname; the app runs
 on `www.inphinity.trade`), not the `gg.com` project in his screenshot.
 
+**Update, 7 Dec (asked by Ramit: the dashboard showed no events after #67 shipped).** The tracker was live and
+sending page views (checked in Chromium on production, request intercepted), but it files events under the page's
+hostname, `www.inphinity.trade`, and the dashboard's site is `inphinity.trade`. Production now passes
+`hostname: 'inphinity.trade'` (`oneDollarHostname`); staging and previews keep their own hostname, so test visits don't
+land in the production numbers. Options weighed: rename the site in the dashboard to www (works, but the canonical
+name in links and posts is `inphinity.trade`) vs set the hostname in code (chosen).
+
 ## 49. First growth campaign on Gifted Stock, verified by our own endpoint (2 Dec 2026; asked by Ramit)
 
 **Why.** Ramit wants a first campaign that brings social traction and gets people to make at least one trade on an
