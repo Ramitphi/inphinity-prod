@@ -136,3 +136,10 @@ export function setSender(s: Sender | null) { sender = s }
 export function track(name: EventName, props?: Props) {
   try { sender?.(name, clean(name, props)) } catch { /* ignore */ }
 }
+
+/** Properties as strings, dropping empty ones: OneDollarStats accepts only string values (onedollarstats.ts). */
+export function toStringProps(props: Record<string, string | number | boolean | null | undefined>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(props)) if (v !== null && v !== undefined) out[k] = String(v)
+  return out
+}
