@@ -1654,6 +1654,14 @@ bring visitors (page views with `?ref=`).
 **Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies or browser storage. Page paths include index
 contract addresses (public contracts, not people). `/disclosures` → Data says so.
 
+**Update, 7 Dec (asked by Ramit): country from Vercel.** PostHog showed no country on any page view (0 of 1,109 in 14
+days): in cookieless mode PostHog strips the IP before its GeoIP lookup runs (PostHog docs, "Controlling data
+storage"), so it never sets one. Every event now gets `$geoip_country_code` and `$geoip_country_name` from the
+country our middleware already takes from Vercel's IP geolocation for the eligibility gate (`geoAnalyticsProps` in
+`src/lib/geo.ts`, added in `before_send`). Country only: no IP, no region. Options weighed: drop cookieless mode
+(PostHog would geolocate, but needs a consent banner, which Ramit ruled out) vs pass Vercel's country (chosen). Session
+replay stays off, for the same no-storage reason.
+
 ## 36. Header: the logo mark, a lighter wallet button on phones, a short status line (29 Nov 2026; asked by Ramit)
 
 **Why.** Ramit, on the phone header: "this looks odd". Two black blocks of the same weight (the INPHINITY box and
