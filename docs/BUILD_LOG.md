@@ -196,6 +196,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | Time IST (UTC) | What | Link |
 |---|---|---|
 | ~03:25 (21:55, 2 Dec) | **DeltaV startup profile filled in** (asked by Ramit). Through the DeltaV MCP connector: one-liner, product, problem, solution, insight, market, competitors, differentiators, traction from `/api/analytics` (2 wallets, 22 trades, ~$358 through Inphinity as of 2 Dec), failed experiments, links, logo (`public/logo.png`) and a 1500×500 banner in the OG card's design. No fundraising, revenue or investor fields (no signal). AGENTS.md now asks agents to prompt Ramit for a weekly DeltaV update after shipping. | https://deltav.monad.xyz/startup/inphinity |
+| ~22:10 (16:40, 7 Dec) | **PostHog gets the visitor's country from Vercel** (asked by Ramit; DECISIONS §35 update). Cookieless mode strips the IP before PostHog's GeoIP, so no event had a country; events now carry `$geoip_country_code`/`$geoip_country_name` from the middleware's geo cookie (no IP, no region). Checked in Chromium on a local build with a test key: `/ingest/e/` payloads carry IN / India, no region, no `$ip`. | this PR |
 
 ## Open items
 
