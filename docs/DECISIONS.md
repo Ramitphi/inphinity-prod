@@ -1984,3 +1984,42 @@ beacon, then sendBeacon or fetch; it skips localhost and automated browsers; it 
 **Ramit's side:** the OneDollarStats project must be for `inphinity.trade` (events are filed by hostname; the app runs
 on `www.inphinity.trade`), not the `gg.com` project in his screenshot.
 
+## 49. First growth campaign on Gifted Stock, verified by our own endpoint (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit wants a first campaign that brings social traction and gets people to make at least one trade on an
+Inphinity index. Gifted Stock (giftedstock.com) runs partner campaigns on Base: a project sets tasks, funds
+mystery boxes of tokenized stock ($1 premium, $0.10 normal, $10 minimum) and participants join with a free signature;
+a raffle draws winners at the end. Its 22 finished campaigns: raffles drew the most people (Checkpoint Exchange's
+"trade and earn", 250 premium boxes with a trading task: 279 participants; Gifted Stock's own 50-box launch: 183),
+first-come ones fill fast and stop.
+
+**What Gifted Stock can check:** visit a link, hold a token/NFT, open boxes, trade on *its* Swap tab, a wallet list,
+or a **Partner API task** (our endpoint answers done / not done for a wallet; Zealy's format, HMAC-signed). It can't
+verify an X follow or repost for partners, so social tasks are "visit a link" (unverified) and the onchain task is
+ours.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Social-only tasks (visit our X post, follow) | Simple | Not verified; no trades |
+| B. Gifted Stock's own `swap_volume` task | Built in | Counts trades on *their* Swap tab, not on Inphinity |
+| **C. Social link tasks + our Partner API task "bought an Inphinity index"** | Verifies the trade we want, from our indexer (Builder Code) | We run an endpoint; a fresh buy can take up to ~15 min to count |
+
+**Chosen: C.** `POST /api/campaign-check` (server/campaign-check.ts): 200 when the wallet (from Transfer logs, so smart
+wallets count) has a buy of a Bankr stock index carrying our Builder Code, at or after `?since=` and worth at least
+`?minUsd=` (default 1), else 400 with a one-line message. With `GIFTEDSTOCK_TASK_KEY` set in Vercel (the same key
+saved in the task), unsigned or forged calls get 401 (Gifted Stock shows "API did not answer", not a failed task);
+signatures expire after 5 minutes. A miss starts a background sync so a new buy counts sooner. The answer reveals
+only whether a wallet bought, which is public onchain anyway, and Gifted Stock makes the participant sign before it
+calls us.
+
+**Update, 3 Dec (asked by Ramit after a test wallet failed its first Verify).** A buy at 16:03:30 UTC reached the
+database at 16:05:01, so a Verify in between answered "not yet… up to 15 minutes". A miss now catches the indexer up
+*before* answering: it syncs if the last round is more than 5 s old (instead of 60 s), for up to ~4 s inline (the
+whole wait is capped at 6 s, under Gifted Stock's 10 s timeout), then looks again; what's still pending keeps syncing
+for 20 s in the background. A buy made a few seconds earlier usually passes on the first press; otherwise a second
+press a minute later does. The message now says "Bought just now? Wait a minute, then verify again." Options weighed:
+a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
+wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
+

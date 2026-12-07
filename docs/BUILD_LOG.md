@@ -188,6 +188,14 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~18:30 (13:00) | **Public analytics and a verified record of creates, redeems and claims** (asked by Ramit; DECISIONS §44). `POST /api/activity`, `GET /api/analytics`, `src/pages/Analytics.tsx` for analytics.inphinity.trade. Tested on a local Postgres filled by `scripts/pnl-sync.ts` from the chain (84 index transactions, 16 through Inphinity) and Ramit's real GANS create posted through the route (stored with $106.20; the reverted first attempt refused). | this PR |
 | ~19:00 (13:30) | **Analytics: daily table and top 10 wallets, with CSV downloads** (asked by Ramit; DECISIONS §44 item 4). Checked on a fresh local Postgres filled from the chain: 2 wallets so far through Inphinity (10 trades / $231.87 and 6 / $10.93), daily rows for 28–29 Nov, both CSVs downloaded (31 and 3 lines). | this PR |
 | ~19:30 (14:00) | **OneDollarStats** (asked by Ramit; DECISIONS §48). npm package pinned at 0.0.25 (read first: no browser storage; URL without query; collector by image beacon / sendBeacon / fetch), wired into the same event sender as Vercel and PostHog; CSP allows the collector. | this PR |
+| ~20:30 (15:00, 2 Dec) | **Gifted Stock campaign task endpoint** (asked by Ramit; DECISIONS §49). Read giftedstock.com/campaigns, llms-full.txt, SKILL.md and the Partner API task docs (hosts added to the session allowlist). `POST /api/campaign-check` verifies "bought an Inphinity index" with Gifted Stock's HMAC signature. Tested on a local Postgres filled from the chain: Ramit's wallet 200; with minUsd=200 or since=2026-12-02, 400; a random wallet 400. | this PR |
+| ~21:55 (16:25) | **Campaign check: a miss catches the indexer up before answering** (asked by Ramit; DECISIONS §49 update). His test wallet's buy (tx `0xf4dbb4cb…65a8`, 16:03:30 UTC, Builder Code present) reached the database at 16:05:01; a Verify in between failed. Now a miss syncs (5 s freshness, ~4 s inline, 6 s cap) and re-checks; message says to wait a minute. | this PR |
+
+### Thursday 3 December
+
+| Time IST (UTC) | What | Link |
+|---|---|---|
+| ~03:25 (21:55, 2 Dec) | **DeltaV startup profile filled in** (asked by Ramit). Through the DeltaV MCP connector: one-liner, product, problem, solution, insight, market, competitors, differentiators, traction from `/api/analytics` (2 wallets, 22 trades, ~$358 through Inphinity as of 2 Dec), failed experiments, links, logo (`public/logo.png`) and a 1500×500 banner in the OG card's design. No fundraising, revenue or investor fields (no signal). AGENTS.md now asks agents to prompt Ramit for a weekly DeltaV update after shipping. | https://deltav.monad.xyz/startup/inphinity |
 
 ## Open items
 
