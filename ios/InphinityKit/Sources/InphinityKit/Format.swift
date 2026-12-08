@@ -59,6 +59,12 @@ public enum Fmt {
         return fixed(Double(b) / 100, min: 2, max: 2) + "%"
     }
 
+    /// The same for a fee split that can hold half basis points: 20 → 0.20%, 19.5 → 0.195%, 10.5 → 0.105%.
+    public static func bps(_ b: Double) -> String {
+        if b == b.rounded() { return bps(Int(b)) }
+        return fixed(b / 100, min: 2, max: 3) + "%"
+    }
+
     /// Coinbase tokenized stocks are c-suffixed (AAPLc); show the plain ticker.
     public static func ticker(_ symbol: String) -> String {
         symbol.hasSuffix("c") ? String(symbol.dropLast()) : symbol

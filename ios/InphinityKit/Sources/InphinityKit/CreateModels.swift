@@ -198,10 +198,13 @@ public struct CreateBlocker: Codable, Sendable, Equatable, Hashable {
 /// quote-create's answer: index tokens the first buy mints (18 decimals), blockers, and the fee split in bps.
 public struct QuoteCreate: Codable, Sendable, Equatable {
     public struct Fees: Codable, Sendable, Equatable {
-        public let totalBps: Int
-        public let bankrBps: Int
-        public let creatorBps: Int
-        public let holdersBps: Int
+        // Doubles, not Ints: a holder share that doesn't divide the fee evenly gives half basis points (SPACE: 35% to
+        // holders of a 0.30% creator cut → creator 19.5, holders 10.5). As Ints, one such index failed to decode and
+        // dropped out of the app (UI tests, 8 Dec 2026).
+        public let totalBps: Double
+        public let bankrBps: Double
+        public let creatorBps: Double
+        public let holdersBps: Double
     }
     public let sharesOut: String
     public let blockers: [CreateBlocker]

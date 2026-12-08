@@ -140,7 +140,8 @@ struct BasketBar: View {
         .frame(height: height)
         .overlay(Rectangle().strokeBorder(Ink.ink, lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Basket: " + parts.map { "\(Fmt.ticker($0.symbol)) \($0.note ?? Fmt.bps($0.bps))" }.joined(separator: ", "))
+        // Weights only once they're known: the placeholder parts are equal and would read as "0.01%" each.
+        .accessibilityLabel("Basket: " + parts.map { showWeights ? "\(Fmt.ticker($0.symbol)) \($0.note ?? Fmt.bps($0.bps))" : Fmt.ticker($0.symbol) }.joined(separator: ", "))
     }
 
     /// "30%" or "21.9%", as the web prints a segment's weight.

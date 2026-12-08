@@ -77,10 +77,13 @@ public struct IndexDetail: Codable, Sendable, Equatable, Identifiable {
     public var id: String { address.lowercased() }
 
     public struct Fees: Codable, Sendable, Equatable {
-        public var totalBps: Int
-        public var bankrBps: Int
-        public var creatorBps: Int
-        public var holdersBps: Int
+        // Doubles, not Ints: a holder share that doesn't divide the fee evenly gives half basis points (SPACE: 35% to
+        // holders of a 0.30% creator cut → creator 19.5, holders 10.5). As Ints, one such index failed to decode and
+        // dropped out of the app (UI tests, 8 Dec 2026).
+        public var totalBps: Double
+        public var bankrBps: Double
+        public var creatorBps: Double
+        public var holdersBps: Double
     }
 
     public struct Rebalance: Codable, Sendable, Equatable {

@@ -12,7 +12,7 @@ options:
 
 settings:
   base:
-    DEVELOPMENT_TEAM: ""                 # ← Ramit's Apple Developer team ID (10 characters)
+    DEVELOPMENT_TEAM: 8Y6UQT92XH         # Ramit's Apple Developer team (from his Xcode signing, 8 Dec 2026)
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -122,6 +122,20 @@ targets:
         SKIP_INSTALL: YES
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
 
+  # Product-flow UI tests (XCUITest): walk every tab and stop before any wallet prompt. Read-only; no transactions.
+  InphinityUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: InphinityUITests
+    dependencies:
+      - target: Inphinity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: trade.inphinity.app.uitests
+        TEST_TARGET_NAME: Inphinity
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   Inphinity:
     build:
@@ -130,6 +144,10 @@ schemes:
         InphinityWidgets: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - InphinityUITests
     archive:
       config: Release
   InphinityWidgets:

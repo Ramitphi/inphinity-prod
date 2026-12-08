@@ -203,7 +203,16 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 |---|---|---|
 | ~03:45 (22:15, 4 Dec) | **iOS in step with the website** (asked by Ramit; DECISIONS §48). Design canvas row D built in SwiftUI on `claude/ios-app`: wordmark + one-tap theme toggle (starts from the phone's theme) + ••• menu on every tab; Indexes cards; index page with buy bar, boxed chart, basket map, facts and pushed About / Weights pages; restyled trade sheet; Feed with rules, Moves / Maybe / News and in-app Buy / Create (rule engine ported to `InphinityKit/Mandate.swift`, tested against web fixtures); Create grid and hand-off; Portfolio holding cards; new Stocks tab. Not compiled in the session (no Swift toolchain). | PR #68 |
 
+
+### Wednesday 9 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~04:30 (23:00, 8 Dec) | **iOS product-flow testing and release plan** (asked by Ramit; DECISIONS §50). New XCUITest suite `ios/InphinityUITests` (nine read-only flows), run on Ramit's Mac (Xcode 27.2, iPhone 18 Pro simulator) over Remote Control. First run: 5 of 9 passed; the other four couldn't find the MAG7 card because the tests didn't scroll (fixed). **Found and fixed:** SPACE's half-basis-point fee split (19.5 / 10.5 bps) failed to decode and dropped SPACE from the app (no weights, page not loading); the "Inphinity" wordmark was cut to "I…" on iOS 26+. InphinityKit: 101 tests, 0 failures (Linux). `ios/RELEASE.md`: steps to TestFlight and the App Store. No onchain transactions. | this PR |
+
 ## Open items
+
+- [ ] iOS release (DECISIONS §50, `ios/RELEASE.md`): Ramit decides between 1.0 read-only and 1.0 with in-app trading; enrols in the Apple Developer Program as an organisation (D-U-N-S); approves the privacy and support pages and the store listing
 
 - [ ] iOS Create tab (DECISIONS §46): first Xcode build and a simulator walk through the three steps and the hand-off (only syntax-checked in the session); the wallet session plugs its signer into `IndexCreating`
 - [ ] iOS wallet (DECISIONS §47): Ramit sets the Reown project ID (`ios/Config/Secrets.xcconfig`), adds bundle ID `trade.inphinity.app` and redirect `inphinity://` in the Reown dashboard, builds on his Mac, and makes the first small buy / sell / redeem with MetaMask on an iPhone (checklist in `ios/README.md`); counsel confirms App Store guideline 3.1.5(b)(iii) before submitting with trading

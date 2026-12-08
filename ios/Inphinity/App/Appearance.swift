@@ -115,9 +115,12 @@ struct MoreMenu: View {
 struct Wordmark: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: 2) {
-            Text("Inphinity").font(.grotesk(21, .bold, relativeTo: .headline)).tracking(-0.7)
+            Text("Inphinity").font(.grotesk(21, .bold, relativeTo: .headline)).tracking(-0.7).lineLimit(1)
             Rectangle().fill(Ink.signal).frame(width: 6, height: 6).padding(.bottom, 3)
         }
+        // Its full width: inside iOS 26+'s glass toolbar button it was squeezed to "I…" (UI tests, 8 Dec 2026).
+        .fixedSize()
+        .padding(.horizontal, 4)
         .foregroundStyle(Ink.ink)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Inphinity")
@@ -137,11 +140,23 @@ struct AppearancePicker: View {
     }
 }
 
+/// The wordmark as a plain title, not a glass button: on iOS 26+ a leading toolbar item gets a round glass background
+/// sized for an icon, which cut the name off.
+struct WordmarkItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { Wordmark() }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { Wordmark() }
+        }
+    }
+}
+
 extension View {
     /// A tab's first screen: the wordmark on the left, the theme switch and ••• on the right (design canvas D1–D11).
     func appearanceToolbar() -> some View {
         toolbar {
-            ToolbarItem(placement: .topBarLeading) { Wordmark() }
+            WordmarkItem()
             ToolbarItem(placement: .principal) { Text("") }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 AppearanceButton()

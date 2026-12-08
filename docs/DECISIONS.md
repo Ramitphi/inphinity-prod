@@ -2298,3 +2298,60 @@ a segmented control on a settings screen (the app has none).
 
 **Not verified in the session.** No Swift toolchain here (the swift Docker image can't be pulled), so nothing was
 compiled. Ramit: `cd ios && xcodegen && open Inphinity.xcodeproj`, build, and `cd ios/InphinityKit && swift test`.
+
+## 50. iOS: product-flow UI tests, two bugs they found, and the road to TestFlight and the App Store (8 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (8 Dec): run the whole app the way a person uses it (product flow and functional testing), and say
+what's needed to publish it, from TestFlight to live.
+
+**Options weighed: how to test the flows.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. XCUITest suite in the repo (`ios/InphinityUITests`), run on Ramit's Mac over Remote Control** | Repeatable (⌘U or `xcodebuild test`); screenshots at every step; catches regressions later | Needs a Mac; a Linux session can't run it |
+| B. Ramit taps through by hand from a checklist | No code | Not repeatable; slow; misses VoiceOver-level bugs |
+| C. A hosted device farm | Many devices | Paid account; uploads the app to a third party |
+
+**Chosen: A.** Nine flows, all read-only, against live data:
+1. Indexes list and sorts.
+2. The MAG7 page: chart ranges, weights, About.
+3. SPACE's page.
+4. Buy, up to the eligibility gate and "Connect wallet".
+5. The Sell and Redeem sheets.
+6. Feed: stories and Your rules.
+7. Create: basket, rules and review. It stops before "Create … onchain".
+8. Portfolio: a bad address is refused, then a public wallet is watched and forgotten.
+9. Stocks → Create, and More → About → Disclosures plus dark mode.
+
+No test connects a wallet or signs anything. The project now carries Ramit's team ID (`8Y6UQT92XH`) in `project.yml`,
+so regenerating the project with `xcodegen` no longer drops his signing.
+
+**What the first run found.**
+1. **An index with a half-basis-point fee split dropped out of the app.** SPACE gives holders 35% of a 0.30%
+   creator cut, so Bankr reports creator 19.5 bps and holders 10.5 bps. `IndexDetail.Fees` and `QuoteCreate.Fees`
+   were `Int`, so SPACE's detail failed to decode, and the store dropped it without a message. Its card showed a
+   basket with no weights, and its page and trading couldn't load. Create's quote would fail the same way for any
+   holder share that gives a half basis point. Fix: both are `Double`, with `Fmt.bps(Double)` printing `0.195%`.
+   There's a regression test over every live index's detail, plus a UI flow that opens SPACE.
+2. **The "Inphinity" wordmark was cut to "I…"** on every tab. On iOS 26 and later, a leading toolbar item gets a
+   round glass button sized for an icon. Fix: the wordmark keeps its full width (`fixedSize`) and drops the shared
+   glass background (`sharedBackgroundVisibility(.hidden)`, iOS 26+).
+3. **Small:** while a card's details load, VoiceOver read the placeholder basket as "0.01%" per stock. It now reads
+   only the tickers until the weights are known.
+
+**Publishing (full checklist in `ios/RELEASE.md`).** The decision for Ramit is what 1.0 ships:
+
+| Option | Review risk | Notes |
+|---|---|---|
+| **A. 1.0 read-only, in-app trading in 1.1** | Low | Matches §45's original reasoning. Trading opens inphinity.trade. A build flag switches the wallet off |
+| B. 1.0 with in-app trading (§47) | Higher | Guidelines 3.1.5(iii) and 3.2.1(viii) expect the licensed provider, as an organisation, to submit trading apps; needs counsel's view first |
+
+**Recommended: A** (not decided; Ramit's call). Whichever is chosen, these are needed:
+- An organisation Apple Developer account, which takes a D-U-N-S number.
+- A privacy manifest.
+- Privacy and support pages on the site: `/privacy` and `/support` fall through to the home page today.
+- The version set to 1.0.0.
+- A crisp icon.
+- Export-compliance answers, since WalletConnect uses its own encryption.
+- 6.9" screenshots (the UI tests can produce them).
+- App Store availability without the US, the UK and sanctioned regions.
