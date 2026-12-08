@@ -208,7 +208,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 
 | IST (UTC) | What happened | Proof |
 |---|---|---|
-| ~04:30 (23:00, 8 Dec) | **iOS product-flow testing and release plan** (asked by Ramit; DECISIONS §50). New XCUITest suite `ios/InphinityUITests` (nine read-only flows), run on Ramit's Mac (Xcode 27.2, iPhone 18 Pro simulator) over Remote Control. First run: 5 of 9 passed; the other four couldn't find the MAG7 card because the tests didn't scroll (fixed). **Found and fixed:** SPACE's half-basis-point fee split (19.5 / 10.5 bps) failed to decode and dropped SPACE from the app (no weights, page not loading); the "Inphinity" wordmark was cut to "I…" on iOS 26+. InphinityKit: 101 tests, 0 failures (Linux). `ios/RELEASE.md`: steps to TestFlight and the App Store. No onchain transactions. | this PR |
+| ~04:30 (23:00, 8 Dec) | **iOS product-flow testing and release plan** (asked by Ramit; DECISIONS §50). New XCUITest suite `ios/InphinityUITests` (nine read-only flows), run on Ramit's Mac (Xcode 27.2, iPhone 18 Pro simulator) over Remote Control. First run: 5 of 9 passed; the other four couldn't find the MAG7 card because the tests didn't scroll (fixed). Final run after the fixes: **10 of 10 flows passed, 0 failures** (390 s); 34 screenshots in `ios/build/test-screenshots/` on the Mac. **Found and fixed:** SPACE's half-basis-point fee split (19.5 / 10.5 bps) failed to decode and dropped SPACE from the app (no weights, page not loading); the "Inphinity" wordmark was cut to "I…" on iOS 26+. InphinityKit: 101 tests, 0 failures (Linux). `ios/RELEASE.md`: steps to TestFlight and the App Store. No onchain transactions. | this PR |
 
 ## Open items
 
