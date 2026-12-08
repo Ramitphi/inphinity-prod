@@ -60,7 +60,8 @@ final class ProductFlowTests: XCTestCase {
 
         app.swipeUp()
         tapButton(containing: "Weights, prices and how it works")
-        XCTAssertTrue(app.staticTexts["Target"].waitForExistence(timeout: 10), "the weights table")
+        XCTAssertTrue(app.navigationBars["Weights"].waitForExistence(timeout: 10), "the weights page")
+        XCTAssertTrue(anyElement(containing: "Fee split").exists, "the fee split row")
         snap("MAG7 · weights")
         back()
 
