@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iOS: your next steps</title>
+<style>
+  :root { --bg:#fff; --ink:#111; --muted:#666; --line:#e4e4e4; --soft:#f6f6f6; --accent:#1a1aff; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111; --ink:#eee; --muted:#9a9a9a; --line:#2a2a2a; --soft:#1a1a1a; --accent:#8c8cff; --warn:#e0a84a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  h2 { font-size: 18px; margin: 36px 0 4px; display:flex; gap:10px; align-items:baseline; }
+  h2 .n { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .why { color: var(--muted); margin: 0 0 10px; font-size: 15px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border-top: 1px solid var(--line); padding: 10px 0; }
+  li:last-child { border-bottom: 1px solid var(--line); }
+  label { display:flex; gap:12px; align-items:flex-start; cursor:pointer; }
+  input[type=checkbox] { margin-top: 4px; width:18px; height:18px; accent-color: var(--accent); flex:none; }
+  input:checked + span { color: var(--muted); text-decoration: line-through; }
+  .note { display:block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+  code { background: var(--soft); padding: 1px 6px; border-radius: 4px; font-size: 14px; }
+  .box { background: var(--soft); padding: 14px 16px; border-radius: 8px; margin: 10px 0; font-size: 15px; }
+  .tag { font-size: 12px; font-weight: 600; color: var(--warn); text-transform: uppercase; letter-spacing: .04em; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>iOS app: what's needed from you</h1>
+  <p class="sub">In order. Tick things off as you go; ticks stay in this browser. Written 9 Dec 2026.</p>
+
+  <h2><span class="n">1</span> Today, 2 minutes</h2>
+  <p class="why">Your Mac copy holds my test edits uncommitted; they're already in the pushed branch.</p>
+  <ul>
+    <li><label><input type="checkbox" data-k="stash"><span>In <code>~/work/inphinity-prod</code> run <code>git stash</code>, then pull <code>claude/ios-app</code>
+      <span class="note">Or tell me "sync my Mac" and I'll do it.</span></span></label></li>
+    <li><label><input type="checkbox" data-k="shots"><span>Optional: look at the 34 test screenshots in <code>ios/build/test-screenshots/</code></span></label></li>
+  </ul>
+
+  <h2><span class="n">2</span> One decision</h2>
+  <p class="why">This decides how hard App Review will be.</p>
+  <div class="box">
+    <strong>What does version 1.0 do?</strong><br>
+    <b>A. Read-only</b> (recommended): prices, charts, Feed, portfolio, widgets; "Buy" opens inphinity.trade. Low review risk.<br>
+    <b>B. In-app trading</b> (WalletConnect, already built): Apple expects trading apps to come from a licensed provider. Higher risk.<br>
+    <span class="note">Either way, your TestFlight testers can use the trading build meanwhile.</span>
+  </div>
+  <ul>
+    <li><label><input type="checkbox" data-k="decide"><span>Tell me A or B</span></label></li>
+  </ul>
+
+  <h2><span class="n">3</span> Apple Developer account</h2>
+  <p class="why">TestFlight and the App Store both need the paid program.</p>
+  <ul>
+    <li><label><input type="checkbox" data-k="duns"><span>Get a free D-U-N-S number for your company
+      <span class="note">Needed to enrol as an organisation. Takes about 1–2 weeks, so start first.</span></span></label></li>
+    <li><label><input type="checkbox" data-k="enrol"><span>Enrol as an <b>organisation</b> at developer.apple.com/programs ($99/year)
+      <span class="note">Not as an individual: Apple wants crypto apps from organisations.</span></span></label></li>
+  </ul>
+
+  <h2><span class="n">4</span> App Store Connect</h2>
+  <p class="why">Once the account is active.</p>
+  <ul>
+    <li><label><input type="checkbox" data-k="record"><span>Create the app: name <b>Inphinity</b>, bundle ID <code>trade.inphinity.app</code>, category Finance, any SKU</span></label></li>
+    <li><label><input type="checkbox" data-k="avail"><span>Pricing and Availability: <b>untick the US, the UK and sanctioned countries</b>; price Free</span></label></li>
+    <li><label><input type="checkbox" data-k="apikey"><span>Optional: create an API key (Users and Access → Integrations) and keep the <code>.p8</code> file on your Mac
+      <span class="note">Lets me upload builds for you. Never paste the key into chat.</span></span></label></li>
+  </ul>
+
+  <h2><span class="n">5</span> Things only you can give</h2>
+  <ul>
+    <li><label><input type="checkbox" data-k="icon"><span>A crisp 1024×1024 app icon (no transparency)
+      <span class="note">The current one is the web logo scaled up.</span></span></label></li>
+    <li><label><input type="checkbox" data-k="email"><span>A support email address for the store listing</span></label></li>
+    <li><label><input type="checkbox" data-k="reown"><span>In the Reown dashboard, allow-list the bundle ID <code>trade.inphinity.app</code></span></label></li>
+  </ul>
+
+  <h2><span class="n">6</span> Questions for counsel <span class="tag">If you chose B</span></h2>
+  <ul>
+    <li><label><input type="checkbox" data-k="licence"><span>Under what licence or permission can the app offer trading, and where?</span></label></li>
+    <li><label><input type="checkbox" data-k="export"><span>Export compliance: WalletConnect uses standard encryption. Is a yearly self-classification report needed?</span></label></li>
+  </ul>
+
+  <h2><span class="n">7</span> Before outside testers see it</h2>
+  <ul>
+    <li><label><input type="checkbox" data-k="realtrade"><span>Do one small real buy, sell and redeem on your iPhone with your own wallet, from an eligible location
+      <span class="note">The automated tests stop before the wallet, on purpose.</span></span></label></li>
+  </ul>
+
+  <h2><span class="n">8</span> Approve, then ship</h2>
+  <ul>
+    <li><label><input type="checkbox" data-k="listing"><span>Approve the store text, screenshots and privacy answers I draft</span></label></li>
+    <li><label><input type="checkbox" data-k="submit"><span>Press <b>Submit for Review</b> in App Store Connect (review usually takes 1–3 days), then <b>Release</b></span></label></li>
+  </ul>
+
+  <h2><span class="n">→</span> What I do once you say go</h2>
+  <div class="box">
+    Privacy and support pages on inphinity.trade · Apple's privacy manifest · version 1.0.0 ·
+    the read-only switch (if A) · App Store screenshots from the tests · archive and upload to TestFlight ·
+    draft the store listing and review notes.
+  </div>
+
+  <footer>Full detail: <code>ios/RELEASE.md</code> in the repo. Decisions: <code>docs/DECISIONS.md</code> §50.</footer>
+</main>
+<script>
+  // Remembers ticks in this browser only; the page works without it.
+  document.querySelectorAll('input[data-k]').forEach(function (box) {
+    var key = 'ios-steps:' + box.dataset.k;
+    try { box.checked = localStorage.getItem(key) === '1'; } catch (e) {}
+    box.addEventListener('change', function () {
+      try { localStorage.setItem(key, box.checked ? '1' : '0'); } catch (e) {}
+    });
+  });
+</script>
+</body>
+</html>
