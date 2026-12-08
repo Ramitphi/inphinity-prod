@@ -4,6 +4,26 @@ What has to be true, in order, to go from "runs on Ramit's iPhone from Xcode" to
 Items marked **(Ramit)** need his Apple account, his signature or a business decision; the rest can be done in a
 session. Written 8 Dec 2026 for build `0.1.0`; check Apple's current pages for anything that looks off, the rules move.
 
+## In short: from a TestFlight build to live
+
+A build that is in TestFlight is the same binary the App Store ships. "Going live" doesn't mean uploading again: you
+attach that build to a version and send it for review. What has to exist first:
+
+1. A paid Apple Developer Program team (organisation), and the app record in App Store Connect (steps 1 and 3).
+2. A processed build in TestFlight (step 5).
+3. The version page filled in:
+   - Screenshots (6.9").
+   - Description, keywords, and support and privacy URLs.
+   - Age rating, App Privacy answers, export compliance.
+   - Availability that excludes the US, the UK and sanctioned regions.
+   - Review notes.
+   (Steps 7–8.)
+4. **Add for Review → Submit.** Approval usually takes 1–3 days. Then release it by hand or automatically, ideally as a
+   phased release (step 9).
+
+Steps 2 and 4 hold up the first submission most: the trading question, the privacy and support pages and the privacy
+manifest.
+
 ## 0. Status today
 
 - The app builds and runs on a simulator and on Ramit's iPhone (Xcode 27.2, team `8Y6UQT92XH`).
