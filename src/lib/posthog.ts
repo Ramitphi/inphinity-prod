@@ -15,12 +15,16 @@
  * - **No on-screen text:** autocapture is off (it would record element text, including amounts); heatmap click
  *   positions are on.
  * - **URLs lose their query** (amounts from the Feed, share tags), keeping only the share channel (`cleanUrl`).
+ * - **Country from Vercel:** cookieless mode strips the IP before PostHog's GeoIP runs, so every event gets
+ *   `$geoip_country_code` / `$geoip_country_name` from the middleware's geo cookie instead (`geoAnalyticsProps`):
+ *   the country only, no IP, no region.
  *
  * Needs "Cookieless server hash mode" on in the PostHog project's settings; without it PostHog drops these events.
  * Off when `VITE_POSTHOG_KEY` is unset (local dev, previews without the key).
  */
 import posthog from 'posthog-js'
 import { cleanUrl } from './analytics'
+import { browserGeo, geoAnalyticsProps } from './geo'
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY?.trim()
 let started = false
@@ -47,6 +51,10 @@ export function startPosthog() {
     // heatmap URLs…), keeping only the share channel (N-4).
     before_send: (event) => {
       if (!event) return null
+      if (event.properties) {
+        const p = event.properties as Record<string, unknown>
+        for (const [k, v] of Object.entries(geoAnalyticsProps(browserGeo()))) p[k] ??= v
+      }
       for (const bag of [event.properties, (event as { $set?: unknown }).$set, (event as { $set_once?: unknown }).$set_once]) {
         if (!bag || typeof bag !== 'object') continue
         const p = bag as Record<string, unknown>

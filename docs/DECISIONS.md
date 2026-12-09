@@ -1654,6 +1654,14 @@ bring visitors (page views with `?ref=`).
 **Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies or browser storage. Page paths include index
 contract addresses (public contracts, not people). `/disclosures` → Data says so.
 
+**Update, 7 Dec (asked by Ramit): country from Vercel.** PostHog showed no country on any page view (0 of 1,109 in 14
+days): in cookieless mode PostHog strips the IP before its GeoIP lookup runs (PostHog docs, "Controlling data
+storage"), so it never sets one. Every event now gets `$geoip_country_code` and `$geoip_country_name` from the
+country our middleware already takes from Vercel's IP geolocation for the eligibility gate (`geoAnalyticsProps` in
+`src/lib/geo.ts`, added in `before_send`). Country only: no IP, no region. Options weighed: drop cookieless mode
+(PostHog would geolocate, but needs a consent banner, which Ramit ruled out) vs pass Vercel's country (chosen). Session
+replay stays off, for the same no-storage reason.
+
 ## 36. Header: the logo mark, a lighter wallet button on phones, a short status line (29 Nov 2026; asked by Ramit)
 
 **Why.** Ramit, on the phone header: "this looks odd". Two black blocks of the same weight (the INPHINITY box and
@@ -1959,7 +1967,6 @@ indexer already counts them as trades). Creates, redeems and claims start counti
 added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
 Vercel → Settings → Domains (Ramit).
 
-
 ## 45. An iOS app in native SwiftUI: read-only v1 with widgets and a Live Activity (1 Dec 2026; asked by Ramit)
 
 **Why.** Ramit (1 Dec): "build an iOS version of it, build in Swift", and play with iOS-specific visual cues. We read
@@ -2251,53 +2258,76 @@ index-token trades the user signs. Have counsel confirm before submitting; the r
 - Found while testing: `scripts/bankr-simulate.ts` fails on MAG7 today because it sells back the whole 100-USDC buy in
   one go (the V4Quoter reverts); the Swift live test sells a tenth. Not changed here (web script; separate fix).
 
-## 48. iOS in step with the website: design canvas row D, built in SwiftUI (5 Dec 2026; asked by Ramit)
+## 48. OneDollarStats page-view and event counts (30 Nov 2026; asked by Ramit)
 
-**Why.** Ramit (4 Dec): the iOS app should match the website's design and be made for the phone. The plan was drawn
-first as row D of the design canvas (13 phone boards, light, plus two dark for reference); Ramit approved it ("that's
-what I was looking for … from the UI part, you can make exact same what you have laid out on canvas") and asked for a
-theme switch at the top that starts from the phone's own setting.
+**Why.** Ramit wants OneDollarStats' simple dashboard (visitors, pages, referrers, UTM, events) alongside Vercel Web
+Analytics and PostHog.
 
-**Answers that set the scope.** Feed Buy / Create work in the app (yes); About moves to the ••• menu and a Stocks tab
-takes its place; every screen supports both light and dark.
+**Options weighed:**
 
-**What changed, screen by screen.**
-
-- **Top bar on every tab:** the `Inphinity▪` wordmark, a one-tap sun / moon that flips to the other theme, and a •••
-  menu (About & disclosures, Appearance, Widgets, wallet, version). Appearance defaults to Match iPhone, so the app
-  opens in the phone's theme; touching and holding the sun / moon goes back to Match iPhone.
-- **Indexes (D1):** a card per index with NAV per token large, the 24h chip, a 48-hour line, the grey % bar and two
-  buttons (What's inside, Buy — Buy opens the index with the buy sheet); a last card to build your own.
-- **Index page (D2–D3):** the tab bar hides and a buy bar takes its place ($25 / $50 / $100 / $250 and "Buy $50 of X");
-  the boxed chart with Hour / Day / Week, dotted fill and a drag reader; the basket as a map in ink-to-paper shades;
-  four facts as big words; "About this index" and "Weights, prices and how it works" as pushed pages; Sell · Redeem
-  as one line. Bell (Live Activity) and share in the top bar.
-- **Trade sheet (D4):** segmented Buy / Sell / Redeem, amount with Balance and Max, quick amounts, "Where it goes" (the
-  basket bar with the dollars per stock), the numbers as key-value rows, one button. Opens with an amount pre-filled.
-- **Feed (D5–D6):** rules in one line with Edit rules (four chip questions), Moves / Maybe / News with counts, a card
-  per story with the move under it, skip with undo, folded off-interest stories, the disclaimer.
-- **Create (D7):** one-line step strip, a four-column stock grid, chip presets; takes a basket handed over from the
-  Feed or the Stocks tab.
-- **Portfolio (D9–D10):** the total large, P&L chips, where the money sits, USDC ready to invest, a card per holding
-  with Buy / Sell / Redeem; a connect-or-watch screen when no wallet is connected.
-- **Stocks (D8, new):** every stock Bankr allows in an index, its 2% depth, which indexes hold it, and Build.
-
-**Functionality the design needed (flagged to Ramit).**
-
-| Change | Why | What it leaves out |
+| Option | For | Against |
 |---|---|---|
-| The Feed's rule engine ported to Swift (`InphinityKit/Mandate.swift` from `src/lib/mandate.ts` + `feed-order.ts`), tested against the web's own answers (`scripts/ios-mandate-fixtures.ts` → `mandate-web.json`, `MandateTests`) | The Feed cards need a proposal per story; iOS had none | The AI pick (and its confidence squares), the source interleave and "N more from …": the app shows the rules' proposal, as the site does when the AI picks fail |
-| Rules stored on the phone (`feedMandate` in UserDefaults) | Same as the site's local storage | Not synced with the site |
-| Feed Buy and Create act in the app | Ramit: yes | — |
-| Tab bar hidden on the index page | The buy bar needs the bottom edge | Back to switch tabs |
-| About in the ••• menu, Stocks tab added | Ramit's answer | — |
+| A. Their `<script defer src="https://assets.onedollarstats.com/stonks.js">` tag, as their setup page shows | Copy and paste | Our CSP is `script-src 'self'`: it would need an outside script host, loading unpinned code we can't review |
+| **B. Their npm package (`onedollarstats`), bundled** | Same tracker and collector; the code is pinned and was read before adding it; CSP only needs the collector | One more dependency to update by hand |
 
-**Options weighed: where the theme switch lives.** A three-way picker in the menu only (hidden, two taps); a one-tap
-toggle plus the picker in the menu (chosen: the common case is one tap, Match iPhone stays one touch-and-hold away);
-a segmented control on a settings screen (the app has none).
+**Chosen: B**, pinned exactly at 0.0.25 (12 Nov; 0.0.27 was a week old). Read before adding it: no cookies,
+localStorage or sessionStorage (so no consent banner, Ramit's rule); it sends the page URL without query string or hash,
+an external referrer, UTM tags and the properties we pass, to `https://collector.onedollarstats.com/events` by image
+beacon, then sendBeacon or fetch; it skips localhost and automated browsers; it follows pushState for page views.
+- `src/lib/onedollarstats.ts`: `startOneDollarStats()` (autocollect page views) and `oneDollarEvent()`; `main.tsx`
+  starts it and adds it to the same sender as Vercel and PostHog, so custom events carry the same cleaned properties
+  (`clean`: no wallet address, transaction hash or exact amount), as strings (`toStringProps`).
+- `vercel.json` CSP: the collector in `connect-src` and `img-src` (test in `csp.test.ts`).
+- Disclosures: the privacy paragraph names OneDollarStats.
 
-**Not verified in the session.** No Swift toolchain here (the swift Docker image can't be pulled), so nothing was
-compiled. Ramit: `cd ios && xcodegen && open Inphinity.xcodeproj`, build, and `cd ios/InphinityKit && swift test`.
+**Ramit's side:** the OneDollarStats project must be for `inphinity.trade` (events are filed by hostname; the app runs
+on `www.inphinity.trade`), not the `gg.com` project in his screenshot.
+
+**Update, 7 Dec (asked by Ramit: the dashboard showed no events after #67 shipped).** The tracker was live and
+sending page views (checked in Chromium on production, request intercepted), but it files events under the page's
+hostname, `www.inphinity.trade`, and the dashboard's site is `inphinity.trade`. Production now passes
+`hostname: 'inphinity.trade'` (`oneDollarHostname`); staging and previews keep their own hostname, so test visits don't
+land in the production numbers. Options weighed: rename the site in the dashboard to www (works, but the canonical
+name in links and posts is `inphinity.trade`) vs set the hostname in code (chosen).
+
+## 49. First growth campaign on Gifted Stock, verified by our own endpoint (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit wants a first campaign that brings social traction and gets people to make at least one trade on an
+Inphinity index. Gifted Stock (giftedstock.com) runs partner campaigns on Base: a project sets tasks, funds
+mystery boxes of tokenized stock ($1 premium, $0.10 normal, $10 minimum) and participants join with a free signature;
+a raffle draws winners at the end. Its 22 finished campaigns: raffles drew the most people (Checkpoint Exchange's
+"trade and earn", 250 premium boxes with a trading task: 279 participants; Gifted Stock's own 50-box launch: 183),
+first-come ones fill fast and stop.
+
+**What Gifted Stock can check:** visit a link, hold a token/NFT, open boxes, trade on *its* Swap tab, a wallet list,
+or a **Partner API task** (our endpoint answers done / not done for a wallet; Zealy's format, HMAC-signed). It can't
+verify an X follow or repost for partners, so social tasks are "visit a link" (unverified) and the onchain task is
+ours.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Social-only tasks (visit our X post, follow) | Simple | Not verified; no trades |
+| B. Gifted Stock's own `swap_volume` task | Built in | Counts trades on *their* Swap tab, not on Inphinity |
+| **C. Social link tasks + our Partner API task "bought an Inphinity index"** | Verifies the trade we want, from our indexer (Builder Code) | We run an endpoint; a fresh buy can take up to ~15 min to count |
+
+**Chosen: C.** `POST /api/campaign-check` (server/campaign-check.ts): 200 when the wallet (from Transfer logs, so smart
+wallets count) has a buy of a Bankr stock index carrying our Builder Code, at or after `?since=` and worth at least
+`?minUsd=` (default 1), else 400 with a one-line message. With `GIFTEDSTOCK_TASK_KEY` set in Vercel (the same key
+saved in the task), unsigned or forged calls get 401 (Gifted Stock shows "API did not answer", not a failed task);
+signatures expire after 5 minutes. A miss starts a background sync so a new buy counts sooner. The answer reveals
+only whether a wallet bought, which is public onchain anyway, and Gifted Stock makes the participant sign before it
+calls us.
+
+**Update, 3 Dec (asked by Ramit after a test wallet failed its first Verify).** A buy at 16:03:30 UTC reached the
+database at 16:05:01, so a Verify in between answered "not yet… up to 15 minutes". A miss now catches the indexer up
+*before* answering: it syncs if the last round is more than 5 s old (instead of 60 s), for up to ~4 s inline (the
+whole wait is capped at 6 s, under Gifted Stock's 10 s timeout), then looks again; what's still pending keeps syncing
+for 20 s in the background. A buy made a few seconds earlier usually passes on the first press; otherwise a second
+press a minute later does. The message now says "Bought just now? Wait a minute, then verify again." Options weighed:
+a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
+wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
 
 ## 50. iOS: product-flow UI tests, two bugs they found, and the road to TestFlight and the App Store (8 Dec 2026; asked by Ramit)
 
@@ -2385,3 +2415,53 @@ does, and present it so it has the best chance of approval.
   - review notes written for US-based reviewers, who will see buying geo-blocked (that's the restriction working),
   - a 90-second demo video script,
   - draft replies to the 3.2.1(viii), 3.1.5 and "couldn't test" questions.
+
+## 52. iOS in step with the website: design canvas row D, built in SwiftUI (5 Dec 2026; asked by Ramit)
+
+*Numbered §48 on the iOS branch until 10 Dec 2026; renumbered when merging `main`, where §48 and §49 were taken first.*
+
+**Why.** Ramit (4 Dec): the iOS app should match the website's design and be made for the phone. The plan was drawn
+first as row D of the design canvas (13 phone boards, light, plus two dark for reference); Ramit approved it ("that's
+what I was looking for … from the UI part, you can make exact same what you have laid out on canvas") and asked for a
+theme switch at the top that starts from the phone's own setting.
+
+**Answers that set the scope.** Feed Buy / Create work in the app (yes); About moves to the ••• menu and a Stocks tab
+takes its place; every screen supports both light and dark.
+
+**What changed, screen by screen.**
+
+- **Top bar on every tab:** the `Inphinity▪` wordmark, a one-tap sun / moon that flips to the other theme, and a •••
+  menu (About & disclosures, Appearance, Widgets, wallet, version). Appearance defaults to Match iPhone, so the app
+  opens in the phone's theme; touching and holding the sun / moon goes back to Match iPhone.
+- **Indexes (D1):** a card per index with NAV per token large, the 24h chip, a 48-hour line, the grey % bar and two
+  buttons (What's inside, Buy — Buy opens the index with the buy sheet); a last card to build your own.
+- **Index page (D2–D3):** the tab bar hides and a buy bar takes its place ($25 / $50 / $100 / $250 and "Buy $50 of X");
+  the boxed chart with Hour / Day / Week, dotted fill and a drag reader; the basket as a map in ink-to-paper shades;
+  four facts as big words; "About this index" and "Weights, prices and how it works" as pushed pages; Sell · Redeem
+  as one line. Bell (Live Activity) and share in the top bar.
+- **Trade sheet (D4):** segmented Buy / Sell / Redeem, amount with Balance and Max, quick amounts, "Where it goes" (the
+  basket bar with the dollars per stock), the numbers as key-value rows, one button. Opens with an amount pre-filled.
+- **Feed (D5–D6):** rules in one line with Edit rules (four chip questions), Moves / Maybe / News with counts, a card
+  per story with the move under it, skip with undo, folded off-interest stories, the disclaimer.
+- **Create (D7):** one-line step strip, a four-column stock grid, chip presets; takes a basket handed over from the
+  Feed or the Stocks tab.
+- **Portfolio (D9–D10):** the total large, P&L chips, where the money sits, USDC ready to invest, a card per holding
+  with Buy / Sell / Redeem; a connect-or-watch screen when no wallet is connected.
+- **Stocks (D8, new):** every stock Bankr allows in an index, its 2% depth, which indexes hold it, and Build.
+
+**Functionality the design needed (flagged to Ramit).**
+
+| Change | Why | What it leaves out |
+|---|---|---|
+| The Feed's rule engine ported to Swift (`InphinityKit/Mandate.swift` from `src/lib/mandate.ts` + `feed-order.ts`), tested against the web's own answers (`scripts/ios-mandate-fixtures.ts` → `mandate-web.json`, `MandateTests`) | The Feed cards need a proposal per story; iOS had none | The AI pick (and its confidence squares), the source interleave and "N more from …": the app shows the rules' proposal, as the site does when the AI picks fail |
+| Rules stored on the phone (`feedMandate` in UserDefaults) | Same as the site's local storage | Not synced with the site |
+| Feed Buy and Create act in the app | Ramit: yes | — |
+| Tab bar hidden on the index page | The buy bar needs the bottom edge | Back to switch tabs |
+| About in the ••• menu, Stocks tab added | Ramit's answer | — |
+
+**Options weighed: where the theme switch lives.** A three-way picker in the menu only (hidden, two taps); a one-tap
+toggle plus the picker in the menu (chosen: the common case is one tap, Match iPhone stays one touch-and-hold away);
+a segmented control on a settings screen (the app has none).
+
+**Not verified in the session.** No Swift toolchain here (the swift Docker image can't be pulled), so nothing was
+compiled. Ramit: `cd ios && xcodegen && open Inphinity.xcodeproj`, build, and `cd ios/InphinityKit && swift test`.

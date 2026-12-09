@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
 import middleware, { config } from '../../middleware'
-import { GEO_COOKIE, gates, parseGeo, restriction } from './geo'
+import { GEO_COOKIE, gates, geoAnalyticsProps, parseGeo, restriction } from './geo'
 
 describe('gates (M-5): exits from everywhere, entries only where allowed', () => {
   test('a restricted place: Buy and Create blocked, Sell and Redeem allowed, no attestation asked', () => {
@@ -86,5 +86,18 @@ describe('GET /api/geo (iOS app)', () => {
     expect((await ask({ 'x-vercel-ip-country': 'IN', 'x-vercel-ip-country-region': 'MH' })).body).toEqual({ blocked: null, unknown: false })
     expect((await ask({})).body).toEqual({ blocked: null, unknown: true })
     expect(JSON.stringify((await ask({ 'x-vercel-ip-country': 'IN' })).body)).not.toContain('IN')
+  })
+})
+
+describe('geoAnalyticsProps (PostHog country from Vercel, DECISIONS §35)', () => {
+  test('country code and English name, upper-cased; region never included', () => {
+    expect(geoAnalyticsProps(parseGeo('in-MH'))).toEqual({ $geoip_country_code: 'IN', $geoip_country_name: 'India' })
+    expect(geoAnalyticsProps({ country: 'US' })).toEqual({ $geoip_country_code: 'US', $geoip_country_name: 'United States' })
+  })
+  test('nothing when the country is missing or not a two-letter code', () => {
+    expect(geoAnalyticsProps({})).toEqual({})
+    expect(geoAnalyticsProps({ country: '' })).toEqual({})
+    expect(geoAnalyticsProps({ country: 'XYZ' })).toEqual({})
+    expect(geoAnalyticsProps({ country: '1A' })).toEqual({})
   })
 })

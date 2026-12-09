@@ -94,7 +94,7 @@ export function Disclosures() {
           your approximate country (from your IP address) so trading can be turned off where it is not allowed.
           Transactions carry a public onchain code (a Base Builder Code) that attributes them to Inphinity; it contains no
           personal data. We count page visits and actions in the app (for example a buy started, finished or cancelled,
-          and which wallet app was used) with Vercel Web Analytics and PostHog, without cookies or anything stored in your
+          and which wallet app was used) with Vercel Web Analytics, PostHog and OneDollarStats, without cookies or anything stored in your
           browser, and without wallet addresses, transaction hashes or exact amounts. Visitors are counted with a
           daily-changing anonymous code, so we can't follow you from one day or device to the next.
         </p>

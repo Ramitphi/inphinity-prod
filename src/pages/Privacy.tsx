@@ -52,7 +52,7 @@ export function Privacy() {
           </li>
           <li>
             <b>Usage counts on the website.</b> We count page visits and actions (for example a buy started, finished
-            or cancelled, and which wallet app was used) with Vercel Web Analytics and PostHog, without cookies or
+            or cancelled, and which wallet app was used) with Vercel Web Analytics, PostHog and OneDollarStats, without cookies or
             anything stored in your browser, and without wallet addresses, transaction hashes or exact amounts. The iOS
             app sends no analytics.
           </li>
@@ -70,7 +70,7 @@ export function Privacy() {
           <li><b>Base and its RPC providers</b>, which receive the transactions and the read requests needed to show
             prices and balances.</li>
           <li><b>Bankr</b>, whose public API and contracts run the index tokens; your trades go to their contracts.</li>
-          <li><b>Vercel</b> (hosting and analytics) and <b>PostHog</b> (website analytics), as described above.</li>
+          <li><b>Vercel</b> (hosting and analytics), <b>PostHog</b> and <b>OneDollarStats</b> (website analytics), as described above.</li>
         </List>
       </Section>
 

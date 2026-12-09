@@ -44,6 +44,19 @@ export function parseGeo(value?: string | null): { country?: string, region?: st
   return { country: country || undefined, region: rest.join('-') || undefined }
 }
 
+/**
+ * The visitor's country as PostHog's own location properties (DECISIONS §35 update, 7 Dec 2026). PostHog's cookieless
+ * mode removes the IP before its GeoIP lookup runs, so it never sets a country itself; we pass the one Vercel already
+ * gave us for the eligibility gate. Country only: never the IP, and not the region.
+ */
+export function geoAnalyticsProps(geo: { country?: string }): Record<string, string> {
+  const cc = geo.country?.trim().toUpperCase()
+  if (!cc || !/^[A-Z]{2}$/.test(cc)) return {}
+  let name: string | undefined
+  try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) } catch { /* no Intl.DisplayNames: code only */ }
+  return name && name !== cc ? { $geoip_country_code: cc, $geoip_country_name: name } : { $geoip_country_code: cc }
+}
+
 /** The visitor's location from the middleware's cookie, in the browser. Empty in local dev (no middleware). */
 export function browserGeo(): { country?: string, region?: string } {
   try {
