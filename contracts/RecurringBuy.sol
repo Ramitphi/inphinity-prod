@@ -139,6 +139,13 @@ contract RecurringBuy {
     error PlanEnded();
     error NavUnavailable();
     error TooLittleOut(uint256 got, uint256 floor);
+    /// @notice The buyer's wallet did not end up with at least the floor (checked on the wallet itself, after the
+    /// transfer). The whole buy reverts: the user's USDC never leaves.
+    error NotDelivered(uint256 received, uint256 floor);
+    /// @notice The router took a different amount of USDC than the buy's amount.
+    error UsdcMismatch(uint256 spent, uint256 expected);
+    /// @notice Index tokens would stay behind in this contract.
+    error Leftover(uint256 amount);
     error Reentered();
 
     bool private transient locked;
@@ -256,20 +263,33 @@ contract RecurringBuy {
         if (minShares > floor) floor = minShares;
         if (floor > type(uint128).max) revert BadPlan();
 
+        // End-to-end check, all in this one transaction (DECISIONS §50): exactly `usdcIn` leaves (`_swap`), at least
+        // `floor` index tokens arrive here, the same tokens then arrive in the buyer's own wallet, measured on the
+        // wallet after the transfer, and nothing stays behind (`_deliver`). Any miss reverts everything, so the
+        // user's USDC never moves.
+        uint256 before = IERC20(index).balanceOf(address(this));
+        _swap(key, index, usdcIn, floor);
+        shares = IERC20(index).balanceOf(address(this)) - before;
+        if (shares < floor) revert TooLittleOut(shares, floor);
+        shares = _deliver(to, index, shares, floor, before);
+    }
+
+    /// @notice One exact-in swap of `usdcIn` USDC for `index` through the Universal Router, paid by this contract
+    /// through Permit2. Reverts unless the router took exactly `usdcIn`; leaves no USDC approval behind.
+    function _swap(PoolKey memory key, address index, uint256 usdcIn, uint256 floor) internal {
         IERC20(USDC).forceApprove(address(PERMIT2), usdcIn);
         PERMIT2.approve(USDC, address(ROUTER), uint160(usdcIn), uint48(block.timestamp));
 
-        bool zeroForOne = key.currency0 == USDC;
         bytes[] memory params = new bytes[](3);
         params[0] = abi.encode(USDC, usdcIn, true); // SETTLE, paid by this contract through Permit2
         params[1] = abi.encode(
             ExactInputSingleParams({
                 poolKey: key,
-                zeroForOne: zeroForOne,
+                zeroForOne: key.currency0 == USDC,
                 // forge-lint: disable-next-line(unsafe-typecast)
                 amountIn: uint128(usdcIn), // both entry points cap amounts at uint128 max
                 // forge-lint: disable-next-line(unsafe-typecast)
-                amountOutMinimum: uint128(floor), // checked just above
+                amountOutMinimum: uint128(floor), // checked by the caller
                 hookData: ""
             })
         );
@@ -277,10 +297,26 @@ contract RecurringBuy {
         bytes[] memory inputs = new bytes[](1);
         inputs[0] = abi.encode(ACTIONS, params);
 
-        uint256 before = IERC20(index).balanceOf(address(this));
+        uint256 usdcBefore = IERC20(USDC).balanceOf(address(this));
         ROUTER.execute(V4_SWAP, inputs, block.timestamp);
-        shares = IERC20(index).balanceOf(address(this)) - before;
-        if (shares < floor) revert TooLittleOut(shares, floor);
+        uint256 usdcAfter = IERC20(USDC).balanceOf(address(this));
+        uint256 spent = usdcBefore > usdcAfter ? usdcBefore - usdcAfter : 0;
+        if (spent != usdcIn) revert UsdcMismatch(spent, usdcIn);
+        IERC20(USDC).forceApprove(address(PERMIT2), 0);
+    }
+
+    /// @notice Sends `shares` to the buyer and checks the buyer's own balance went up by at least `floor`, and that
+    /// this contract is back to `before`. Returns what the buyer actually received.
+    function _deliver(address to, address index, uint256 shares, uint256 floor, uint256 before)
+        internal
+        returns (uint256 received)
+    {
+        uint256 walletBefore = IERC20(index).balanceOf(to);
         IERC20(index).safeTransfer(to, shares);
+        uint256 walletAfter = IERC20(index).balanceOf(to);
+        received = walletAfter > walletBefore ? walletAfter - walletBefore : 0;
+        if (received < floor) revert NotDelivered(received, floor);
+        uint256 kept = IERC20(index).balanceOf(address(this));
+        if (kept != before) revert Leftover(kept > before ? kept - before : before - kept);
     }
 }

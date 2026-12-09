@@ -2080,3 +2080,11 @@ since §40 and would have hidden the spend-permission flow; (2) the scheduler se
 the estimate with the Builder Code + 35% (§40), not the library's default. Every user-side step already goes through
 `useTx().write`, so it gets plain transactions, simulation first, the Builder Code and the gas buffer. Nothing shows in
 the app and the cron does nothing until `RecurringBuy` is deployed and its address set.
+
+**Update, 9 Dec (asked by Ramit): the buy proves delivery to the buyer's wallet.** Each buy is one atomic transaction
+that now checks, end to end, before it can succeed: (1) the router took exactly the buy's USDC (`UsdcMismatch`);
+(2) at least the price floor in index tokens arrived (`TooLittleOut`, as before); (3) the buyer's own wallet balance
+went up by at least the floor, measured on the wallet after the transfer (`NotDelivered`); (4) nothing stays in the
+contract and the USDC approval is reset to zero (`Leftover`). Any miss reverts the whole transaction, so the user's
+USDC never leaves. Options weighed: trust the router's `amountOutMinimum` alone (doesn't see where tokens end up) vs
+also measure the recipient (chosen; ~2 extra balance reads per buy).

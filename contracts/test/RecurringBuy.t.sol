@@ -32,6 +32,15 @@ contract MockRouter {
     uint256 public costBps;
     uint256 public navPerShare;
     bool public reenter;
+    /// @notice Share of the USDC the router takes, in bps (10_000 = all of it, as the real router does).
+    uint256 public takeBps = 10_000;
+    /// @notice Where the router pays the index tokens; zero = the caller (as the real router's TAKE_ALL does).
+    address public payTo;
+
+    function misbehave(uint256 takeBps_, address payTo_) external {
+        takeBps = takeBps_;
+        payTo = payTo_;
+    }
 
     function set(uint256 costBps_, uint256 navPerShare_) external {
         costBps = costBps_;
@@ -49,11 +58,11 @@ contract MockRouter {
         (address currencyIn, uint256 amountIn, bool payerIsUser) = abi.decode(params[0], (address, uint256, bool));
         require(payerIsUser, "payer");
         (address currencyOut, uint256 minOut) = abi.decode(params[2], (address, uint256));
-        IPermit2Transfer(PERMIT2).transferFrom(msg.sender, address(this), uint160(amountIn), currencyIn);
+        IPermit2Transfer(PERMIT2).transferFrom(msg.sender, address(this), uint160(amountIn * takeBps / 10_000), currencyIn);
         if (reenter) RecurringBuy(msg.sender).buyPlan(1, 0);
         uint256 out = (amountIn * 1e30 / navPerShare) * (10_000 - costBps) / 10_000;
         require(out >= minOut, "TAKE_ALL min");
-        IERC20(currencyOut).transfer(msg.sender, out);
+        IERC20(currencyOut).transfer(payTo == address(0) ? msg.sender : payTo, out);
     }
 }
 
@@ -78,6 +87,7 @@ contract RecurringBuyTest is Test {
         vm.etch(ROUTER, address(new MockRouter()).code);
         router = MockRouter(ROUTER);
         router.set(80, NAV); // a 0.8% cost: inside a 3% cap
+        router.misbehave(10_000, address(0)); // etched code has no storage: take all the USDC, pay the caller
         deal(MAG7, ROUTER, 1_000_000e18);
         _nav(NAV, true);
         deal(USDC, user, 1_000e6);
@@ -151,6 +161,50 @@ contract RecurringBuyTest is Test {
         IERC20(USDC).approve(address(rb), type(uint256).max);
         rb.buyPlan(id, 0); // same week, now succeeds
         assertEq(IERC20(USDC).balanceOf(user), 975e6);
+    }
+
+    // ── End-to-end delivery check (DECISIONS §50): the buyer's wallet must receive the index, or nothing happens ──
+
+    function test_buyerWalletNotCredited_revertsEverything() public {
+        uint256 id = _plan(25e6, WEEK, 300);
+        // The index token's transfer to the user "succeeds" but moves nothing (a broken or malicious token).
+        vm.mockCall(MAG7, abi.encodeWithSelector(IERC20.transfer.selector, user), abi.encode(true));
+        vm.expectPartialRevert(RecurringBuy.NotDelivered.selector);
+        rb.buyPlan(id, 0);
+        vm.clearMockedCalls();
+        _nav(NAV, true);
+        assertEq(IERC20(USDC).balanceOf(user), 1_000e6); // the user's USDC never left
+        assertEq(IERC20(MAG7).balanceOf(address(rb)), 0);
+        assertTrue(rb.isDue(id)); // the period is still open, so the next run retries
+        rb.buyPlan(id, 0);
+        assertGt(IERC20(MAG7).balanceOf(user), 0);
+    }
+
+    function test_routerPaysSomeoneElse_reverts() public {
+        uint256 id = _plan(25e6, WEEK, 300);
+        router.misbehave(10_000, makeAddr("stranger"));
+        vm.expectPartialRevert(RecurringBuy.TooLittleOut.selector);
+        rb.buyPlan(id, 0);
+        assertEq(IERC20(USDC).balanceOf(user), 1_000e6);
+        assertEq(IERC20(MAG7).balanceOf(makeAddr("stranger")), 0);
+    }
+
+    function test_routerTakesTheWrongUsdc_reverts() public {
+        uint256 id = _plan(25e6, WEEK, 300);
+        router.misbehave(9_000, address(0)); // takes 90% and still pays
+        vm.expectRevert(abi.encodeWithSelector(RecurringBuy.UsdcMismatch.selector, 22.5e6, 25e6));
+        rb.buyPlan(id, 0);
+        assertEq(IERC20(USDC).balanceOf(user), 1_000e6);
+        assertEq(IERC20(USDC).balanceOf(address(rb)), 0);
+    }
+
+    function test_successfulBuy_leavesNoApprovalOrTokensBehind() public {
+        uint256 id = _plan(25e6, WEEK, 300);
+        uint256 got = rb.buyPlan(id, 0);
+        assertEq(IERC20(MAG7).balanceOf(user), got);
+        assertEq(IERC20(USDC).allowance(address(rb), 0x000000000022D473030F116dDEE9F6B43aC78BA3), 0);
+        assertEq(IERC20(USDC).balanceOf(address(rb)), 0);
+        assertEq(IERC20(MAG7).balanceOf(address(rb)), 0);
     }
 
     function test_costAboveTheCap_reverts() public {
