@@ -2355,3 +2355,33 @@ so regenerating the project with `xcodegen` no longer drops his signing.
 - Export-compliance answers, since WalletConnect uses its own encryption.
 - 6.9" screenshots (the UI tests can produce them).
 - App Store availability without the US, the UK and sanctioned regions.
+
+## 51. Submitting the trading build to Apple honestly, and worded to be approved (9 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (9 Dec): a competitor's external TestFlight beta (Basquet) says "trades are simulated" but trades real
+funds. He asked for the honest version: submit our real trading build to Beta App Review, disclose exactly what it
+does, and present it so it has the best chance of approval.
+
+**Options weighed.**
+
+| Option | For | Against |
+|---|---|---|
+| A. Describe trading as "simulated" and switch it on later (what Basquet appears to do) | Likely passes beta review | Undisclosed features (guideline 2.3.1) can end in removal and account termination; full App Store review is stricter. **Not done** |
+| **B. Submit the real trading build, disclosed, with compliance in plain view and in-app index creation handed to the website** | A rejection costs a day and no penalty; the notes answer the guideline questions before they're asked | Rejection is still likely from an individual account (estimated 30–50% approval for external beta) |
+| C. External testers get a practice mode only | No review risk | No real-trading feedback from outside the team |
+
+**Chosen: B, with C as the fallback if rejected.** Changes:
+- **In-app Create is off in review builds** (`INPHINITY_IN_APP_CREATE`, read through `Features.inAppCreate`). Launching
+  a token is what guideline 3.1.5(iv) is strictest about, so Create designs the basket and hands it to inphinity.trade,
+  the same path it already takes without a wallet. Internal builds can turn it on.
+- **Privacy manifests** (`PrivacyInfo.xcprivacy` for the app and the widget extension). No tracking. UserDefaults
+  reasons `CA92.1`, plus `1C8F.1` for the app group WalletConnect uses. Uploads without one draw ITMS-91053.
+- **A privacy and support page on the website** at `/privacy` and `/support`. External TestFlight needs a privacy
+  policy URL, and the App Store needs a support URL. Contact `support@inphinity.trade`, which Ramit must create.
+- **Copy:** "USDC ready to invest" now reads "USDC in this wallet". The rest of the app's copy already avoids "invest
+  in", "own shares" and promised returns.
+- **`ios/review/README.md`:**
+  - every TestFlight field ready to paste,
+  - review notes written for US-based reviewers, who will see buying geo-blocked (that's the restriction working),
+  - a 90-second demo video script,
+  - draft replies to the 3.2.1(viii), 3.1.5 and "couldn't test" questions.

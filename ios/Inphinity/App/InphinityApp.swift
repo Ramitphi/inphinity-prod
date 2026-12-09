@@ -88,7 +88,7 @@ struct RootView: View {
             // Its own NavigationStack inside: the three steps are pushed on it.
             // With a wallet connected, "Create onchain" signs here (DECISIONS §47); otherwise the web hand-off.
             CreateView()
-                .environment(\.indexCreator, wallet.isConnected ? WalletIndexCreator(signer: createSigner, wallet: wallet) as (any IndexCreating)? : nil)
+                .environment(\.indexCreator, wallet.isConnected && Features.inAppCreate ? WalletIndexCreator(signer: createSigner, wallet: wallet) as (any IndexCreating)? : nil)
                 .sheet(isPresented: Binding(get: { createSigner.session != nil }, set: { if !$0 { createSigner.dismiss() } })) {
                     CreateSigningSheet(signer: createSigner)
                 }
@@ -127,4 +127,11 @@ struct IndexRoute: Hashable {
     let address: String
     /// Open the buy sheet on arrival (the Buy button on an index card).
     var openBuy = false
+}
+
+/// Build-time switches, read from Info.plist (set in project.yml).
+enum Features {
+    /// Create signs a new index in the app when YES; otherwise Create hands the index to inphinity.trade to finish.
+    /// NO in builds for Apple's review (guideline 3.1.5(iv), DECISIONS §51); YES for internal TestFlight builds.
+    static let inAppCreate: Bool = (Bundle.main.object(forInfoDictionaryKey: "InphinityInAppCreate") as? String)?.uppercased() == "YES"
 }

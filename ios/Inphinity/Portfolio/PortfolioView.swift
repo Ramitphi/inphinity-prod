@@ -110,7 +110,7 @@ struct PortfolioView: View {
                 if trading, let usdc {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("USDC ready to invest").font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
+                            Text("USDC in this wallet").font(.grotesk(12, relativeTo: .caption)).foregroundStyle(Ink.muted)
                             Text("$\(Fmt.tokenUnits(usdc, decimals: Bankr.usdcDecimals))").font(.mono(18, .bold))
                         }
                         Spacer()

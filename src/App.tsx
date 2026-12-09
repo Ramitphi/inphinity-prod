@@ -14,6 +14,7 @@ import { Create } from './pages/Create'
 import { Portfolio } from './pages/Portfolio'
 import { Stocks } from './pages/Stocks'
 import { Disclosures } from './pages/Disclosures'
+import { Privacy } from './pages/Privacy'
 import { Feed } from './pages/Feed'
 import { Analytics, isAnalyticsHost } from './pages/Analytics'
 
@@ -30,6 +31,7 @@ function Route({ path }: { path: string }) {
   if (path === '/portfolio') return <Portfolio />
   if (path === '/stocks') return <Stocks />
   if (path === '/disclosures' || path === '/terms' || path === '/risks') return <Disclosures />
+  if (path === '/privacy' || path === '/support') return <Privacy />
   if (path === '/feed') return <Feed />
   if (path === '/analytics') return <Analytics />
   if (path === '/prices' || path === '/markets') return <Redirect to="/stocks" />

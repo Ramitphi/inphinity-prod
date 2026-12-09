@@ -210,7 +210,15 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 |---|---|---|
 | ~04:30 (23:00, 8 Dec) | **iOS product-flow testing and release plan** (asked by Ramit; DECISIONS §50). New XCUITest suite `ios/InphinityUITests` (nine read-only flows), run on Ramit's Mac (Xcode 27.2, iPhone 18 Pro simulator) over Remote Control. First run: 5 of 9 passed; the other four couldn't find the MAG7 card because the tests didn't scroll (fixed). Final run after the fixes: **10 of 10 flows passed, 0 failures** (390 s); 34 screenshots in `ios/build/test-screenshots/` on the Mac. **Found and fixed:** SPACE's half-basis-point fee split (19.5 / 10.5 bps) failed to decode and dropped SPACE from the app (no weights, page not loading); the "Inphinity" wordmark was cut to "I…" on iOS 26+. InphinityKit: 101 tests, 0 failures (Linux). `ios/RELEASE.md`: steps to TestFlight and the App Store. No onchain transactions. | this PR |
 
+### Thursday 10 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~04:30 (23:00, 9 Dec) | **iOS: honest trading submission prepared** (asked by Ramit; DECISIONS §51). In-app Create off in review builds (`INPHINITY_IN_APP_CREATE`), privacy manifests for the app and widgets, new `/privacy` and `/support` page on the website (contact `support@inphinity.trade`, to be created), one label softened, and `ios/review/README.md` (TestFlight fields, review notes, demo video script, draft replies). Checked: `bun run typecheck`, oxlint on the changed files, `bun test src/lib/og.test.ts`, `bun run build`, Playwright on `/privacy` (390 px) and `/support` (1280 px) with no errors; Swift edits syntax-checked. Not yet built in Xcode. No onchain transactions. | this PR |
+
 ## Open items
+
+- [ ] iOS external TestFlight (DECISIONS §51, `ios/review/README.md`): Ramit creates `support@inphinity.trade`, promotes the website with `/privacy`, records the demo video, sets App Store availability, then submits; a session builds the review build on the Mac first
 
 - [ ] iOS release (DECISIONS §50, `ios/RELEASE.md`): Ramit decides between 1.0 read-only and 1.0 with in-app trading; enrols in the Apple Developer Program as an organisation (D-U-N-S); approves the privacy and support pages and the store listing
 
