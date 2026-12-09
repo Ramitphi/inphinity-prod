@@ -191,6 +191,15 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~20:30 (15:00, 2 Dec) | **Gifted Stock campaign task endpoint** (asked by Ramit; DECISIONS §49). Read giftedstock.com/campaigns, llms-full.txt, SKILL.md and the Partner API task docs (hosts added to the session allowlist). `POST /api/campaign-check` verifies "bought an Inphinity index" with Gifted Stock's HMAC signature. Tested on a local Postgres filled from the chain: Ramit's wallet 200; with minUsd=200 or since=2026-12-02, 400; a random wallet 400. | this PR |
 | ~21:55 (16:25) | **Campaign check: a miss catches the indexer up before answering** (asked by Ramit; DECISIONS §49 update). His test wallet's buy (tx `0xf4dbb4cb…65a8`, 16:03:30 UTC, Builder Code present) reached the database at 16:05:01; a Verify in between failed. Now a miss syncs (5 s freshness, ~4 s inline, 6 s cap) and re-checks; message says to wait a minute. | this PR |
 
+### Wednesday 2 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~01:15 (19:45, 1 Dec) | **iOS app v1, native SwiftUI** (asked by Ramit: "build an iOS version of it, build in Swift"; DECISIONS §45). New `ios/`: XcodeGen project, read-only app (Indexes, index page with Swift Charts, Feed, watch-only Portfolio, Disclosures), WidgetKit Home Screen and Lock Screen widgets with an App Intents index picker, and a local Live Activity / Dynamic Island. `InphinityKit` package: 40 unit tests pass on Swift 6.0.3 (Docker, Linux) against responses saved from www.inphinity.trade; the SwiftUI targets were syntax-checked only (no Xcode in the session). No onchain transactions. | this PR |
+| ~20:20 (14:50) | **iOS Create tab** (asked by Ramit; DECISIONS §46). Native three-step Create (Basket with tiles, Depth 2%, Mag 7 presets and ± / typed weights; Name & rules with the debounced ticker check, rebalancing, fees and split; Review with first-buy floor, Bankr's quote for the watched wallet, the location + attestation gate and the notices), then "Create onchain" through a new `IndexCreating` protocol whose default hands off to inphinity.trade pre-filled. Web: `src/lib/create-form.ts` (Create's rules as tested functions) and new `/create` params `rebalance`, `drift`, `fee`, `holders`, `review=1`. Tests: 66 InphinityKit tests pass (Swift 6.0.3, Docker) against fixtures made from the web's functions; `bun test src/lib server` 254 pass; typecheck, build and lint (no new findings) clean; Playwright on the local build with live Bankr data. No onchain transaction. | PR #69 (`claude/ios-create` → `claude/ios-app`) |
+| ~20:30 (15:00) | **iOS: connect a wallet and trade in the app** (asked by Ramit; DECISIONS §47). Branch `claude/ios-wallet` on `claude/ios-app`, with the Create tab (`claude/ios-create`) merged in; native create signing plugs into its `IndexCreating`. Reown AppKit 2.4.0 (WalletConnect v2, Base only); InphinityKit `Chain/` ports the web's swap, Permit2, redeem, claim and create checks to pure Swift; `TxRunner` simulates, sends with gas = estimate + 35% and the Builder Code `bc_c8vbycik`; trade sheet, Create (with the approval-warning sheet and `CreateCheck`), creator-fee claim, connected wallet on Portfolio; eligibility gate from the new `GET /api/geo`. **Onchain: none** (no transaction sent, nothing signed, no key). Tested: `swift test` 95 with the Create tab merged in (byte-for-byte against fixtures from the web code, 44 build-create cases), live `eth_call` simulations on Base of the Swift-built buy, sell, redeem and claim; `bun test src/lib` 209, typecheck, build. **Finding:** `scripts/bankr-simulate.ts` fails on MAG7 today (sells the whole buy back at once; the quoter reverts); not changed. | [PR #70](https://github.com/Ramitphi/inphinity-prod/pull/70) (draft, base `claude/ios-app`) |
+| ~10:30 (05:00, 4 Dec) | **iOS: brand blue in dark mode, and a theme switch** (asked by Ramit; DECISIONS §45 update). Dark mode's purple #7C7CFF replaced by #1A1AFF for fills, white for blue text; Match iPhone / Light / Dark from a button on every tab and in About. Not built in the session (no Swift toolchain); Ramit builds it in Xcode. | this PR |
+
 ### Thursday 3 December
 
 | Time IST (UTC) | What | Link |
@@ -199,7 +208,34 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~22:10 (16:40, 7 Dec) | **PostHog gets the visitor's country from Vercel** (asked by Ramit; DECISIONS §35 update). Cookieless mode strips the IP before PostHog's GeoIP, so no event had a country; events now carry `$geoip_country_code`/`$geoip_country_name` from the middleware's geo cookie (no IP, no region). Checked in Chromium on a local build with a test key: `/ingest/e/` payloads carry IN / India, no region, no `$ip`. | this PR |
 | ~03:42 (22:12, 7 Dec) | **OneDollarStats: production reports as `inphinity.trade`** (asked by Ramit; DECISIONS §48 update). After #67 shipped the dashboard stayed empty: the tracker sent page views as `www.inphinity.trade`, not the dashboard's `inphinity.trade`. Checked: the build sends `https://inphinity.trade/stocks` when served as www.inphinity.trade and `https://base.inphinity.trade/stocks` as staging. | this PR |
 
+### Saturday 5 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~03:45 (22:15, 4 Dec) | **iOS in step with the website** (asked by Ramit; DECISIONS §52). Design canvas row D built in SwiftUI on `claude/ios-app`: wordmark + one-tap theme toggle (starts from the phone's theme) + ••• menu on every tab; Indexes cards; index page with buy bar, boxed chart, basket map, facts and pushed About / Weights pages; restyled trade sheet; Feed with rules, Moves / Maybe / News and in-app Buy / Create (rule engine ported to `InphinityKit/Mandate.swift`, tested against web fixtures); Create grid and hand-off; Portfolio holding cards; new Stocks tab. Not compiled in the session (no Swift toolchain). | PR #68 |
+
+
+### Wednesday 9 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~04:30 (23:00, 8 Dec) | **iOS product-flow testing and release plan** (asked by Ramit; DECISIONS §50). New XCUITest suite `ios/InphinityUITests` (nine read-only flows), run on Ramit's Mac (Xcode 27.2, iPhone 18 Pro simulator) over Remote Control. First run: 5 of 9 passed; the other four couldn't find the MAG7 card because the tests didn't scroll (fixed). Final run after the fixes: **10 of 10 flows passed, 0 failures** (390 s); 34 screenshots in `ios/build/test-screenshots/` on the Mac. **Found and fixed:** SPACE's half-basis-point fee split (19.5 / 10.5 bps) failed to decode and dropped SPACE from the app (no weights, page not loading); the "Inphinity" wordmark was cut to "I…" on iOS 26+. InphinityKit: 101 tests, 0 failures (Linux). `ios/RELEASE.md`: steps to TestFlight and the App Store. No onchain transactions. | this PR |
+
+### Thursday 10 December
+
+| IST (UTC) | What happened | Proof |
+|---|---|---|
+| ~04:30 (23:00, 9 Dec) | **iOS: honest trading submission prepared** (asked by Ramit; DECISIONS §51). In-app Create off in review builds (`INPHINITY_IN_APP_CREATE`), privacy manifests for the app and widgets, new `/privacy` and `/support` page on the website (contact `support@inphinity.trade`, to be created), one label softened, and `ios/review/README.md` (TestFlight fields, review notes, demo video script, draft replies). Checked: `bun run typecheck`, oxlint on the changed files, `bun test src/lib/og.test.ts`, `bun run build`, Playwright on `/privacy` (390 px) and `/support` (1280 px) with no errors; Swift edits syntax-checked. Not yet built in Xcode. No onchain transactions. | this PR |
+
 ## Open items
+
+- [ ] iOS external TestFlight (DECISIONS §51, `ios/review/README.md`): Ramit creates `support@inphinity.trade`, promotes the website with `/privacy`, records the demo video, sets App Store availability, then submits; a session builds the review build on the Mac first
+
+- [ ] iOS release (DECISIONS §50, `ios/RELEASE.md`): Ramit decides between 1.0 read-only and 1.0 with in-app trading; enrols in the Apple Developer Program as an organisation (D-U-N-S); approves the privacy and support pages and the store listing
+
+- [ ] iOS Create tab (DECISIONS §46): first Xcode build and a simulator walk through the three steps and the hand-off (only syntax-checked in the session); the wallet session plugs its signer into `IndexCreating`
+- [ ] iOS wallet (DECISIONS §47): Ramit sets the Reown project ID (`ios/Config/Secrets.xcconfig`), adds bundle ID `trade.inphinity.app` and redirect `inphinity://` in the Reown dashboard, builds on his Mac, and makes the first small buy / sell / redeem with MetaMask on an iPhone (checklist in `ios/README.md`); counsel confirms App Store guideline 3.1.5(b)(iii) before submitting with trading
+- [ ] iOS app (DECISIONS §45): Ramit runs `xcodegen` and builds on his Mac, fixes whatever the first iOS-SDK compile finds, sets his team, checks the widgets and the Live Activity on a simulator and a phone; decides on App Store enrolment as an organisation before the WalletConnect phase
 
 - [ ] WalletConnect on phones (DECISIONS §41): Ramit retries approve → buy with Rainbow on iPhone Safari against the staging preview; if the buy still doesn't show, force-quit Rainbow and reopen it; then decide on fewer confirmations per buy (DECISIONS §41 update)
 
@@ -250,3 +286,4 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 - [ ] Feed cards (DECISIONS §28): run `bun run check` and `bun run build` (not run in the session); Ramit confirms the fix button's colour and whether "build your own around this story" comes back; check a create card, a geo-blocked card and stale news on real data
 - [ ] Portfolio cards (DECISIONS §30): look at it with a wallet that holds index tokens (not seen connected in the session), on desktop and phone; run `bun run check`; decide on data sources for the value chart, the 24h lock and creator earnings
 - [ ] Index page (DECISIONS §31): run `bun run check`; walk a buy with a connected wallet (quick amounts, the split bar, the steps) on desktop and phone; a price-history source for the chart
+- [ ] iOS row D (DECISIONS §52): build in Xcode and run `swift test` (not compiled in the session); check every tab in light and dark on a small and a large iPhone.

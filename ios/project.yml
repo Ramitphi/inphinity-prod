@@ -1,0 +1,167 @@
+# XcodeGen spec for the Inphinity iOS app. Generate the Xcode project with `xcodegen` in this folder (see README.md);
+# the .xcodeproj is not committed. Set your Apple team in DEVELOPMENT_TEAM below (or in Xcode) before running on a phone,
+# and the Reown project ID in Config/Secrets.xcconfig before connecting a wallet.
+name: Inphinity
+options:
+  bundleIdPrefix: trade.inphinity
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    INPHINITY_IN_APP_CREATE: "NO"        # YES only for internal TestFlight builds (ios/review/README.md)
+    DEVELOPMENT_TEAM: 8Y6UQT92XH         # Ramit's Apple Developer team (from his Xcode signing, 8 Dec 2026)
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: targeted
+    TARGETED_DEVICE_FAMILY: "1"          # iPhone only in v1
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GENERATE_INFOPLIST_FILE: NO
+
+packages:
+  InphinityKit:
+    path: InphinityKit
+  # WalletConnect v2 through Reown AppKit (DECISIONS §47). Pinned exactly: 2.4.0 (14 Sep 2026) is the newest release
+  # older than two weeks on 2 Dec 2026 (2.4.1 came out on 26 Nov). Bump deliberately, after reading its changelog.
+  reown-swift:
+    url: https://github.com/reown-com/reown-swift
+    exactVersion: 2.4.0
+
+targets:
+  Inphinity:
+    type: application
+    platform: iOS
+    sources:
+      - path: Inphinity
+      - path: Shared
+    dependencies:
+      - package: InphinityKit
+      - package: reown-swift
+        product: ReownAppKit
+      - package: reown-swift
+        product: WalletConnectNetworking
+      - target: InphinityWidgets
+        embed: true
+    # REOWN_PROJECT_ID comes from Config/Secrets.xcconfig (git-ignored; see Config/Secrets.example.xcconfig).
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    entitlements:
+      path: Inphinity/Inphinity.entitlements
+      properties:
+        # WalletConnect keeps its session keys in this group's keychain and defaults (Networking.configure).
+        com.apple.security.application-groups: [group.trade.inphinity.app]
+    info:
+      path: Inphinity/Info.plist
+      properties:
+        CFBundleDisplayName: Inphinity
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.finance
+        # Whether Create signs a new index in the app (YES) or hands off to inphinity.trade (NO). Off in builds sent to
+        # Apple's review: launching a token in-app is what guideline 3.1.5(iv) is strictest about (DECISIONS §51).
+        InphinityInAppCreate: $(INPHINITY_IN_APP_CREATE)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIAppFonts:
+          - SpaceGrotesk-Regular.ttf
+          - SpaceGrotesk-Medium.ttf
+          - SpaceGrotesk-Bold.ttf
+          - JetBrainsMono-Regular.ttf
+          - JetBrainsMono-Medium.ttf
+          - JetBrainsMono-Bold.ttf
+        NSSupportsLiveActivities: true
+        NSCameraUsageDescription: Scan a wallet address QR code to watch its index positions. Nothing is recorded or sent.
+        CFBundleURLTypes:
+          - CFBundleURLName: trade.inphinity.app
+            CFBundleURLSchemes: [inphinity]
+        # Wallet apps return here (inphinity://) after a WalletConnect request; widgets use inphinity://index/0x….
+        ReownProjectID: $(REOWN_PROJECT_ID)
+        # Lets Reown's picker see which wallets are installed (canOpenURL needs each scheme listed).
+        LSApplicationQueriesSchemes: [metamask, rainbow, trust, cbwallet, zerion, uniswap, okex, bitkeep, safe, ledgerlive, phantom, rabby, argent, imtokenv2, tpoutside]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: trade.inphinity.app
+        PRODUCT_NAME: Inphinity
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  InphinityWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: InphinityWidgets
+      - path: Shared
+      - path: Inphinity/Resources/Fonts
+        buildPhase: resources
+    dependencies:
+      - package: InphinityKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: InphinityWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Inphinity
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - SpaceGrotesk-Regular.ttf
+          - SpaceGrotesk-Medium.ttf
+          - SpaceGrotesk-Bold.ttf
+          - JetBrainsMono-Regular.ttf
+          - JetBrainsMono-Medium.ttf
+          - JetBrainsMono-Bold.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: trade.inphinity.app.widgets
+        PRODUCT_NAME: InphinityWidgets
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+
+  # Product-flow UI tests (XCUITest): walk every tab and stop before any wallet prompt. Read-only; no transactions.
+  InphinityUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: InphinityUITests
+    dependencies:
+      - target: Inphinity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: trade.inphinity.app.uitests
+        TEST_TARGET_NAME: Inphinity
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Inphinity:
+    build:
+      targets:
+        Inphinity: all
+        InphinityWidgets: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - InphinityUITests
+    archive:
+      config: Release
+  InphinityWidgets:
+    build:
+      targets:
+        InphinityWidgets: all
+        Inphinity: all
+    run:
+      config: Debug
+      askForAppToLaunch: true
+      environmentVariables:
+        _XCWidgetKind: trade.inphinity.index
+        _XCWidgetFamily: systemSmall

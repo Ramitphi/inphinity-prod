@@ -1,0 +1,755 @@
+{
+  "baskets": [
+    {
+      "address": "0x0bf9b1d2de9215d8777aa87fc4071079f0f87129",
+      "symbol": "COMPUTE",
+      "name": "Compute Buildout",
+      "weights": {
+        "NVDAc": 3000,
+        "MUc": 2000,
+        "SNDKc": 2000,
+        "MSFTc": 1500,
+        "GOOGLc": 1500
+      }
+    },
+    {
+      "address": "0x4a2f6e708868d503fd6401c24dd13bb44136591f",
+      "symbol": "MAG7",
+      "name": "MAG7",
+      "weights": {
+        "AAPLc": 1429,
+        "MSFTc": 1429,
+        "GOOGLc": 1429,
+        "AMZNc": 1429,
+        "NVDAc": 1428,
+        "METAc": 1428,
+        "TSLAc": 1428
+      }
+    },
+    {
+      "address": "0xfb6c6bad1ab0c4a14ac7b86593c3f099b615df41",
+      "symbol": "SPACE",
+      "name": "Space & AI",
+      "weights": {
+        "SPCXc": 4000,
+        "TSLAc": 2000,
+        "NVDAc": 2000,
+        "GOOGLc": 2000
+      }
+    },
+    {
+      "address": "0x290eea2815a04e991a6e4b6da0f46ef847701fa9",
+      "symbol": "3M",
+      "name": "MMM",
+      "weights": {
+        "METAc": 3334,
+        "MSTRc": 3333,
+        "MUc": 3333
+      }
+    },
+    {
+      "address": "0x1111111111111111111111111111111111111111",
+      "symbol": "MEMX",
+      "name": "Memory Max",
+      "weights": {
+        "MUc": 6000,
+        "SNDKc": 4000
+      }
+    }
+  ],
+  "rules": {
+    "default": {
+      "interests": [
+        "memory",
+        "ai-software",
+        "robotics"
+      ],
+      "exclude": [
+        "TSLAc"
+      ],
+      "maxWeightBps": 3000,
+      "amountUsd": 50
+    },
+    "wide": {
+      "interests": [
+        "ai-chips",
+        "memory",
+        "ai-software",
+        "robotics",
+        "space",
+        "bitcoin",
+        "big-tech"
+      ],
+      "exclude": [],
+      "maxWeightBps": 5000,
+      "amountUsd": 100
+    },
+    "tight": {
+      "interests": [
+        "memory",
+        "ai-software",
+        "big-tech"
+      ],
+      "exclude": [
+        "TSLAc",
+        "NVDAc"
+      ],
+      "maxWeightBps": 2000,
+      "amountUsd": 25
+    }
+  },
+  "stories": {
+    "memory": {
+      "signal": {
+        "themes": {
+          "memory": 0.92,
+          "ai-chips": 0.71
+        },
+        "stocks": {
+          "MUc": 0.95,
+          "SNDKc": 0.81
+        }
+      },
+      "topic": "AI Memory Demand"
+    },
+    "memoryNoTopic": {
+      "signal": {
+        "themes": {
+          "memory": 0.9
+        },
+        "stocks": {
+          "MUc": 0.93,
+          "SNDKc": 0.77,
+          "NVDAc": 0.31
+        }
+      }
+    },
+    "googleOnly": {
+      "signal": {
+        "themes": {
+          "ai-software": 0.88,
+          "big-tech": 0.65
+        },
+        "stocks": {
+          "GOOGLc": 0.97
+        }
+      }
+    },
+    "googleApple": {
+      "signal": {
+        "themes": {
+          "ai-software": 0.83
+        },
+        "stocks": {
+          "GOOGLc": 0.94,
+          "AAPLc": 0.72
+        }
+      },
+      "topic": "Gemini on Mac"
+    },
+    "teslaOnly": {
+      "signal": {
+        "themes": {
+          "robotics": 0.9
+        },
+        "stocks": {
+          "TSLAc": 0.96
+        }
+      }
+    },
+    "teslaNvda": {
+      "signal": {
+        "themes": {
+          "robotics": 0.86
+        },
+        "stocks": {
+          "TSLAc": 0.91,
+          "NVDAc": 0.74
+        }
+      }
+    },
+    "noStock": {
+      "signal": {
+        "themes": {
+          "robotics": 0.77
+        },
+        "stocks": {
+          "TSLAc": 0.2
+        }
+      }
+    },
+    "offInterest": {
+      "signal": {
+        "themes": {
+          "bitcoin": 0.95,
+          "space": 0.4
+        },
+        "stocks": {
+          "MSTRc": 0.99
+        }
+      }
+    },
+    "broad": {
+      "signal": {
+        "themes": {
+          "big-tech": 0.9,
+          "ai-software": 0.7
+        },
+        "stocks": {
+          "AAPLc": 0.9,
+          "MSFTc": 0.85,
+          "GOOGLc": 0.8,
+          "AMZNc": 0.75,
+          "METAc": 0.7,
+          "PLTRc": 0.6
+        }
+      },
+      "topic": "Cloud spending!!"
+    }
+  },
+  "proposals": [
+    {
+      "rules": "default",
+      "story": "memory",
+      "result": {
+        "kind": "blocked",
+        "theme": "memory",
+        "title": "Your 30% cap can't be met",
+        "reason": "Only 2 stocks fit this story (MU, SNDK). At 30% each they reach 60%, not 100%, and I won't break your cap.",
+        "fixes": [
+          {
+            "label": "Raise the cap to 50%",
+            "maxWeightBps": 5000,
+            "exclude": null
+          }
+        ]
+      }
+    },
+    {
+      "rules": "default",
+      "story": "memoryNoTopic",
+      "result": {
+        "kind": "blocked",
+        "theme": "memory",
+        "title": "Your 30% cap can't be met",
+        "reason": "Only 2 stocks fit this story (MU, SNDK). At 30% each they reach 60%, not 100%, and I won't break your cap.",
+        "fixes": [
+          {
+            "label": "Raise the cap to 50%",
+            "maxWeightBps": 5000,
+            "exclude": null
+          }
+        ]
+      }
+    },
+    {
+      "rules": "default",
+      "story": "googleOnly",
+      "result": {
+        "kind": "blocked",
+        "theme": "ai-software",
+        "title": "Only Alphabet fits",
+        "reason": "Only GOOGL fits this story, and an index needs at least two stocks.",
+        "fixes": []
+      }
+    },
+    {
+      "rules": "default",
+      "story": "googleApple",
+      "result": {
+        "kind": "blocked",
+        "theme": "ai-software",
+        "title": "Your 30% cap can't be met",
+        "reason": "Only 2 stocks fit this story (GOOGL, AAPL). At 30% each they reach 60%, not 100%, and I won't break your cap.",
+        "fixes": [
+          {
+            "label": "Raise the cap to 50%",
+            "maxWeightBps": 5000,
+            "exclude": null
+          }
+        ]
+      }
+    },
+    {
+      "rules": "default",
+      "story": "teslaOnly",
+      "result": {
+        "kind": "blocked",
+        "theme": "robotics",
+        "title": "Only stocks you excluded",
+        "reason": "This story is only about TSLA, which you excluded.",
+        "fixes": [
+          {
+            "label": "Allow TSLA",
+            "maxWeightBps": null,
+            "exclude": []
+          }
+        ]
+      }
+    },
+    {
+      "rules": "default",
+      "story": "teslaNvda",
+      "result": {
+        "kind": "blocked",
+        "theme": "robotics",
+        "title": "Only NVIDIA fits",
+        "reason": "Only NVDA fits this story, and an index needs at least two stocks.",
+        "fixes": []
+      }
+    },
+    {
+      "rules": "default",
+      "story": "noStock",
+      "result": {
+        "kind": "no-exposure",
+        "theme": "robotics",
+        "related": [
+          "TSLAc",
+          "NVDAc",
+          "AMZNc",
+          "GOOGLc"
+        ]
+      }
+    },
+    {
+      "rules": "default",
+      "story": "offInterest",
+      "result": {
+        "kind": "off-interest",
+        "best": "bitcoin"
+      }
+    },
+    {
+      "rules": "default",
+      "story": "broad",
+      "result": {
+        "kind": "create",
+        "theme": "ai-software",
+        "weights": {
+          "AAPLc": 1957,
+          "MSFTc": 1848,
+          "GOOGLc": 1739,
+          "AMZNc": 1630,
+          "METAc": 1522,
+          "PLTRc": 1304
+        },
+        "name": "Cloud spending",
+        "symbol": "AAPLMSFT"
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "memory",
+      "result": {
+        "kind": "create",
+        "theme": "memory",
+        "weights": {
+          "MUc": 5000,
+          "SNDKc": 5000
+        },
+        "name": "AI Memory Demand",
+        "symbol": "MUSNDK"
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "memoryNoTopic",
+      "result": {
+        "kind": "create",
+        "theme": "memory",
+        "weights": {
+          "MUc": 5000,
+          "SNDKc": 5000
+        },
+        "name": "Micron & Sandisk Memory",
+        "symbol": "MUSNDK"
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "googleOnly",
+      "result": {
+        "kind": "blocked",
+        "theme": "ai-software",
+        "title": "Only Alphabet fits",
+        "reason": "Only GOOGL fits this story, and an index needs at least two stocks.",
+        "fixes": []
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "googleApple",
+      "result": {
+        "kind": "create",
+        "theme": "ai-software",
+        "weights": {
+          "GOOGLc": 5000,
+          "AAPLc": 5000
+        },
+        "name": "Gemini on Mac",
+        "symbol": "GOOGAAPL"
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "teslaOnly",
+      "result": {
+        "kind": "blocked",
+        "theme": "robotics",
+        "title": "Only Tesla fits",
+        "reason": "Only TSLA fits this story, and an index needs at least two stocks.",
+        "fixes": []
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "teslaNvda",
+      "result": {
+        "kind": "create",
+        "theme": "robotics",
+        "weights": {
+          "TSLAc": 5000,
+          "NVDAc": 5000
+        },
+        "name": "Tesla & NVIDIA Robotics",
+        "symbol": "TSLANVDA"
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "noStock",
+      "result": {
+        "kind": "no-exposure",
+        "theme": "robotics",
+        "related": [
+          "TSLAc",
+          "NVDAc",
+          "AMZNc",
+          "GOOGLc"
+        ]
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "offInterest",
+      "result": {
+        "kind": "blocked",
+        "theme": "bitcoin",
+        "title": "Only Strategy fits",
+        "reason": "Only MSTR fits this story, and an index needs at least two stocks.",
+        "fixes": []
+      }
+    },
+    {
+      "rules": "wide",
+      "story": "broad",
+      "result": {
+        "kind": "buy",
+        "theme": "big-tech",
+        "index": "MAG7",
+        "overlapBps": 7144,
+        "skipped": []
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "memory",
+      "result": {
+        "kind": "blocked",
+        "theme": "memory",
+        "title": "Your 20% cap can't be met",
+        "reason": "Only 2 stocks fit this story (MU, SNDK). At 20% each they reach 40%, not 100%, and I won't break your cap.",
+        "fixes": [
+          {
+            "label": "Raise the cap to 50%",
+            "maxWeightBps": 5000,
+            "exclude": null
+          }
+        ]
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "memoryNoTopic",
+      "result": {
+        "kind": "blocked",
+        "theme": "memory",
+        "title": "Your 20% cap can't be met",
+        "reason": "Only 2 stocks fit this story (MU, SNDK). At 20% each they reach 40%, not 100%, and I won't break your cap.",
+        "fixes": [
+          {
+            "label": "Raise the cap to 50%",
+            "maxWeightBps": 5000,
+            "exclude": null
+          }
+        ]
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "googleOnly",
+      "result": {
+        "kind": "blocked",
+        "theme": "ai-software",
+        "title": "Only Alphabet fits",
+        "reason": "Only GOOGL fits this story, and an index needs at least two stocks.",
+        "fixes": []
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "googleApple",
+      "result": {
+        "kind": "blocked",
+        "theme": "ai-software",
+        "title": "Your 20% cap can't be met",
+        "reason": "Only 2 stocks fit this story (GOOGL, AAPL). At 20% each they reach 40%, not 100%, and I won't break your cap.",
+        "fixes": [
+          {
+            "label": "Raise the cap to 50%",
+            "maxWeightBps": 5000,
+            "exclude": null
+          }
+        ]
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "teslaOnly",
+      "result": {
+        "kind": "off-interest",
+        "best": "robotics"
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "teslaNvda",
+      "result": {
+        "kind": "off-interest",
+        "best": "robotics"
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "noStock",
+      "result": {
+        "kind": "off-interest",
+        "best": "robotics"
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "offInterest",
+      "result": {
+        "kind": "off-interest",
+        "best": "bitcoin"
+      }
+    },
+    {
+      "rules": "tight",
+      "story": "broad",
+      "result": {
+        "kind": "create",
+        "theme": "big-tech",
+        "weights": {
+          "AAPLc": 1957,
+          "MSFTc": 1848,
+          "GOOGLc": 1739,
+          "AMZNc": 1630,
+          "METAc": 1522,
+          "PLTRc": 1304
+        },
+        "name": "Cloud spending",
+        "symbol": "AAPLMSFT"
+      }
+    }
+  ],
+  "allocations": [
+    {
+      "scores": {
+        "MUc": 0.95,
+        "SNDKc": 0.81
+      },
+      "cap": 3000,
+      "result": {
+        "ok": false,
+        "code": "cap",
+        "names": 2,
+        "needBps": 5000
+      }
+    },
+    {
+      "scores": {
+        "MUc": 0.95,
+        "SNDKc": 0.81,
+        "NVDAc": 0.6
+      },
+      "cap": 4000,
+      "result": {
+        "ok": true,
+        "weights": {
+          "MUc": 4000,
+          "SNDKc": 3447,
+          "NVDAc": 2553
+        }
+      }
+    },
+    {
+      "scores": {
+        "AAPLc": 0.9,
+        "MSFTc": 0.85,
+        "GOOGLc": 0.8,
+        "AMZNc": 0.75
+      },
+      "cap": 3000,
+      "result": {
+        "ok": true,
+        "weights": {
+          "AAPLc": 2727,
+          "MSFTc": 2576,
+          "GOOGLc": 2424,
+          "AMZNc": 2273
+        }
+      }
+    },
+    {
+      "scores": {
+        "AAPLc": 0.9,
+        "MSFTc": 0.85,
+        "GOOGLc": 0.8,
+        "AMZNc": 0.75,
+        "METAc": 0.7,
+        "PLTRc": 0.6
+      },
+      "cap": 2000,
+      "result": {
+        "ok": true,
+        "weights": {
+          "AAPLc": 1957,
+          "MSFTc": 1848,
+          "GOOGLc": 1739,
+          "AMZNc": 1630,
+          "METAc": 1522,
+          "PLTRc": 1304
+        }
+      }
+    },
+    {
+      "scores": {
+        "GOOGLc": 0.94
+      },
+      "cap": 5000,
+      "result": {
+        "ok": false,
+        "code": "too-few",
+        "names": 1
+      }
+    },
+    {
+      "scores": {
+        "GOOGLc": 0.94,
+        "AAPLc": 0.72
+      },
+      "cap": 3000,
+      "result": {
+        "ok": false,
+        "code": "cap",
+        "names": 2,
+        "needBps": 5000
+      }
+    },
+    {
+      "scores": {
+        "A": 0.99,
+        "B": 0.5,
+        "C": 0.3,
+        "D": 0.2,
+        "E": 0.1
+      },
+      "cap": 2500,
+      "result": {
+        "ok": true,
+        "weights": {
+          "A": 2500,
+          "B": 2500,
+          "C": 2500,
+          "D": 1667,
+          "E": 833
+        }
+      }
+    }
+  ],
+  "names": [
+    {
+      "weights": {
+        "NVDAc": 4000,
+        "MUc": 3000,
+        "SNDKc": 3000
+      },
+      "theme": "ai-chips",
+      "topic": null,
+      "result": {
+        "name": "NVIDIA & Micron AI Chips",
+        "symbol": "NVDAMU"
+      }
+    },
+    {
+      "weights": {
+        "GOOGLc": 5000,
+        "AAPLc": 5000
+      },
+      "theme": "ai-software",
+      "topic": "Gemini on Mac",
+      "result": {
+        "name": "Gemini on Mac",
+        "symbol": "GOOGAAPL"
+      }
+    },
+    {
+      "weights": {
+        "PLTRc": 6000,
+        "MSFTc": 4000
+      },
+      "theme": "ai-software",
+      "topic": "  !! ",
+      "result": {
+        "name": "Palantir & Microsoft AI Software",
+        "symbol": "PLTRMSFT"
+      }
+    },
+    {
+      "weights": {
+        "MSTRc": 10000
+      },
+      "theme": "bitcoin",
+      "topic": null,
+      "result": {
+        "name": "Strategy Bitcoin Treasuries",
+        "symbol": "MSTR"
+      }
+    }
+  ],
+  "firstBuys": [
+    {
+      "amount": 50,
+      "seed": 100,
+      "result": 105
+    },
+    {
+      "amount": 100,
+      "seed": 100,
+      "result": 100
+    },
+    {
+      "amount": 250,
+      "seed": 100,
+      "result": 250
+    },
+    {
+      "amount": 25,
+      "seed": 100,
+      "result": 105
+    }
+  ]
+}

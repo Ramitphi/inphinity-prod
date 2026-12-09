@@ -1967,6 +1967,297 @@ indexer already counts them as trades). Creates, redeems and claims start counti
 added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
 Vercel → Settings → Domains (Ramit).
 
+## 45. An iOS app in native SwiftUI: read-only v1 with widgets and a Live Activity (1 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (1 Dec): "build an iOS version of it, build in Swift", and play with iOS-specific visual cues. We read
+that as the things only iOS has: Home Screen and Lock Screen **widgets**, and a **Live Activity / Dynamic Island** that
+follows an index. The web app already works on phones (with the "best on desktop" notice, §39, and WalletConnect, §41);
+the app's job is to be glanceable and native, not to duplicate trading.
+
+**Options weighed: the stack.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Native SwiftUI (+ WidgetKit, ActivityKit, App Intents, Swift Charts)** | Widgets, Lock Screen and Live Activities are SwiftUI-only anyway; native feel, Dynamic Type, VoiceOver; no dependencies | A second codebase in a second language; models and maths re-written in Swift |
+| B. React Native / Expo | Reuse TypeScript (`src/lib`) and some React skills | Widgets and Live Activities still need Swift targets; native-module glue; Expo config plugins for each extension |
+| C. Capacitor wrapper of the web app | Fastest; same UI | Feels like a website; Apple rejects thin web wrappers (guideline 4.2); widgets still need Swift |
+
+**Chosen: A** (Ramit asked for Swift; and the showcase features would need Swift in any option). To limit the second
+codebase, the Swift side reads only our own public routes (`/api/indexes`, `/api/index-detail`, `/api/nav-history`,
+`/api/nav-change`, `/api/feed`, `/api/pnl`), so Bankr, RPC and indexer logic stays in TypeScript on the server; Swift
+re-implements only formatting and small maths, each tested against the web's outputs.
+
+**Options weighed: what v1 does.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Read-only: prices, baskets, Feed, watch-only Portfolio; trading opens inphinity.trade in Safari View** | No keys, nothing signed in the app; simplest App Store review under guideline 3.1.5; ships now | A hop to the browser to trade |
+| B. In-app trading with WalletConnect (Reown AppKit for Swift) | One place to trade | Swift port of the swap encoding, Permit2 and the eligibility gate; Apple expects a trading app to come from the licensed organisation and be offered only where allowed; much more review risk |
+| C. An embedded wallet (keys on the device) | Smoothest trading | Custodial-adjacent; key management, recovery and compliance burden; against "the app holds no keys" |
+
+**Chosen: A for v1; B is the next phase** (plan below).
+
+**As built (`ios/`, README there):**
+1. **XcodeGen project** (`ios/project.yml`): app `trade.inphinity.app` and widget extension `trade.inphinity.app.widgets`,
+   iOS 17+, iPhone only, no third-party dependencies. The `.xcodeproj` is generated, not committed.
+2. **`InphinityKit`** (local Swift package, no UIKit): Codable models of each route, an API client with an injectable
+   transport, formatters matching `src/lib/format.ts`, NAV maths (change, chart domain, sparkline, downsampling),
+   average-cost P&L matching the web's Portfolio (value = tokens × NAV per token; no P&L when the history is incomplete),
+   the Feed's index matching, and the compliance text. 40 XCTest tests against responses saved from www.inphinity.trade.
+3. **App:** Indexes (NAV per token from the detail route, 24h change from `/api/nav-change` like the web, 48-hour line,
+   basket bar, the web's three sorts, pull to refresh with a haptic); index page (Swift Charts with Hour / Day / Week
+   and drag-to-read, four facts, basket map and table, status notices, "Trade on inphinity.trade" in SFSafariViewController,
+   share link, "Follow on Lock Screen"); Feed; Portfolio; About with the Disclosures and widget how-to. Deep links
+   `inphinity://index/0x…` from widgets and the Live Activity.
+4. **Widgets:** small (one index: NAV per token, 24h change, 24-hour line; index picked via an App Intents
+   `WidgetConfigurationIntent` whose list is the live index list), medium (top three by USD held), Lock Screen inline,
+   circular and rectangular. Timelines refresh every 15 minutes (the API's 24h change is CDN-cached for 10); a failed
+   fetch shows the last good snapshot marked "Last seen …".
+5. **Live Activity / Dynamic Island:** started from an index page; the app updates it every minute while open; it goes
+   stale after 20 minutes away and iOS ends it within 8 hours.
+6. **Design:** the web's tokens, with dark tokens of our own (paper #0A0A0A, ink #F2F2F2, signal #7C7CFF, gain #4CC38A,
+   loss #FF7A6B); Space Grotesk and JetBrains Mono bundled (SIL OFL 1.1 allows it) as static instances, Dynamic Type via
+   `relativeTo:`; hairline rules, square corners, VoiceOver labels on rows, the chart and every widget.
+
+**Smaller decisions.**
+- **Feed without a mandate.** The web Feed turns each story into one action under the user's rules (`mandate.ts`) and
+  an AI pick. The app has neither in v1, so it never says "buy": it links each story to the index holding the most of
+  the story's companies (`storyExposureBps`, same thresholds), labels a loose fit (under 25%) "holds a little of it",
+  and says when no index holds them. Ported mandate + AI picks can follow once the app has a place to set rules.
+- **Watched wallet stored in UserDefaults, not Keychain.** An address is public, not a secret; Keychain adds nothing
+  but complexity. It stays on the device (not synced to iCloud), is sent only to `/api/pnl`, and "Forget this wallet"
+  removes it. No seed phrase or key is ever asked for, and the entry screen says so.
+- **No analytics in the app** in v1 (privacy label "Data Not Collected"). If we add events later, they follow §35:
+  through one file, no addresses, hashes or exact amounts, and an App Privacy update.
+- **No App Group** in v1: widgets fetch for themselves and cache in their own defaults, so signing needs only a team.
+- **App Store availability:** leave the US and its territories, the UK and sanctioned regions out in App Store Connect
+  (the web still checks location for trading); keep the footer and Disclosures; review notes say non-custodial, no
+  in-app transactions (guideline 3.1.5).
+
+**Plan for phase 2: in-app trading with WalletConnect.**
+1. Enrol in the Apple Developer Program as an **organisation** (D-U-N-S) and confirm with counsel where in-app trading
+   may be offered; keep the same country exclusions.
+2. Add **Reown AppKit for Swift** (SPM) with our existing `VITE_WALLETCONNECT_PROJECT_ID`; register the app's
+   universal link / redirect so wallets (Coinbase Wallet, Rainbow, MetaMask) return to it (the relay reconnect lesson
+   of §41 applies).
+3. Don't port the swap encoding: add server routes that return **unsigned transactions** (quote + calldata for buy,
+   sell and redeem, reusing `src/lib/bankr.ts` and the Builder Code suffix), so the app only asks the wallet to sign
+   and send what the server built and simulated. Keep the 1% slippage floor and the cost guard.
+4. Eligibility gate in-app: the same self-attestation, plus a server check of the request's country (the middleware's
+   logic) before a transaction is built.
+5. Then push-updated Live Activities (APNs from a Vercel cron when an index moves), and an App Group so the app can
+   hand widgets the watched wallet's value.
+
+**Limits found while building.** The session had no Xcode: `InphinityKit` was built and tested on Linux in the
+`swift:6.0-noble` Docker image (also clean in Swift 6 language mode); the SwiftUI app and widget files were only
+syntax-checked, and `xcodegen` was not run. A Swift 6.0 runtime bug (`async let x = try? …` inside a task group crashed
+with "freed pointer was not the last allocation") was found by the tests and avoided with small non-throwing helpers.
+
+**Update, 4 Dec (asked by Ramit after a first run on his iPhone in Dark Mode): one brand blue, and a theme switch.**
+Dark mode had swapped the brand blue #1A1AFF for a lifted #7C7CFF, which read as purple and made the app feel like a
+different product. Now `Ink.signal` is #1A1AFF in both modes for every solid fill (buttons, bars, markers, selected
+borders; white on it is 8.6:1). Blue *text and icons* use a new `Ink.accent`: #1A1AFF in light, ink-white #F2F2F2 in
+dark, because #1A1AFF text on near-black is about 2.3:1 and unreadable; the website keeps blue for fills the same way.
+Options weighed: keep a lifted blue for dark text (still violet at any readable lightness) vs white text with blue
+fills (chosen). A sun / moon button at the top right of every tab (and About → Appearance) picks Match iPhone, Light or
+Dark, saved on the device and applied to every window through `overrideUserInterfaceStyle`, so sheets and Safari View
+follow it.
+
+## 46. iOS Create tab: design natively, create through a swappable `IndexCreating` (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (2 Dec) asked for a Create tab in the iOS app that works like the web's Create (§19, §23, §43): three steps
+(Basket → Name & rules → Review & create), presets including "Mag 7, live market cap", weights with − / + and typed
+percents, the eligible-stock tiles with Depth 2%, the ticker check, rebalancing and fee options with the split preview,
+the first-buy floor, and quote-create blockers in plain words. A separate session is building wallet connection and
+signing for the app (`claude/ios-wallet`), so this work had to stop exactly where signing starts.
+
+**Options weighed: where the create happens.**
+
+| Option | For | Against |
+|---|---|---|
+| A. Native create now (build-create, check, sign in the app) | One place, no browser hop | Needs a wallet in the app, which is the other session's job; would duplicate its signing, gas, Builder Code and approval-warning work; App Store guideline 3.1.5 review changes (§45) |
+| **B. Native design + review, then `IndexCreating`; the default implementation hands off to the web, pre-filled** | Everything up to signing is native and tested; no keys, no transactions in the app; the wallet session swaps in a signer without touching the UI | Until then, one hop to Safari View, and the website asks for the attestation again (Safari View doesn't share Safari's storage) |
+| C. Only a button that opens inphinity.trade/create | Nothing to build | Not a native tab; nothing reusable for the wallet phase |
+
+**Chosen: B.** `IndexCreating` (`InphinityKit/IndexCreating.swift`) takes a `CreateRequest` (the web's `CreateBody`
+plus each component's Bankr symbol) and returns `.handedOff(URL)` or `.created(index:, transaction:)`. The default,
+`WebHandoffCreator`, opens `https://inphinity.trade/create?basket=…&review=1` in Safari View.
+
+**The web side: a full basket by URL.** The web already took `?basket=SYM:bps,…&name=&symbol=&firstBuy=` (Feed
+proposals) and `?with=` (Stocks page), but not the rules. Added, in a new `src/lib/create-form.ts` (pure functions,
+with tests): `rebalance` (auto-monthly | auto-drift | manual | off), `drift` (10–200 in steps of 10), `fee` (25, 50, 75
+or 100 bps), `holders` (0–100%) and `review=1` (open on step 3 once the basket, name and a free ticker check out).
+Anything out of range is dropped, so old links behave as before. The same file now holds the form's rules that
+`Create.tsx` used inline (equal split, validation messages, the TOTAL line, the fee split, the request body) so the
+iOS tests can compare against the web's own functions; `Create.tsx` behaves as before (checked with Playwright on the
+production build against live Bankr data: the full link opens Review with name, ticker, drift 70%, fee 0.75%, holders
+25%, MU 40% / NVDA 60% and first buy 150.5; an old Feed link still opens on Basket).
+
+**Options weighed: how the app reads Create data.**
+
+| Option | For | Against |
+|---|---|---|
+| **Bankr's public API directly** (components, create-config, ticker, quote-create) | Same calls and answers as the web; public, free, CORS-enabled; no server code | Breaks §45's "the app only reads our routes" for these four; Bankr rate-limits per IP (one phone is far below it) |
+| New `/api/create-*` routes on inphinity.trade | One origin; CDN caching | More server code to keep in step with Bankr; the ticker check and quote are per-user and uncacheable anyway |
+
+**Chosen: Bankr directly**, read-only (`BankrAPI`); build-create is not in the app. Mag 7 prices come from the seven
+Chainlink feeds through our existing `/api/rpc` (read methods only, §18), as the web reads them.
+
+**Location for the gate.** The web's middleware sets the `inphinity_geo` cookie (Vercel IP geolocation) on every page
+response. The app sends `HEAD https://www.inphinity.trade/create` and reads that cookie (`Geo.fromSetCookie`), then
+applies the web's rules, ported (`Geo.restriction`, `Geo.entryGate`): blocked in the US and territories, the UK and
+sanctioned countries/regions; elsewhere, and when unknown, the attestation is required. Weighed against a new
+`/api/geo` route (more server code for the same signal) and the device's region setting (not a location). The
+attestation is stored on the device (`create.attestedAt`), like the web's localStorage flag. The website checks again
+after the hand-off.
+
+**Smaller decisions.**
+- **Quote for a watched wallet.** With no wallet in the app, the Review step quotes for the Portfolio tab's watched
+  address (read-only) and says so; with none, it says what a quote would show and that the website quotes again. A
+  watched wallet without USDC gets `INSUFFICIENT_BALANCE` and `sharesOut: "0"` (seen live, 2 Dec): shown as a note, not a
+  stop, since another wallet may sign on the website. Every other blocker stops the button, in plain words
+  (`CreateBlocker.plainText`; `webText` is the web's `describeBlocker` exactly).
+- **Exactness.** Swift ports (`CreateRules`, `Units.parse`, `Mag7`, `Geo`, `CreateLink`) are tested against
+  `Fixtures/create-web.json`, written from the web's functions by `bun scripts/ios-create-fixtures.ts`: equal splits for
+  1–20 stocks, `toWeightsBps` (including the floor and a live Mag 7 feed answer, to the bps), the fee split for every fee
+  × holders' share, every validation message, viem's `parseUnits` rounding, blocker text, geo rules, the request JSON
+  (body and quote-create body, compared as JSON) and the hand-off URL byte for byte.
+- **Privacy.** The watched address now also goes to Bankr for the quote, and the app asks inphinity.trade for the
+  country: the in-app Data disclosure says so; still no analytics.
+- **Not ported:** the web's sidebar summary (the Review step and the Basket bar cover it), the USDC balance and ETH
+  checks and the approval warning (wallet session), and the `with=` pre-select (no entry point in the app yet).
+
+**How the wallet work plugs in.** Implement `IndexCreating` and inject it; the UI needs no change:
+
+```swift
+struct WalletIndexCreator: IndexCreating {          // name as the wallet session likes
+    let wallet: AppWallet                            // the wallet session's connected-account type
+    func create(_ request: CreateRequest) async throws -> CreateResult {
+        // 1. POST api.bankr.bot/indexes/build-create with AccountCreateBody(account: wallet.address, body: request.body)
+        // 2. Check it like the web's checkBuildCreate (src/lib/create-check.ts, H-1): decode every transaction, compare
+        //    with request.body and the account, refuse anything else
+        // 3. Show the approval warning (§43), then sign and send in order, with the Builder Code suffix and our gas rule (§40)
+        // 4. Read the new vault from the receipt (createdVault) and return .created(index:, transaction:)
+    }
+}
+// RootView:
+CreateView().environment(\.indexCreator, WalletIndexCreator(wallet: wallet))
+```
+
+The Review step runs the location and attestation gate before calling either creator, and switches its button hint
+and notes when `\.indexCreator` is set. Two small follow-ups for that session: quote with the connected address
+instead of the watched one (`CreateReviewStep.account`), and treat `INSUFFICIENT_BALANCE` as a stop once the signer is
+the quoted wallet (`hardBlockers`). App Store notes then follow §45's phase-2 plan.
+
+**Limits.** Linux session: `InphinityKit` built and its 66 tests pass on Swift 6.0.3 in Docker (also clean in Swift 6
+language mode); the SwiftUI Create files were syntax-checked only (`swiftc -parse`), not compiled against the iOS SDK
+or run in a simulator. The `HEAD` + `Set-Cookie` read was checked with curl, not on a device.
+
+## 47. iOS: connect a wallet and trade in the app, with WalletConnect (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (2 Dec): add wallet connection to the iOS app, and behind it buy, sell, redeem, create and claim, signed
+in the user's own wallet. This is phase 2 of §45, built on branch `claude/ios-wallet` on top of the v1 app
+(`claude/ios-app`, PR #68) and the Create tab (`claude/ios-create`, PR #69, §46). The Create tab owns the Create UI,
+its rules and Bankr's read calls; this work owns the wallet, build-create, the checks, signing and the approval
+warning, and plugs into the Create tab through its `IndexCreating` protocol.
+
+**Options weighed: how the app reaches a wallet.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Reown AppKit for Swift (WalletConnect v2)** | One SDK for MetaMask, Rainbow, Trust, the Base app / Coinbase Wallet and 400+ others; Reown's wallet picker (installed wallets first, QR for another device); the same project and relay as the web (`VITE_WALLETCONNECT_PROJECT_ID`) | A large dependency (Reown's packages, its Yttrium binary, QR code, Coinbase SDK); relay sockets drop while the user is in the wallet app (§41) |
+| B. Raw WalletConnect Sign SDK, our own picker | Smaller surface; full control | We'd rebuild the wallet list, deep links, QR and pairing UI that AppKit already has and keeps current |
+| C. Coinbase-only (Coinbase Wallet SDK / Base Account) | Native handoff to the Base app, no relay | Leaves out MetaMask, Rainbow and the rest; the Coinbase Wallet mobile SDK is in maintenance and Base Account's SDK targets the web (no maintained Swift SDK found on 2 Dec 2026) |
+| D. An embedded wallet (keys on the device, or an MPC provider) | Smoothest flow | Keys or a key provider in the app: custody questions, recovery, a vendor; against "the app holds no keys" |
+
+**Chosen: A, WalletConnect only.** Reown AppKit `2.4.0`, pinned exactly in `ios/project.yml` (released 14 Sep 2026; 2.4.1
+from 26 Nov was under two weeks old). AppKit can also talk to Coinbase Wallet through the Coinbase SDK; that is turned
+off (`coinbaseEnabled: false`) so every wallet, the Base app included, goes through the one WalletConnect path that the
+transaction code and tests cover. Reown's own examples use Starscream for the relay socket; the app uses a 70-line
+`URLSessionWebSocketTask` adapter instead (no extra dependency; the relay reconnects it after the wallet app, §41).
+The crypto provider uses InphinityKit's Keccak and refuses signature recovery (only sign-in-with-Ethereum needs it,
+and the app doesn't ask for that).
+
+**Options weighed: where transactions are built.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. In InphinityKit (Swift), byte-identical to the web** | No new server route to trust or keep up; the same checks run on the phone; testable without a phone | A second implementation of the swap encoding, Permit2 logic and create checks |
+| B. Server routes that return unsigned transactions (§45's plan) | One implementation (TypeScript) | The app would sign what a server sends: the same trust problem as Bankr's build-create (H-1, §19), now on our side; another route to rate-limit and keep simulating |
+
+**Chosen: A.** Ramit asked for it to mirror the web exactly and be testable; parity is enforced by fixtures generated
+from the web code itself (`bun scripts/ios-fixtures.ts`), so a drift fails a test.
+
+**As built.**
+1. **InphinityKit `Chain/`** (pure Swift, no dependencies, builds and tests on Linux): `BigUInt`, Keccak-256, an ABI
+   encoder and strict decoder (`decodeExact`: decode, re-encode, compare), Bankr's addresses and ABI fragments, the
+   Universal Router V4 swap (`SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL`), the V4Quoter call, exact ERC-20 and Permit2
+   approvals (30 minutes, renewed under 2), redeem with 0.5% minimums, the FeeSplitter claim, Bankr revert decoding
+   and the web's error wording, the cost-vs-NAV guard (fee + 1.5%), the minimum-buy probe, and `CreateCheck` (a port
+   of `create-check.ts`: same rules, same refusal text).
+2. **Every transaction goes through `TxRunner`** (the web's `useTx().writeRaw`): switch to Base if needed, `eth_call`
+   simulation with the Builder Code, `eth_estimateGas` + 35% as the gas limit, plain `eth_sendTransaction` (no
+   batching, §40), wait for a successful receipt. The ERC-8021 Builder Code `bc_c8vbycik`
+   (`0x62635f633876627963696b0b0080218021802180218021802180218021`) is appended to every transaction's calldata.
+   One wallet prompt per step; `StepFlow` shows the steps and retries a failed one on its own, like `useFlow`.
+3. **Reads** go to `https://www.inphinity.trade/api/rpc` (the read-method allowlist of §18; a native app sends no
+   Origin, which the proxy allows). The wallet sends; nothing is ever sent through our RPC.
+4. **Create** goes through the Create tab (§46): with a wallet connected, the app hands its review step a
+   `WalletIndexCreator` (the tab's `IndexCreating`) instead of the web hand-off. It asks Bankr's quote-create for the
+   connected account, shows the approval-warning sheet in the words of `ApprovalNotice.tsx` (§43), then build-create,
+   then `CreateCheck` on every transaction before the wallet sees anything; step titles are the app's own; the result
+   is `.created(index:transaction:)` with the vault from the receipt's `IndexCreated` event. After create, redeem or
+   claim the app posts `{kind, hash}` to `/api/activity` (§44).
+5. **Eligibility gate before Buy and Create** (§20): the trade sheet uses `GET /api/geo` (new, below) for the
+   location restriction, and the Create tab's review step keeps its own gate (§46); the self-attestation is stored on
+   the device under one key (`create.attestedAt`) shared by both, so it is asked once; Sell, Redeem and claims stay open everywhere; the exit notice shows
+   in restricted places. The Disclosures text now says the app prepares transactions for the user's wallet to sign.
+6. **`GET /api/geo`** (new): `{ blocked, unknown }` from Vercel's `x-vercel-ip-country(-region)` headers, through
+   `geoAnswer` in `src/lib/geo.ts` (the same `restriction` as the middleware). The country itself is never returned;
+   `cache-control: private, no-store`. Tested in `src/lib/geo.test.ts`.
+7. **UI:** Buy / Sell / Redeem buttons on the index page open a trade sheet (amount, quick amounts, minimum buy, quote,
+   cost vs NAV, 1% minimum, redeem preview, status and stale-price notices, the stepper, a success summary with
+   Basescan); Portfolio shows the connected wallet
+   (short address, wallet name, Disconnect, wrong-network notice) instead of the watched one, plus "Earned as a
+   creator" with a claim. Watch-only stays for anyone who doesn't connect.
+8. **Build config:** the Reown project ID comes from `ios/Config/Secrets.xcconfig` (git-ignored; an example file is
+   committed) into Info.plist `ReownProjectID`; without it the app runs and Connect says it isn't set up. An App Group
+   `group.trade.inphinity.app` holds WalletConnect's session storage. Wallet URL schemes are listed for Reown's
+   "installed" badges; wallets return to `inphinity://`.
+
+**Tested (no transaction sent, nothing signed, no key).** `swift test` in InphinityKit: 95 tests with the Create tab's
+merged in, among
+them byte-for-byte checks of every encoder against the web fixtures (live MAG7 pool key, quote and redeem preview),
+44 build-create cases with the web's exact answers, gas buffer, slippage, Permit2 approval cases, cost guard, geo and
+gates, revert decoding, the runner (suffix on simulation, estimate and send; gas +35%; no wallet prompt after a failed
+simulation; wrong network; rejection) and the step flow's retry. With `INPHINITY_LIVE=1`, Swift-built buy, sell and
+redeem calldata (with the Builder Code) succeed in `eth_call` simulation on Base mainnet with state overrides, a
+minimum above the quote reverts, and the FeeSplitter answers an empty claim with `NothingToClaim`; reads through
+`/api/rpc` work without an Origin. The SwiftUI and Reown code could not be compiled here (Linux, no iOS SDK): it was
+parsed, the non-UI parts were type-checked against stubs, and the Reown calls were checked against the 2.4.0 sources.
+XcodeGen 2.48.0 (built on Linux) generates the project from `project.yml`: reown-swift at exactly 2.4.0, both products
+linked to the app, `Config/Base.xcconfig` as the base configuration, the App Group entitlement and `ReownProjectID`.
+
+**App Store (guideline 3.1.5 and the geo gate).** 3.1.5(b) allows wallet apps and apps that let people trade
+cryptocurrency, but (iii) an app that facilitates transactions must come from the developer that offers the service and
+be offered only where that is licensed or allowed. So: enrol as an **organisation**, keep the US and its territories,
+the UK and sanctioned countries out of the App Store availability list, keep the in-app geo gate and attestation as a
+second layer (App Store storefront is not location), and say in the review notes that the app is non-custodial (keys
+stay in the user's wallet app; every transaction is shown and signed there), reads public data, and prepares Bankr
+index-token trades the user signs. Have counsel confirm before submitting; the read-only v1 (§45) can ship first.
+
+**Smaller decisions.**
+- **Shared names with the Create tab.** Its `BankrAPI`, `CreateBody`, `Geo` and `Units` are kept; this work adds
+  `BankrAPI.buildCreate`, `Geo.Answer` / `Geo.gates` for the trade sheet, and its own `TokenAmount` (BigUInt amounts).
+  The Create tab still reads its location from the middleware cookie (`HEAD /create`); it could move to `/api/geo`.
+- **Watch-only stays.** Connecting replaces the watched address on Portfolio while connected; disconnecting brings it
+  back. A watched address is never used to send anything.
+- **Wrong network:** the session asks for Base only; if the wallet is elsewhere, the runner asks it to switch
+  (`wallet_switchEthereumChain`) before each transaction and stops with a plain message if it can't.
+- **No batching, no paymaster**, as on the web (§40). **No analytics** added: the app still sends none.
+- Found while testing: `scripts/bankr-simulate.ts` fails on MAG7 today because it sells back the whole 100-USDC buy in
+  one go (the V4Quoter reverts); the Swift live test sells a tenth. Not changed here (web script; separate fix).
+
 ## 48. OneDollarStats page-view and event counts (30 Nov 2026; asked by Ramit)
 
 **Why.** Ramit wants OneDollarStats' simple dashboard (visitors, pages, referrers, UTM, events) alongside Vercel Web
@@ -2038,3 +2329,139 @@ press a minute later does. The message now says "Bought just now? Wait a minute,
 a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
 wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
 
+## 50. iOS: product-flow UI tests, two bugs they found, and the road to TestFlight and the App Store (8 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (8 Dec): run the whole app the way a person uses it (product flow and functional testing), and say
+what's needed to publish it, from TestFlight to live.
+
+**Options weighed: how to test the flows.**
+
+| Option | For | Against |
+|---|---|---|
+| **A. XCUITest suite in the repo (`ios/InphinityUITests`), run on Ramit's Mac over Remote Control** | Repeatable (⌘U or `xcodebuild test`); screenshots at every step; catches regressions later | Needs a Mac; a Linux session can't run it |
+| B. Ramit taps through by hand from a checklist | No code | Not repeatable; slow; misses VoiceOver-level bugs |
+| C. A hosted device farm | Many devices | Paid account; uploads the app to a third party |
+
+**Chosen: A.** Nine flows, all read-only, against live data:
+1. Indexes list and sorts.
+2. The MAG7 page: chart ranges, weights, About.
+3. SPACE's page.
+4. Buy, up to the eligibility gate and "Connect wallet".
+5. The Sell and Redeem sheets.
+6. Feed: stories and Your rules.
+7. Create: basket, rules and review. It stops before "Create … onchain".
+8. Portfolio: a bad address is refused, then a public wallet is watched and forgotten.
+9. Stocks → Create, and More → About → Disclosures plus dark mode.
+
+No test connects a wallet or signs anything. The project now carries Ramit's team ID (`8Y6UQT92XH`) in `project.yml`,
+so regenerating the project with `xcodegen` no longer drops his signing.
+
+**What the first run found.**
+1. **An index with a half-basis-point fee split dropped out of the app.** SPACE gives holders 35% of a 0.30%
+   creator cut, so Bankr reports creator 19.5 bps and holders 10.5 bps. `IndexDetail.Fees` and `QuoteCreate.Fees`
+   were `Int`, so SPACE's detail failed to decode, and the store dropped it without a message. Its card showed a
+   basket with no weights, and its page and trading couldn't load. Create's quote would fail the same way for any
+   holder share that gives a half basis point. Fix: both are `Double`, with `Fmt.bps(Double)` printing `0.195%`.
+   There's a regression test over every live index's detail, plus a UI flow that opens SPACE.
+2. **The "Inphinity" wordmark was cut to "I…"** on every tab. On iOS 26 and later, a leading toolbar item gets a
+   round glass button sized for an icon. Fix: the wordmark keeps its full width (`fixedSize`) and drops the shared
+   glass background (`sharedBackgroundVisibility(.hidden)`, iOS 26+).
+3. **Small:** while a card's details load, VoiceOver read the placeholder basket as "0.01%" per stock. It now reads
+   only the tickers until the weights are known.
+
+**Publishing (full checklist in `ios/RELEASE.md`).** The decision for Ramit is what 1.0 ships:
+
+| Option | Review risk | Notes |
+|---|---|---|
+| **A. 1.0 read-only, in-app trading in 1.1** | Low | Matches §45's original reasoning. Trading opens inphinity.trade. A build flag switches the wallet off |
+| B. 1.0 with in-app trading (§47) | Higher | Guidelines 3.1.5(iii) and 3.2.1(viii) expect the licensed provider, as an organisation, to submit trading apps; needs counsel's view first |
+
+**Recommended: A** (not decided; Ramit's call). Whichever is chosen, these are needed:
+- An organisation Apple Developer account, which takes a D-U-N-S number.
+- A privacy manifest.
+- Privacy and support pages on the site: `/privacy` and `/support` fall through to the home page today.
+- The version set to 1.0.0.
+- A crisp icon.
+- Export-compliance answers, since WalletConnect uses its own encryption.
+- 6.9" screenshots (the UI tests can produce them).
+- App Store availability without the US, the UK and sanctioned regions.
+
+## 51. Submitting the trading build to Apple honestly, and worded to be approved (9 Dec 2026; asked by Ramit)
+
+**Why.** Ramit (9 Dec): a competitor's external TestFlight beta (Basquet) says "trades are simulated" but trades real
+funds. He asked for the honest version: submit our real trading build to Beta App Review, disclose exactly what it
+does, and present it so it has the best chance of approval.
+
+**Options weighed.**
+
+| Option | For | Against |
+|---|---|---|
+| A. Describe trading as "simulated" and switch it on later (what Basquet appears to do) | Likely passes beta review | Undisclosed features (guideline 2.3.1) can end in removal and account termination; full App Store review is stricter. **Not done** |
+| **B. Submit the real trading build, disclosed, with compliance in plain view and in-app index creation handed to the website** | A rejection costs a day and no penalty; the notes answer the guideline questions before they're asked | Rejection is still likely from an individual account (estimated 30–50% approval for external beta) |
+| C. External testers get a practice mode only | No review risk | No real-trading feedback from outside the team |
+
+**Chosen: B, with C as the fallback if rejected.** Changes:
+- **In-app Create is off in review builds** (`INPHINITY_IN_APP_CREATE`, read through `Features.inAppCreate`). Launching
+  a token is what guideline 3.1.5(iv) is strictest about, so Create designs the basket and hands it to inphinity.trade,
+  the same path it already takes without a wallet. Internal builds can turn it on.
+- **Privacy manifests** (`PrivacyInfo.xcprivacy` for the app and the widget extension). No tracking. UserDefaults
+  reasons `CA92.1`, plus `1C8F.1` for the app group WalletConnect uses. Uploads without one draw ITMS-91053.
+- **A privacy and support page on the website** at `/privacy` and `/support`. External TestFlight needs a privacy
+  policy URL, and the App Store needs a support URL. Contact `support@inphinity.trade`, which Ramit must create.
+- **Copy:** "USDC ready to invest" now reads "USDC in this wallet". The rest of the app's copy already avoids "invest
+  in", "own shares" and promised returns.
+- **`ios/review/README.md`:**
+  - every TestFlight field ready to paste,
+  - review notes written for US-based reviewers, who will see buying geo-blocked (that's the restriction working),
+  - a 90-second demo video script,
+  - draft replies to the 3.2.1(viii), 3.1.5 and "couldn't test" questions.
+
+## 52. iOS in step with the website: design canvas row D, built in SwiftUI (5 Dec 2026; asked by Ramit)
+
+*Numbered §48 on the iOS branch until 10 Dec 2026; renumbered when merging `main`, where §48 and §49 were taken first.*
+
+**Why.** Ramit (4 Dec): the iOS app should match the website's design and be made for the phone. The plan was drawn
+first as row D of the design canvas (13 phone boards, light, plus two dark for reference); Ramit approved it ("that's
+what I was looking for … from the UI part, you can make exact same what you have laid out on canvas") and asked for a
+theme switch at the top that starts from the phone's own setting.
+
+**Answers that set the scope.** Feed Buy / Create work in the app (yes); About moves to the ••• menu and a Stocks tab
+takes its place; every screen supports both light and dark.
+
+**What changed, screen by screen.**
+
+- **Top bar on every tab:** the `Inphinity▪` wordmark, a one-tap sun / moon that flips to the other theme, and a •••
+  menu (About & disclosures, Appearance, Widgets, wallet, version). Appearance defaults to Match iPhone, so the app
+  opens in the phone's theme; touching and holding the sun / moon goes back to Match iPhone.
+- **Indexes (D1):** a card per index with NAV per token large, the 24h chip, a 48-hour line, the grey % bar and two
+  buttons (What's inside, Buy — Buy opens the index with the buy sheet); a last card to build your own.
+- **Index page (D2–D3):** the tab bar hides and a buy bar takes its place ($25 / $50 / $100 / $250 and "Buy $50 of X");
+  the boxed chart with Hour / Day / Week, dotted fill and a drag reader; the basket as a map in ink-to-paper shades;
+  four facts as big words; "About this index" and "Weights, prices and how it works" as pushed pages; Sell · Redeem
+  as one line. Bell (Live Activity) and share in the top bar.
+- **Trade sheet (D4):** segmented Buy / Sell / Redeem, amount with Balance and Max, quick amounts, "Where it goes" (the
+  basket bar with the dollars per stock), the numbers as key-value rows, one button. Opens with an amount pre-filled.
+- **Feed (D5–D6):** rules in one line with Edit rules (four chip questions), Moves / Maybe / News with counts, a card
+  per story with the move under it, skip with undo, folded off-interest stories, the disclaimer.
+- **Create (D7):** one-line step strip, a four-column stock grid, chip presets; takes a basket handed over from the
+  Feed or the Stocks tab.
+- **Portfolio (D9–D10):** the total large, P&L chips, where the money sits, USDC ready to invest, a card per holding
+  with Buy / Sell / Redeem; a connect-or-watch screen when no wallet is connected.
+- **Stocks (D8, new):** every stock Bankr allows in an index, its 2% depth, which indexes hold it, and Build.
+
+**Functionality the design needed (flagged to Ramit).**
+
+| Change | Why | What it leaves out |
+|---|---|---|
+| The Feed's rule engine ported to Swift (`InphinityKit/Mandate.swift` from `src/lib/mandate.ts` + `feed-order.ts`), tested against the web's own answers (`scripts/ios-mandate-fixtures.ts` → `mandate-web.json`, `MandateTests`) | The Feed cards need a proposal per story; iOS had none | The AI pick (and its confidence squares), the source interleave and "N more from …": the app shows the rules' proposal, as the site does when the AI picks fail |
+| Rules stored on the phone (`feedMandate` in UserDefaults) | Same as the site's local storage | Not synced with the site |
+| Feed Buy and Create act in the app | Ramit: yes | — |
+| Tab bar hidden on the index page | The buy bar needs the bottom edge | Back to switch tabs |
+| About in the ••• menu, Stocks tab added | Ramit's answer | — |
+
+**Options weighed: where the theme switch lives.** A three-way picker in the menu only (hidden, two taps); a one-tap
+toggle plus the picker in the menu (chosen: the common case is one tap, Match iPhone stays one touch-and-hold away);
+a segmented control on a settings screen (the app has none).
+
+**Not verified in the session.** No Swift toolchain here (the swift Docker image can't be pulled), so nothing was
+compiled. Ramit: `cd ios && xcodegen && open Inphinity.xcodeproj`, build, and `cd ios/InphinityKit && swift test`.

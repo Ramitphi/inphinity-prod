@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
@@ -17,26 +17,21 @@ import { MAG7 } from '../lib/mag7'
 import { tone, AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
 import { FundingPanel, useFunding } from '../components/Funding'
+import {
+  BANKR_FEE_SHARE_PCT, DRIFT, FEE_CHOICES, FIRST_BUY_DEFAULT, NAME_MAX, TICKER_RE, basketProblem, clampBps, cleanTicker, createBody,
+  feePart, feeSplit, nameProblem, parseCreateParams, splitEqually, totalText, type Pick, type Rebalance,
+} from '../lib/create-form'
 
-type Rebalance = 'auto-monthly' | 'auto-drift' | 'manual' | 'off'
 const REBALANCE_OPTIONS: { value: Rebalance; title: string; note: string }[] = [
   { value: 'auto-monthly', title: 'Auto, monthly', note: 'Back to these weights' },
   { value: 'auto-drift', title: 'Auto, when a weight drifts', note: 'Only when a stock moves away from its target' },
   { value: 'manual', title: 'Manual', note: 'I propose new weights' },
   { value: 'off', title: 'Off', note: 'Weights drift with prices' },
 ]
-type Pick = { address: string; bps: number }
 const MAG7_SYMBOLS = MAG7.map((s) => s.symbol)
 const REBALANCE_LABEL: Record<Rebalance, string> = {
   'auto-monthly': 'Auto, monthly', 'auto-drift': 'Auto, on drift', manual: 'Manual (you propose)', off: 'Off (weights drift)',
 }
-
-/** The index fee choices, in basis points (the unit of `feeBps` in the create request). */
-const FEE_CHOICES = [25, 50, 75, 100]
-/** Bankr keeps this share of every index fee (DECISIONS §5); the creator splits the rest with holders. */
-const BANKR_FEE_SHARE_PCT = 40
-/** Percent text for a fee part given in hundredths of a basis point: 2000 → "0.20%", 15 → "0.0015%". */
-const feePart = (h: number) => `${(h / 10000).toFixed(h % 100 === 0 ? 2 : 4)}%`
 
 /** Company name without legal suffixes, for tiles: "Micron Technology, Inc." → "Micron". */
 const COMMON_NAMES: Record<string, string> = { 'Space Exploration Technologies Corp.': 'SpaceX' }
@@ -49,10 +44,6 @@ const shortName = (name: string) => {
     s = next
   }
 }
-
-/** Splits 100% into `n` weights in basis points that add up to exactly 10000. */
-const equal = (n: number) => Array.from({ length: n }, (_, i) => Math.floor(10000 / n) + (i < 10000 % n ? 1 : 0))
-const splitEqually = (list: string[]): Pick[] => list.map((address, i) => ({ address, bps: equal(list.length)[i] }))
 
 export function Create() {
   const { address } = useAccount()
@@ -79,29 +70,26 @@ export function Create() {
     paneRef.current?.scrollTo(0, 0)
     if (window.scrollY > 0) window.scrollTo(0, 0)
   }
-  // /create?basket=MUc:4000,SNDKc:3500&name=…&symbol=… (from a Feed proposal) pre-fills the form.
-  const [params] = useState(() => new URLSearchParams(window.location.search))
-  const [name, setName] = useState(() => params.get('name')?.slice(0, 64) ?? '')
-  const [symbol, setSymbol] = useState(() => params.get('symbol')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) ?? '')
+  // /create?basket=MUc:4000,SNDKc:3500&name=…&symbol=… (from a Feed proposal or the iOS app) pre-fills the form; the iOS
+  // hand-off also sends rebalance, drift, fee, holders and review=1 (src/lib/create-form.ts, DECISIONS §46).
+  const [params] = useState(() => parseCreateParams(window.location.search))
+  const [name, setName] = useState(() => params.name ?? '')
+  const [symbol, setSymbol] = useState(() => params.symbol ?? '')
   const [chosen, setPicks] = useState<Pick[] | null>(null) // null = untouched
   const [preset, setPreset] = useState<'mag7-cap' | null>(null)
-  const [rebalance, setRebalance] = useState<Rebalance>('auto-monthly')
-  const [drift, setDrift] = useState(50)
-  const [feeBps, setFeeBps] = useState(50)
-  const [holderPct, setHolderPct] = useState(0)
+  const [rebalance, setRebalance] = useState<Rebalance>(() => params.rebalance ?? 'auto-monthly')
+  const [drift, setDrift] = useState(() => params.drift ?? DRIFT.initial)
+  const [feeBps, setFeeBps] = useState(() => params.feeBps ?? 50)
+  const [holderPct, setHolderPct] = useState(() => params.holderPct ?? 0)
   // ?firstBuy=105 (from a Feed proposal) pre-fills the first buy; anything not a positive number keeps the default.
-  const [firstBuy, setFirstBuy] = useState(() => {
-    const v = Number(params.get('firstBuy'))
-    return Number.isFinite(v) && v > 0 && v <= 1_000_000 ? String(Math.round(v * 100) / 100) : '105'
-  })
+  const [firstBuy, setFirstBuy] = useState(() => params.firstBuy ?? FIRST_BUY_DEFAULT)
 
   // /create?with=NVDAc (from the Stocks page) pre-selects that stock until the user changes the basket.
-  const want = params.get('with')?.toLowerCase()
+  const want = params.with?.toLowerCase()
   const wanted = want ? eligible.find((x) => x.symbol.toLowerCase() === want) : undefined
   const proposed = useMemo(() => {
-    const rows = (params.get('basket') ?? '').split(',').filter(Boolean).map((r) => r.split(':'))
-    const out = rows.map(([s, w]) => ({ c: eligible.find((x) => x.symbol.toLowerCase() === s?.toLowerCase()), bps: Number(w) }))
-    return out.length && out.every((r) => r.c && Number.isInteger(r.bps) && r.bps > 0) ? out.map((r) => ({ address: r.c!.address as string, bps: r.bps })) : undefined
+    const out = (params.basket ?? []).map((r) => ({ c: eligible.find((x) => x.symbol.toLowerCase() === r.symbol.toLowerCase()), bps: r.bps }))
+    return out.length && out.every((r) => r.c) ? out.map((r) => ({ address: r.c!.address as string, bps: r.bps })) : undefined
   }, [params, eligible])
   const picks: Pick[] = chosen ?? proposed ?? (wanted ? [{ address: wanted.address, bps: 10000 }] : [])
 
@@ -115,7 +103,7 @@ export function Create() {
   }
   const setW = (a: string, v: number) => {
     setPreset(null)
-    setPicks(picks.map((p) => (p.address === a ? { ...p, bps: Math.max(0, Math.min(10000, Math.round(v))) } : p)))
+    setPicks(picks.map((p) => (p.address === a ? { ...p, bps: clampBps(v) } : p)))
   }
   const applyMag7Cap = () => {
     if (!mag7.rows) return
@@ -138,34 +126,29 @@ export function Create() {
   const sym = symbol.trim().toUpperCase()
   const symKey = useDebounced(sym, 400)
   const tickerFree = useQuery({
-    queryKey: ['ticker', symKey], enabled: /^[A-Z0-9]{2,10}$/.test(symKey), retry: false,
+    queryKey: ['ticker', symKey], enabled: TICKER_RE.test(symKey), retry: false,
     queryFn: () => bankrApi.tickerAvailable(symKey),
   })
 
   // Step 1 (basket) and step 2 (name & rules) each gate their own Next button.
-  const nameOk = name.trim().length > 0 && /^[A-Z0-9]{2,10}$/.test(sym) && tickerFree.data !== false
-  const basketOk = picks.length >= 2 && picks.length <= 20 && total === 10000 && picks.every((p) => p.bps >= 100)
   // Why a Next button is off, in the order the user can fix it; null when it is on.
-  const basketWhy = picks.length < 2 ? 'Pick at least 2 stocks to continue.'
-    : picks.length > 20 ? 'An index holds at most 20 stocks. Remove some to continue.'
-      : !picks.every((p) => p.bps >= 100) ? 'Every stock needs at least 1%. Raise it or remove the stock.'
-        : total !== 10000 ? `Weights add up to ${(total / 100).toFixed(2)}%. They need to total 100%.`
-          : null
-  const nameWhy = name.trim().length === 0 ? 'Give your index a name to continue.'
-    : !/^[A-Z0-9]{2,10}$/.test(sym) ? 'The ticker needs 2 to 10 letters or digits.'
-      : tickerFree.data === false ? `The ticker ${sym} is taken. Try another.`
-        : null
+  const basketWhy = basketProblem(picks)
+  const nameWhy = nameProblem(name, sym, tickerFree.data)
+  const basketOk = basketWhy === null
+  const nameOk = nameWhy === null
+  // ?review=1 (the iOS hand-off, where the user already reviewed) opens on Review once the pre-filled form checks out.
+  const jumped = useRef(false)
+  useEffect(() => {
+    if (!params.review || jumped.current || !basketOk || !nameOk || !tickerFree.data) return
+    jumped.current = true
+    setStepRaw(3)
+  }, [params.review, basketOk, nameOk, tickerFree.data])
 
   const firstBuyRaw = parse(firstBuy, 6)
-  const body: CreateBody = {
-    name: name.trim(), symbol: sym,
-    components: picked.map((c) => ({ address: c.address, weightBps: bpsOf(c.address) })),
-    rebalance: rebalance === 'auto-monthly' ? { mode: 'auto', rule: 'monthly', driftBps: 0 }
-      : rebalance === 'auto-drift' ? { mode: 'auto', rule: 'drift', driftBps: drift * 100 }
-      : { mode: rebalance, rule: 'none', driftBps: 0 },
-    firstBuy: { token: 'stable', amountRaw: firstBuyRaw.toString() },
-    fees: { feeBps, holderShareBps: holderPct * 100 },
-  }
+  const body: CreateBody = createBody({
+    name, symbol: sym, components: picked.map((c) => ({ address: c.address, bps: bpsOf(c.address) })),
+    rebalance, drift, feeBps, holderPct, firstBuyRaw,
+  })
   const bodyJson = JSON.stringify(body)
   const key = useDebounced(bodyJson, 600)
   // Quote only the settled request: the checks above are for the current form, `key` lags it by 600 ms (a prefilled
@@ -248,9 +231,7 @@ export function Create() {
   const fees = config.data?.bounds.feeBps ?? { min: 25, max: 100, step: 5 }
   const seed = config.data?.seedFloorUsd.stocks ?? 100
   // Fee split in hundredths of a basis point, so the parts always add up to the fee.
-  const bankrPart = feeBps * BANKR_FEE_SHARE_PCT
-  const holdersPart = Math.round(((feeBps * 100 - bankrPart) * holderPct) / 100)
-  const creatorPart = feeBps * 100 - bankrPart - holdersPart
+  const { bankr: bankrPart, creator: creatorPart, holders: holdersPart } = feeSplit(feeBps, holderPct)
   const steps = ['1 · Basket', '2 · Rules', '3 · Review']
   const rebalanceText = rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]
 
@@ -310,7 +291,7 @@ export function Create() {
               {picks.length > 0 && (
                 <div className="total">
                   <span>TOTAL</span>
-                  <span className="mono">{(total / 100).toFixed(2)}% {total === 10000 ? '■ fully allocated' : `(${total > 10000 ? 'over' : 'under'} by ${(Math.abs(10000 - total) / 100).toFixed(2)}%)`}</span>
+                  <span className="mono">{totalText(total)}</span>
                 </div>
               )}
               {picks.length === 1 && <div className="alert">Pick at least 2 stocks.</div>}
@@ -334,12 +315,12 @@ export function Create() {
 
           {step === 2 && (
             <>
-              <label className="lbl" htmlFor="c-name"><span>Name</span><span>{name.length}/32</span></label>
-              <div className="field"><input id="c-name" className="txt" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} placeholder="Magnificent 7" /></div>
+              <label className="lbl" htmlFor="c-name"><span>Name</span><span>{name.length}/{NAME_MAX}</span></label>
+              <div className="field"><input id="c-name" className="txt" maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} placeholder="Magnificent 7" /></div>
               <label className="lbl" htmlFor="c-sym"><span>Ticker</span><span>{tickerFree.data === false ? 'taken' : tickerFree.data ? 'available ✓' : '2–10 letters or digits'}</span></label>
               <div className={`field ${tickerFree.data === false ? 'bad' : ''}`}>
                 <input id="c-sym" className="txt mono" maxLength={10} value={symbol} placeholder="MAG7"
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+                  onChange={(e) => setSymbol(cleanTicker(e.target.value))} />
               </div>
               {tickerFree.data === false && <div className="alert">{sym} is taken on Bankr. Pick another ticker.</div>}
               <div className="note">You can add an icon and a description afterwards on <a href="https://bankr.bot" target="_blank" rel="noopener noreferrer">bankr.bot</a>.</div>
@@ -354,7 +335,7 @@ export function Create() {
               </div>
               {rebalance === 'auto-drift' && (
                 <div className="wrow" style={{ gridTemplateColumns: '1fr 140px' }}>
-                  <input type="range" min={10} max={200} step={10} value={drift} onChange={(e) => setDrift(Number(e.target.value))} aria-label="Drift threshold" />
+                  <input type="range" min={DRIFT.min} max={DRIFT.max} step={DRIFT.step} value={drift} onChange={(e) => setDrift(Number(e.target.value))} aria-label="Drift threshold" />
                   <span className="mono" style={{ textAlign: 'right' }}>{drift}% of target</span>
                 </div>
               )}

@@ -66,7 +66,7 @@ export function Footer() {
     <footer className="foot">
       <span>
         Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or
-        endorsed by Coinbase, Base, Bankr or the companies · <Link to="/disclosures">Disclosures</Link>
+        endorsed by Coinbase, Base, Bankr or the companies · <Link to="/disclosures">Disclosures</Link> · <Link to="/privacy">Privacy</Link>
       </span>
       <span>Runs on Bankr index tokens on Base</span>
     </footer>

@@ -73,6 +73,22 @@ describe('middleware', () => {
   })
 })
 
+describe('GET /api/geo (iOS app)', () => {
+  const ask = async (h: Record<string, string>) => {
+    const { GET } = await import('../../api/geo')
+    const res = GET(new Request('https://www.inphinity.trade/api/geo', { headers: h }))
+    return { body: (await res.json()) as unknown, cache: res.headers.get('cache-control') }
+  }
+  test('the restriction from Vercel headers, never the country, never cached', async () => {
+    expect(await ask({ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': 'CA' })).toEqual({ body: { blocked: 'the US', unknown: false }, cache: 'private, no-store' })
+    expect((await ask({ 'x-vercel-ip-country': 'GB' })).body).toEqual({ blocked: 'the UK', unknown: false })
+    expect((await ask({ 'x-vercel-ip-country': 'UA', 'x-vercel-ip-country-region': '43' })).body).toEqual({ blocked: 'a sanctioned region', unknown: false })
+    expect((await ask({ 'x-vercel-ip-country': 'IN', 'x-vercel-ip-country-region': 'MH' })).body).toEqual({ blocked: null, unknown: false })
+    expect((await ask({})).body).toEqual({ blocked: null, unknown: true })
+    expect(JSON.stringify((await ask({ 'x-vercel-ip-country': 'IN' })).body)).not.toContain('IN')
+  })
+})
+
 describe('geoAnalyticsProps (PostHog country from Vercel, DECISIONS §35)', () => {
   test('country code and English name, upper-cased; region never included', () => {
     expect(geoAnalyticsProps(parseGeo('in-MH'))).toEqual({ $geoip_country_code: 'IN', $geoip_country_name: 'India' })

@@ -1,0 +1,225 @@
+{
+ "items": [
+  {
+   "id": "rss-c45a2fa8f46687d2",
+   "sample": false,
+   "headline": "Google Rolls Out December Android Drop With New Sharing and Video Features",
+   "summary": "Google announced its December Android Drop, a set of feature updates including tap-to-share photos, a video maker, and 3D emoji. The source is a brief summary and does not give rollout details or device availability.",
+   "source": {
+    "name": "Google: The Keyword",
+    "url": "https://blog.google/products-and-platforms/platforms/android/android-drop-december-2026/",
+    "kind": "newsroom"
+   },
+   "publishedAt": "2026-12-01T19:00:00.000Z",
+   "ingestedAt": "2026-12-01T19:00:29.044Z",
+   "symbol": "GOOGLc",
+   "topic": "December Android Drop",
+   "facts": [
+    {
+     "text": "The December Android Drop includes tap-to-share for photos, a video maker, and 3D emoji.",
+     "quote": "Share photos with a tap, create polished videos, express yourself with 3D emoji, and more.",
+     "cite": "https://blog.google/products-and-platforms/platforms/android/android-drop-december-2026/"
+    }
+   ],
+   "opinions": [
+    "Feature drops like this can make Android devices more appealing to users who share media often."
+   ],
+   "signal": {
+    "themes": {
+     "memory": 0.3037793457748012,
+     "big-tech": 0.8930840073198036,
+     "space": 0.012638559923375514,
+     "robotics": 0.01116010186399469,
+     "ai-software": 0.15409321259357836,
+     "bitcoin": 0.01,
+     "ai-chips": 0.017483840950271834
+    },
+    "stocks": {
+     "TSLAc": 0.029435275874252008,
+     "MSTRc": 0.019135912218646304,
+     "MSFTc": 0.03357609510967373,
+     "AAPLc": 0.030707675972265036,
+     "AMZNc": 0.028982800792229195,
+     "MUc": 0.02564285590201567,
+     "SPCXc": 0.029098700186982115,
+     "NVDAc": 0.0202541262730882,
+     "GOOGLc": 0.9518728455852824,
+     "SNDKc": 0.02578070122206781,
+     "PLTRc": 0.013099903780161426,
+     "METAc": 0.026256130475175027
+    }
+   },
+   "taggedBy": "model",
+   "tagVersion": 2
+  },
+  {
+   "id": "rss-ca752fb7ef590b79",
+   "sample": false,
+   "headline": "Alphabet Releases Android 17 December Update With New Features",
+   "summary": "Google's Android 17 December release adds custom color hues, Auracast voice broadcast support, and new security tools. The source is a brief product announcement and does not give further detail on availability or rollout.",
+   "source": {
+    "name": "Google: The Keyword",
+    "url": "https://blog.google/products-and-platforms/platforms/android/android-17-december-2026-release/",
+    "kind": "newsroom"
+   },
+   "publishedAt": "2026-12-01T19:00:00.000Z",
+   "ingestedAt": "2026-12-01T19:00:33.196Z",
+   "symbol": "GOOGLc",
+   "topic": "Android 17 December Release",
+   "facts": [
+    {
+     "text": "The Android 17 December release includes custom color hues, Auracast voice broadcast, and new security tools.",
+     "quote": "The Android 17 December release brings custom color hues, Auracast™ voice broadcast, and new security tools.",
+     "cite": "https://blog.google/products-and-platforms/platforms/android/android-17-december-2026-release/"
+    }
+   ],
+   "opinions": [
+    "Feature updates like these to the Android platform may help keep devices and users engaged with Google's ecosystem."
+   ],
+   "signal": {
+    "themes": {
+     "space": 0.023788888824187813,
+     "ai-chips": 0.01269461987498127,
+     "big-tech": 0.9656258832915928,
+     "robotics": 0.01,
+     "memory": 0.015723426960997135,
+     "ai-software": 0.03203881618018351,
+     "bitcoin": 0.01
+    },
+    "stocks": {
+     "GOOGLc": 0.9497264888851558,
+     "TSLAc": 0.04738089273048195,
+     "PLTRc": 0.012715934378154136,
+     "SPCXc": 0.018139182328453303,
+     "AMZNc": 0.05782487822266926,
+     "METAc": 0.01,
+     "MSFTc": 0.01802052597909992,
+     "AAPLc": 0.02706255737091677,
+     "SNDKc": 0.016797197494611345,
+     "MSTRc": 0.01,
+     "NVDAc": 0.034667266256826694,
+     "MUc": 0.022687953250258852
+    }
+   },
+   "taggedBy": "model",
+   "tagVersion": 2
+  },
+  {
+   "id": "rss-d65319679f915197",
+   "sample": false,
+   "headline": "NVIDIA Vera Rubin Now Generally Available on Amazon EC2",
+   "summary": "Amazon EC2 P7 UltraServers and instances powered by NVIDIA's Vera Rubin platform, including Vera Rubin NVL72 systems, are now generally available. AWS says customers can use them for model training, inference and agentic AI workloads.",
+   "source": {
+    "name": "NVIDIA Newsroom",
+    "url": "https://blogs.nvidia.com/blog/aws-vera-rubin-general-availability-amazon-ec2-agentic-physical-ai/",
+    "kind": "newsroom"
+   },
+   "publishedAt": "2026-12-01T18:00:22.000Z",
+   "ingestedAt": "2026-12-01T18:15:32.599Z",
+   "symbol": "NVDAc",
+   "topic": "Vera Rubin Cloud Availability",
+   "facts": [
+    {
+     "text": "Amazon EC2 P7 UltraServers and instances powered by the NVIDIA Vera Rubin platform are now generally available.",
+     "quote": "Amazon EC2 P7 UltraServers and instances powered by the NVIDIA Vera Rubin platform, including Vera Rubin NVL72 systems, are now generally available",
+     "cite": "https://blogs.nvidia.com/blog/aws-vera-rubin-general-availability-amazon-ec2-agentic-physical-ai/"
+    },
+    {
+     "text": "The instances are positioned for model training, inference and agentic AI.",
+     "quote": "expanding AWS customers’ access to accelerated computing for model training, inference and agentic AI",
+     "cite": "https://blogs.nvidia.com/blog/aws-vera-rubin-general-availability-amazon-ec2-agentic-physical-ai/"
+    }
+   ],
+   "opinions": [
+    "General availability on AWS broadens the customer base for NVIDIA's newest data center platform.",
+    "Cloud availability of Vera Rubin may support demand for NVIDIA's latest systems among hyperscale customers."
+   ],
+   "signal": {
+    "themes": {
+     "memory": 0.04599393881924291,
+     "robotics": 0.12695954695859518,
+     "space": 0.02532292716523834,
+     "bitcoin": 0.023100003785902212,
+     "big-tech": 0.9650292013548449,
+     "ai-software": 0.07158604375060693,
+     "ai-chips": 0.9013364228608404
+    },
+    "stocks": {
+     "AMZNc": 0.9725328053770722,
+     "SPCXc": 0.07997883522028232,
+     "NVDAc": 0.9855828002009487,
+     "GOOGLc": 0.07076475851069909,
+     "SNDKc": 0.04784577252322735,
+     "TSLAc": 0.08421503780121652,
+     "AAPLc": 0.049455947556731744,
+     "MSFTc": 0.0758937576113767,
+     "MUc": 0.07743737668023255,
+     "PLTRc": 0.055918198789801796,
+     "METAc": 0.06257281036544617,
+     "MSTRc": 0.04123838627167544
+    }
+   },
+   "taggedBy": "model",
+   "tagVersion": 2
+  },
+  {
+   "id": "rss-ad4de8429b129b0a",
+   "sample": false,
+   "headline": "Google Adds Ask Family Link Feature For Parental Controls",
+   "summary": "Google announced Ask Family Link, a feature in Family Link that lets parents manage controls, understand children's screen time, and get tailored guidance by asking questions.",
+   "source": {
+    "name": "Google: The Keyword",
+    "url": "https://blog.google/innovation-and-ai/technology/families/ask-family-link-parental-controls/",
+    "kind": "newsroom"
+   },
+   "publishedAt": "2026-12-01T17:00:00.000Z",
+   "ingestedAt": "2026-12-01T17:00:23.910Z",
+   "symbol": "GOOGLc",
+   "topic": "Ask Family Link",
+   "facts": [
+    {
+     "text": "Ask Family Link helps parents manage controls and understand kids' screen time.",
+     "quote": "Ask Family Link helps parents manage controls, understand kids’ screen time, and get tailored guidance just by asking.",
+     "cite": "https://blog.google/innovation-and-ai/technology/families/ask-family-link-parental-controls/"
+    }
+   ],
+   "opinions": [
+    "The feature may make parental controls easier to use for families already on Google's Family Link service."
+   ],
+   "signal": {
+    "themes": {
+     "space": 0.011785509297664972,
+     "ai-software": 0.8081116429560861,
+     "big-tech": 0.8008869885456794,
+     "ai-chips": 0.01,
+     "robotics": 0.017700218904791683,
+     "memory": 0.018349640519975407,
+     "bitcoin": 0.013333058408989155
+    },
+    "stocks": {
+     "TSLAc": 0.03430180086752083,
+     "GOOGLc": 0.7873359682825628,
+     "PLTRc": 0.014582359507968068,
+     "SPCXc": 0.014243472234313888,
+     "SNDKc": 0.022701717176490298,
+     "MSFTc": 0.04325514696146531,
+     "AAPLc": 0.021432965844878474,
+     "NVDAc": 0.023136794389316435,
+     "MUc": 0.015906019210172838,
+     "AMZNc": 0.05571645105000715,
+     "METAc": 0.06188346608620533,
+     "MSTRc": 0.02918483880080057
+    }
+   },
+   "taggedBy": "model",
+   "tagVersion": 2
+  }
+ ],
+ "tagger": "model",
+ "source": "ingest",
+ "updatedAt": "2026-12-01T19:00:19.185Z",
+ "lastRunAt": "2026-12-01T19:15:19.238Z",
+ "lastRunErrors": 0,
+ "failingSince": null,
+ "generatedAt": "2026-12-01T19:27:51.799Z"
+}

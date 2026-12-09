@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inphinity iOS mock</title>
+<!-- An HTML stand-in for the SwiftUI screens and widgets (no simulator in the build session). Same tokens, fonts and
+     live data (mock-data.js, fetched from www.inphinity.trade on 1 Dec 2026). Not shipped in the app. -->
+<style>
+@font-face { font-family: SG; src: url(../Inphinity/Resources/Fonts/SpaceGrotesk-Regular.ttf); font-weight: 400; }
+@font-face { font-family: SG; src: url(../Inphinity/Resources/Fonts/SpaceGrotesk-Medium.ttf); font-weight: 500; }
+@font-face { font-family: SG; src: url(../Inphinity/Resources/Fonts/SpaceGrotesk-Bold.ttf); font-weight: 700; }
+@font-face { font-family: JBM; src: url(../Inphinity/Resources/Fonts/JetBrainsMono-Regular.ttf); font-weight: 400; }
+@font-face { font-family: JBM; src: url(../Inphinity/Resources/Fonts/JetBrainsMono-Medium.ttf); font-weight: 500; }
+@font-face { font-family: JBM; src: url(../Inphinity/Resources/Fonts/JetBrainsMono-Bold.ttf); font-weight: 700; }
+:root { --paper:#fff; --ink:#0a0a0a; --wash:#f4f4f4; --muted:#5f5f5f; --signal:#1a1aff; --on-signal:#fff;
+  --gain:#17794a; --gain-wash:#eaf4ee; --loss:#b3372b; --loss-wash:#f9ece9; }
+.dark { --paper:#0a0a0a; --ink:#f2f2f2; --wash:#171717; --muted:#a3a3a3; --signal:#7c7cff; --on-signal:#0a0a0a;
+  --gain:#4cc38a; --gain-wash:#0f2a1d; --loss:#ff7a6b; --loss-wash:#2e1512; }
+* { box-sizing: border-box; margin: 0; }
+body { font-family: SG, system-ui; background: #d9d9d9; padding: 32px; color: #0a0a0a; }
+h1 { font-size: 22px; margin-bottom: 4px; } .lede { color: #444; margin-bottom: 24px; font-size: 14px; max-width: 900px; }
+.row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 36px; }
+.cap { font: 500 12px SG; color: #333; margin-top: 8px; width: 300px; }
+.phone { width: 300px; height: 640px; background: var(--paper); color: var(--ink); border-radius: 40px; border: 10px solid #111;
+  overflow: hidden; display: flex; flex-direction: column; position: relative; }
+.status { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font: 600 12px system-ui; }
+.island { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 92px; height: 24px; background: #000; border-radius: 14px; }
+.nav { text-align: center; font: 700 14px SG; padding: 4px 0 8px; }
+.body { flex: 1; overflow: hidden; padding: 0 14px; }
+.tabs { height: 56px; border-top: 1px solid var(--ink); display: flex; justify-content: space-around; align-items: center; font: 500 9px SG; color: var(--muted); }
+.tabs div { text-align: center; } .tabs .on { color: var(--signal); } .tabs i { display: block; font-style: normal; font-size: 16px; }
+.mono { font-family: JBM; font-variant-numeric: tabular-nums; } .muted { color: var(--muted); }
+.title { font: 700 21px/1.1 SG; margin: 2px 0 4px; } .sub { font-size: 11px; color: var(--muted); }
+.seg { display: flex; border: 1px solid var(--ink); margin: 8px 0; } .seg div { flex: 1; text-align: center; font: 500 10px SG; padding: 4px 0; }
+.seg .on { background: var(--ink); color: var(--paper); }
+.irow { border-top: 1px solid var(--ink); padding: 9px 0; } .irow .top { display: flex; justify-content: space-between; align-items: baseline; }
+.sym { font: 700 16px SG; } .chip { font: 500 10px JBM; padding: 2px 5px; } .up { color: var(--gain); background: var(--gain-wash); }
+.down { color: var(--loss); background: var(--loss-wash); } .flat { color: var(--muted); background: var(--wash); }
+.fig { display: flex; justify-content: space-between; align-items: flex-end; margin: 4px 0 6px; }
+.nav-big { font: 500 18px JBM; } .bbar { display: flex; gap: 2px; height: 14px; } .bbar span { font: 500 7px JBM; color: var(--paper); overflow: hidden; padding-left: 2px; line-height: 14px; }
+.btn { display: block; text-align: center; font: 700 13px SG; padding: 11px 0; margin: 6px 0; }
+.solid { background: var(--signal); color: var(--on-signal); } .outline { border: 1px solid var(--ink); }
+.hdr { font: 700 10px SG; letter-spacing: .8px; border-bottom: 1px solid var(--ink); padding-bottom: 4px; margin: 12px 0 6px; display: flex; justify-content: space-between; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .facts b { display: block; font: 500 8px SG; letter-spacing: .5px; color: var(--muted); }
+.facts span { font: 500 12px JBM; } .map { display: flex; gap: 2px; height: 84px; } .map > div { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.blk { color: var(--paper); font: 700 8px JBM; padding: 3px; overflow: hidden; } .tiny { font-size: 9px; color: var(--muted); line-height: 1.35; margin-top: 6px; }
+.story { border-top: 1px solid var(--ink); padding: 8px 0; } .story h3 { font: 700 13px/1.2 SG; margin: 3px 0; } .story p { font-size: 10.5px; line-height: 1.35; }
+.match { border: 1px solid var(--ink); background: var(--wash); padding: 6px; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; }
+.match.loose { background: none; border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+.match small { display: block; font: 700 7.5px SG; letter-spacing: .5px; color: var(--signal); } .match.loose small { color: var(--muted); }
+.notice { background: var(--wash); font-size: 9px; padding: 7px; margin: 6px 0; line-height: 1.3; }
+.footer { font-size: 8px; color: var(--muted); padding: 6px 0; line-height: 1.3; }
+/* widgets */
+.home { width: 300px; height: 640px; border-radius: 40px; border: 10px solid #111; padding: 48px 18px; position: relative; overflow: hidden;
+  background: linear-gradient(160deg, #3b3f8f, #1b1d3a 55%, #0b0b14); display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
+.w { background: var(--paper); color: var(--ink); border-radius: 20px; padding: 12px; overflow: hidden; min-width: 0; height: 122px; display: flex; flex-direction: column; }
+.w.m { grid-column: span 2; height: 122px; } .wl { font: 500 7.5px SG; text-align: center; color: #fff; margin-top: -10px; }
+.lock { width: 300px; height: 640px; border-radius: 40px; border: 10px solid #111; padding: 44px 16px; color: #fff; position: relative; overflow: hidden;
+  background: linear-gradient(170deg, #20243f, #3a2b4b 50%, #0d0d18); text-align: center; }
+.clock { font: 300 64px/1 system-ui; letter-spacing: -1px; } .date { font: 500 13px system-ui; opacity: .85; }
+.acc { display: flex; justify-content: center; gap: 10px; margin: 10px 0 0; } .circ { width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.18);
+  display: flex; flex-direction: column; justify-content: center; font: 700 8px JBM; } .rect { width: 150px; height: 50px; text-align: left; font: 11px JBM; }
+.la { position: absolute; bottom: 70px; left: 12px; right: 12px; background: var(--paper); color: var(--ink); border-radius: 18px; padding: 11px; text-align: left; }
+.di { position: absolute; top: 8px; left: 10px; right: 10px; background: #000; border-radius: 26px; padding: 10px 14px; color: #fff; text-align: left; }
+.dic { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #000; border-radius: 14px; height: 26px; width: 176px;
+  display: flex; justify-content: space-between; align-items: center; padding: 0 10px; font: 700 10px JBM; color: #fff; }
+</style>
+</head>
+<body>
+<h1>Inphinity for iOS: intended look (v1)</h1>
+<p class="lede">HTML stand-in for the SwiftUI screens and widgets, using the app's tokens, the bundled Space Grotesk and JetBrains Mono, and live data from www.inphinity.trade. The real app is native SwiftUI (TabView, NavigationStack, Swift Charts, WidgetKit, ActivityKit); open it on a simulator to see it properly.</p>
+<div class="row" id="screens"></div>
+<div class="row" id="screens-dark"></div>
+<div class="row" id="widgets"></div>
+<script src="mock-data.js"></script>
+<script>
+const M = window.MOCK
+const usd = (n) => n == null ? '—' : '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) < 1 && n !== 0 ? 4 : 2 })
+const usdK = (n) => n == null ? '—' : n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? '$' + (n / 1e3).toFixed(1) + 'K' : usd(n)
+const pct = (v) => v == null ? '—' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%'
+const dir = (v) => v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'down'
+const bps = (b) => (b / 100).toFixed(b % 100 === 0 ? 0 : 2) + '%'
+const tk = (s) => s.replace(/c$/, '')
+const col = (v) => `var(--${dir(v) === 'up' ? 'gain' : dir(v) === 'down' ? 'loss' : 'muted'})`
+const shade = (i) => `color-mix(in srgb, var(--ink) ${Math.max(35, 100 - i * 10)}%, transparent)`
+function spark(vals, w, h, color, area) {
+  if (!vals || vals.length < 2) return ''
+  const lo = Math.min(...vals), hi = Math.max(...vals), s = hi - lo || 1
+  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, h - ((v - lo) / s) * h])
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ')
+  const fill = area ? `<path d="${d} L${w} ${h} L0 ${h} Z" fill="${color}" opacity=".08"/>` : ''
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="overflow:visible">${fill}<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`
+}
+const D = (a) => M.details[a.toLowerCase()]
+const C = (a) => M.change[a.toLowerCase()]
+const H = (a) => M.hours[a.toLowerCase()] || []
+const sorted = [...M.indexes].sort((a, b) => (b.navUsd ?? -1) - (a.navUsd ?? -1))
+const phone = (title, body, tab) => `<div><div class="phone"><div class="island"></div><div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="nav">${title}</div><div class="body">${body}</div>
+  <div class="tabs">${['Indexes:▦', 'Feed:▤', 'Portfolio:▣', 'About:ⓘ'].map((t) => { const [n, i] = t.split(':'); return `<div class="${n === tab ? 'on' : ''}"><i>${i}</i>${n}</div>` }).join('')}</div></div>`
+const footer = `<div class="footer">Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or endorsed by Coinbase, Base, Bankr or the companies</div>`
+const basket = (d) => `<div class="bbar">${[...d.components].sort((a, b) => b.targetBps - a.targetBps).map((c, i) => `<span style="flex:${c.targetBps};background:${shade(i)}">${c.targetBps > 1300 ? tk(c.symbol) : ''}</span>`).join('')}</div>`
+
+function listScreen() {
+  const rows = sorted.slice(0, 4).map((i) => { const d = D(i.address); return `<div class="irow"><div class="top"><div><div class="sym">${i.symbol}</div><div class="sub">${i.name !== i.symbol ? i.name + ' · ' : ''}${i.componentCount} stocks</div></div>
+    <span class="chip ${dir(C(i.address))}">${dir(C(i.address)) === 'up' ? '↗' : dir(C(i.address)) === 'down' ? '↘' : '→'} ${pct(C(i.address))}</span></div>
+    <div class="fig"><div><div class="nav-big mono">${usd(d.navPerShareUsd)}</div><div class="sub">per token · ${usdK(i.navUsd)} held</div></div>${spark(H(i.address).slice(-48), 84, 26, col(C(i.address)))}</div>${basket(d)}</div>` }).join('')
+  return phone('Indexes', `<div class="title">One token, a whole basket.</div><div class="sub">${M.indexes.length} indexes of tokenized stocks, live on Base</div>
+    <div class="seg"><div class="on">Most held</div><div>Biggest move</div><div>Newest</div></div>${rows}`, 'Indexes')
+}
+function detailScreen() {
+  const a = '0x4a2f6e708868d503fd6401c24dd13bb44136591f', d = D(a), h = H(a), ch = ((h.at(-1) - h[0]) / h[0]) * 100
+  const comps = [...d.components].sort((x, y) => y.targetBps - x.targetBps)
+  const map = `<div class="map"><div style="flex:0 0 ${comps[0].targetBps / 100}%"><div class="blk" style="flex:1;background:${shade(0)}">${tk(comps[0].symbol)}<br>${bps(comps[0].targetBps)}</div></div><div>${
+    [0, 2, 4].map((k) => comps.slice(1 + k, 3 + k)).filter((p) => p.length).map((p, r) => `<div style="display:flex;gap:2px;flex:${p.reduce((s, c) => s + c.targetBps, 0)}">${p.map((c, j) => `<div class="blk" style="flex:${c.targetBps};background:${shade(1 + r * 2 + j)}">${tk(c.symbol)} ${bps(c.targetBps)}</div>`).join('')}</div>`).join('')}</div></div>`
+  return phone('MAG7', `<div class="sub">7 tokenized stocks</div><div style="display:flex;gap:8px;align-items:baseline"><span class="mono" style="font:700 28px JBM">${usd(d.navPerShareUsd)}</span>
+    <span class="mono" style="color:${col(C(a))};font-size:12px">↗ ${pct(C(a))}</span></div><div class="sub">NAV per token · 24h</div>
+    <div class="hdr"><span>PRICE</span><span class="muted" style="font-weight:400">hourly, last 48 hours</span></div>
+    <div class="mono" style="font-size:10px;color:${col(ch)}">${pct(ch)} <span class="muted" style="font-family:SG">over the range</span></div>
+    <div style="margin:4px 0">${spark(h, 270, 92, col(ch), true)}</div><div class="seg"><div class="on">Hour</div><div>Day</div><div>Week</div></div>
+    <div class="btn solid">↗ Trade on inphinity.trade</div><div class="btn outline">🔔 Follow on Lock Screen</div>
+    <div class="hdr"><span>FACTS</span></div><div class="facts"><div><b>HELD IN THE BASKET</b><span>${usdK(d.navUsd)}</span></div><div><b>FEE PER TRADE</b><span>${bps(d.feeBps)}</span></div>
+    <div><b>REBALANCING</b><span style="font-family:SG">Auto, monthly</span></div><div><b>STRENGTH</b><span>${usdK(d.strengthUsd)}</span></div></div>
+    <div class="hdr"><span>BASKET</span><span class="muted" style="font-weight:400">7 stocks</span></div>${map}`, 'Indexes')
+}
+function feedScreen() {
+  const baskets = M.indexes.map((i) => ({ sym: i.symbol, a: i.address, w: Object.fromEntries(D(i.address).components.map((c) => [c.symbol, c.targetBps])) }))
+  const stories = M.feed.items.slice(0, 3).map((s) => {
+    const named = Object.entries(s.signal.stocks).filter(([, p]) => p >= 0.5).map(([k]) => k)
+    let best = null
+    for (const b of baskets) { const e = named.reduce((t, k) => t + (b.w[k] || 0), 0); if (e > 0 && (!best || e > best.e)) best = { ...b, e } }
+    const m = best ? `<div class="match ${best.e >= 2500 ? '' : 'loose'}"><div><small>${best.e >= 2500 ? 'HOLDS THIS STORY' : 'HOLDS A LITTLE OF IT'}</small><b style="font:700 13px SG">${best.sym}</b><div class="mono muted" style="font-size:9px">${bps(best.e)} in ${named.filter((k) => best.w[k]).map(tk).join(', ')}</div></div><span class="chip ${dir(C(best.a))}">${pct(C(best.a))}</span></div>` : ''
+    return `<div class="story"><div class="sub"><b style="color:var(--ink)">${s.source.name}</b> · ${Math.max(1, Math.round((Date.parse(M.fetchedAt) - Date.parse(s.publishedAt)) / 3.6e6))}h ago</div><h3>${s.headline}</h3><p>${s.summary.slice(0, 150)}…</p>
+      <p class="muted" style="font-size:9.5px;margin-top:3px">Opinion (Inphinity's): ${(s.opinions[0] || '').slice(0, 90)}…</p>${m}</div>` }).join('')
+  return phone('Feed', `<div class="title">News, and the index that holds it.</div><div class="sub">New stories 28m ago · checked 13m ago</div>${stories}`, 'Feed')
+}
+function portfolioScreen() {
+  const p = M.pnl.positions[0], d = D(p.vault), sh = Number(p.sharesRaw) / 1e18, val = sh * d.navPerShareUsd, un = val - p.costUsd
+  return phone('Portfolio', `<div style="display:flex;justify-content:space-between"><div><div style="font:700 9px SG;letter-spacing:.8px" class="muted">WATCHING</div><div class="mono" style="font-size:13px">0x1111…1111</div></div><span style="font-size:18px">⋯</span></div>
+    <div class="mono" style="font:700 28px JBM;margin-top:12px">${usd(val)}</div><div class="sub">in stock indexes, at NAV</div>
+    <div class="facts" style="margin-top:8px"><div><b>UNREALISED</b><span style="color:${col(un)}">${un < 0 ? '−' : '+'}${usd(un)} (${pct(un / p.costUsd * 100)})</span></div><div><b>REALISED</b><span style="color:${col(p.realisedUsd)}">−${usd(p.realisedUsd)}</span></div></div>
+    <div class="hdr"><span>HOLDINGS</span><span class="muted" style="font-weight:400">1</span></div>
+    <div style="display:flex;justify-content:space-between;padding:4px 0"><div><div class="sym">${p.symbol}</div><div class="mono muted" style="font-size:9.5px">${sh.toFixed(4)} tokens · ${usd(d.navPerShareUsd)} each</div></div>
+    <div style="text-align:right"><div class="mono" style="font-size:13px">${usd(val)}</div><div class="mono" style="font-size:9.5px;color:${col(un)}">−${usd(un)} (${pct(un / p.costUsd * 100)})</div></div></div>
+    <div class="btn outline" style="margin-top:12px">↗ Manage on inphinity.trade</div>
+    <div class="tiny">Watch-only: this app can't move funds. P&amp;L uses average cost, read from the wallet's trades on Base. The address stays on this device.</div>${footer}`, 'Portfolio')
+}
+const cap = (t) => `<div class="cap">${t}</div></div>`
+document.getElementById('screens').innerHTML = [listScreen() + cap('Indexes: NAV per token, 24h NAV change, 48-hour line, basket by target weight. Pull to refresh (haptic).'),
+  detailScreen() + cap('Index: Swift Charts line (Hour / Day / Week, drag to read), trade in an in-app Safari view, Lock Screen follow, facts, basket map.'),
+  feedScreen() + cap('Feed: stories with a quoted fact and a labelled opinion, linked to the index holding the most of the story\'s companies.'),
+  portfolioScreen() + cap('Portfolio (watch-only): pasted or scanned address, value at NAV, average-cost P&L from /api/pnl.')].join('')
+document.getElementById('screens-dark').innerHTML = `<div class="dark">${listScreen()}${cap('Dark Mode tokens: paper #0A0A0A, ink #F2F2F2, signal #7C7CFF, gain #4CC38A, loss #FF7A6B.')}</div>
+  <div class="dark">${detailScreen()}${cap('Index page in Dark Mode.')}</div>`
+
+const top3 = sorted.slice(0, 3)
+const mag = sorted.find((i) => i.symbol === 'MAG7')
+const small = (i) => `<div class="w"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font:700 14px SG">${i.symbol}</b><span class="chip ${dir(C(i.address))}" style="font-size:8.5px">${pct(C(i.address))}</span></div>
+  <div style="height:1px;background:var(--ink);margin:5px 0"></div><div style="flex:1"></div><div class="mono" style="font:700 19px JBM">${usd(D(i.address).navPerShareUsd)}</div>${spark(H(i.address).slice(-24), 88, 20, col(C(i.address)))}<div style="font-size:7px" class="muted">NAV/token · 24h</div></div>`
+document.getElementById('widgets').innerHTML = `<div><div class="home">${small(mag)}${small(sorted.find((i) => i.symbol === 'COMPUTE'))}<div class="wl">Inphinity</div><div class="wl">Inphinity</div>
+  <div class="w m"><div style="display:flex;justify-content:space-between;font:700 8.5px SG;letter-spacing:1px">INPHINITY <span class="muted" style="font-weight:400;letter-spacing:0">NAV/token · 24h</span></div>
+  ${top3.map((i, k) => `<div style="border-top:1px solid ${k ? 'color-mix(in srgb,var(--ink) 25%,transparent)' : 'var(--ink)'};display:flex;align-items:center;gap:6px;flex:1"><b style="font:700 10px SG;width:52px">${i.symbol}</b>${spark(H(i.address).slice(-24), 44, 14, col(C(i.address)))}<span class="mono" style="font-size:10px;width:54px;text-align:right">${usd(D(i.address).navPerShareUsd)}</span><span class="mono" style="font-size:9.5px;width:50px;text-align:right;color:${col(C(i.address))}">${pct(C(i.address))}</span></div>`).join('')}</div>
+  <div class="wl" style="grid-column:span 2">Inphinity · Top indexes</div></div>${cap('Home Screen: small (one index, configurable via App Intents) and medium (top three by USD held). Refresh every 15 min; tap opens the index.')}
+  <div><div class="lock"><div class="dic"><span>MAG7</span><span style="color:#4cc38a">${pct(C(mag.address))}</span></div><div style="margin-top:34px" class="date">Tuesday 1 December · MAG7 ${usd(D(mag.address).navPerShareUsd)} ${pct(C(mag.address))}</div><div class="clock">9:41</div>
+  <div class="acc"><div class="circ">MAG7<span style="font-size:9px">↗</span>+0.3%</div><div class="rect"><div style="display:flex;justify-content:space-between"><b style="font-family:SG">COMPUTE</b><span>${pct(C(sorted.find((i) => i.symbol === 'COMPUTE').address))}</span></div><div>${usd(D(sorted.find((i) => i.symbol === 'COMPUTE').address).navPerShareUsd)}</div>${spark(H(sorted.find((i) => i.symbol === 'COMPUTE').address).slice(-24), 150, 10, '#fff')}</div></div>
+  <div class="la"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font:700 14px SG">MAG7</b><span style="font:700 8px SG;letter-spacing:1px" class="muted">INPHINITY</span></div><div style="height:1px;background:var(--ink);margin:5px 0"></div>
+  <div style="display:flex;gap:10px;align-items:center"><div><div class="mono" style="font:700 21px JBM">${usd(D(mag.address).navPerShareUsd)}</div><div class="mono" style="font-size:10px;color:var(--gain)">↗ ${pct(C(mag.address))}</div></div>${spark(H(mag.address).slice(-24), 150, 30, 'var(--gain)')}</div>
+  <div style="font-size:7.5px;margin-top:4px" class="muted">Updated 1m ago · NAV per token, 24h · not advice</div></div></div>${cap('Lock Screen: inline (above the clock), circular and rectangular accessories, the Live Activity, and the compact Dynamic Island.')}
+  <div><div class="lock" style="background:linear-gradient(170deg,#111,#222)"><div class="di"><div style="display:flex;justify-content:space-between"><div><b style="font:700 13px SG">MAG7</b><div style="font-size:8px;opacity:.6">NAV/token</div></div><div style="text-align:right"><div class="mono" style="font:700 13px JBM">${usd(D(mag.address).navPerShareUsd)}</div><div class="mono" style="font-size:10px;color:#4cc38a">${pct(C(mag.address))}</div></div></div>
+  <div style="margin:6px 0 2px">${spark(H(mag.address).slice(-24), 252, 22, '#4cc38a')}</div><div style="display:flex;justify-content:space-between;font-size:8px;opacity:.6"><span>Updated 1m ago</span><span>24h · not advice</span></div></div></div>${cap('Dynamic Island, expanded (long-press). Compact shows ticker and change; minimal shows the arrow.')}</div>`
+</script>
+</body>
+</html>

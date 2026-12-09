@@ -1,0 +1,1 @@
+{"sharesOut":"0","blockers":[{"code":"SEED_BELOW_FLOOR","floorUsd":100,"seedUsd":49.99,"minBuyRaw":"100020000"},{"code":"INSUFFICIENT_BALANCE","symbol":"USDC","neededRaw":"51200236"}],"warnings":[],"fees":{"totalBps":50,"bankrBps":20,"creatorBps":30,"holdersBps":0}}
