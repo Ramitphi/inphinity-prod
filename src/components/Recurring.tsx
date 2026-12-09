@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAccount, useSignTypedData } from 'wagmi'
+import { useAccount, useCapabilities, useSignTypedData } from 'wagmi'
 import { decodeEventLog, erc20Abi, formatUnits, isAddress, type Address, type Hex } from 'viem'
 import { appChain } from '../config'
 import { BANKR, estimateMinBuy, type IndexDetail } from '../lib/bankr'
@@ -27,13 +27,21 @@ const nowSec = () => Math.floor(Date.now() / 1000)
 const NO_HASH = { hash: '' as Hex, logs: [] } satisfies Done
 
 /**
- * True for a Coinbase Smart Wallet (Base Account): the Coinbase connector and a wallet that batches calls (EIP-5792).
- * Those get the spend-permission flow; every other wallet gets the approval flow.
+ * True for a Coinbase Smart Wallet (Base Account): the Coinbase connector, and a wallet that reports atomic batching on
+ * Base in `wallet_getCapabilities` (EIP-5792), which only the smart wallet does. Those get the spend-permission flow;
+ * every other wallet (and Coinbase Wallet with a plain account) gets the approval flow (DECISIONS §50).
+ * Asked of the wallet, not read from `useTx().batching`: the app sends plain transactions only (§40), so that switch is
+ * always off.
  */
 export function useSmartWallet() {
-  const { connector } = useAccount()
-  const tx = useTx()
-  return connector?.id === 'coinbaseWalletSDK' && tx.batching
+  const { connector, address } = useAccount()
+  const coinbase = connector?.id === 'coinbaseWalletSDK'
+  const { data } = useCapabilities({
+    account: address, chainId: appChain.id,
+    query: { enabled: coinbase && !!address, retry: false, staleTime: 5 * 60_000 },
+  })
+  const atomic = (data as { atomic?: { status?: string } } | undefined)?.atomic?.status
+  return coinbase && (atomic === 'supported' || atomic === 'ready')
 }
 
 /** Setup box on the index page: amount, how often, and the wallet steps for this wallet type. */

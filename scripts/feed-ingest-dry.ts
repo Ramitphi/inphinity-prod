@@ -71,7 +71,7 @@ console.log(JSON.stringify(run, null, 2))
 const stories = (store.data[KEYS.stories] as StoriesDoc).items
 // FEED_OUT=path writes an /api/feed response with these stories (for a Playwright check of the cards).
 if (process.env.FEED_OUT) {
-  await Bun.write(process.env.FEED_OUT, JSON.stringify({ items: stories, tagger: 'model', source: 'ingest', updatedAt: run.at, generatedAt: new Date().toISOString() }))
+  await Bun.write(process.env.FEED_OUT, JSON.stringify({ items: stories, tagger: 'model', source: 'ingest', updatedAt: run.at, lastRunAt: run.at, lastRunErrors: run.errors.length, failingSince: run.errors.length ? run.at : null, generatedAt: new Date().toISOString() }))
   console.log(`wrote ${process.env.FEED_OUT}`)
 }
 for (const s of stories) {

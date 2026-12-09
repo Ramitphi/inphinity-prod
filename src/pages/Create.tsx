@@ -1,18 +1,20 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccount } from 'wagmi'
 import { toast } from 'sonner'
 import { BANKR, bankrApi, describeBlocker, lensAbi, vaultAbi, type CreateBody } from '../lib/bankr'
+import { track, usdBucket } from '../lib/analytics'
 import { useFlow, useTx, WHY, type Done, type StepDef } from '../lib/tx'
 import { friendlyError } from '../lib/errors'
 import { EligibilityBox, useEligibility } from '../lib/compliance'
 import { Link } from '../lib/router'
 import { bps, parse, ticker, toNum, units, usdK, usdN } from '../lib/format'
+import { ApprovalNotice } from '../components/ApprovalNotice'
 import { useCreateConfig, useMag7Weights, useStockComponents, useUsdcBalance } from '../hooks/bankr'
 import { received } from '../lib/funding'
 import { checkBuildCreate, createdVault, type CheckedStep } from '../lib/create-check'
 import { MAG7 } from '../lib/mag7'
-import { AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
+import { tone, AmountInput, ConnectButton, KV, TxButton, useDebounced } from '../components/ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from '../components/Flow'
 import { FundingPanel, useFunding } from '../components/Funding'
 
@@ -73,6 +75,7 @@ export function Create() {
   const paneRef = useRef<HTMLDivElement>(null)
   const setStep = (n: number) => {
     setStepRaw(n)
+    track('create_step_reached', { step: n })
     paneRef.current?.scrollTo(0, 0)
     if (window.scrollY > 0) window.scrollTo(0, 0)
   }
@@ -123,9 +126,11 @@ export function Create() {
     // Bankr's Auto mode restores these starting weights; a cap-weighted index should be refreshed by proposal instead.
     setRebalance('manual')
     setPreset('mag7-cap')
+    track('create_preset_used', { preset: 'mag7-cap' })
   }
   const applyMag7Equal = () => {
     setPreset(null)
+    track('create_preset_used', { preset: 'mag7-equal' })
     setPicks(splitEqually(eligible.filter((c) => MAG7_SYMBOLS.includes(c.symbol)).map((c) => c.address)))
   }
 
@@ -140,6 +145,16 @@ export function Create() {
   // Step 1 (basket) and step 2 (name & rules) each gate their own Next button.
   const nameOk = name.trim().length > 0 && /^[A-Z0-9]{2,10}$/.test(sym) && tickerFree.data !== false
   const basketOk = picks.length >= 2 && picks.length <= 20 && total === 10000 && picks.every((p) => p.bps >= 100)
+  // Why a Next button is off, in the order the user can fix it; null when it is on.
+  const basketWhy = picks.length < 2 ? 'Pick at least 2 stocks to continue.'
+    : picks.length > 20 ? 'An index holds at most 20 stocks. Remove some to continue.'
+      : !picks.every((p) => p.bps >= 100) ? 'Every stock needs at least 1%. Raise it or remove the stock.'
+        : total !== 10000 ? `Weights add up to ${(total / 100).toFixed(2)}%. They need to total 100%.`
+          : null
+  const nameWhy = name.trim().length === 0 ? 'Give your index a name to continue.'
+    : !/^[A-Z0-9]{2,10}$/.test(sym) ? 'The ticker needs 2 to 10 letters or digits.'
+      : tickerFree.data === false ? `The ticker ${sym} is taken. Try another.`
+        : null
 
   const firstBuyRaw = parse(firstBuy, 6)
   const body: CreateBody = {
@@ -200,9 +215,14 @@ export function Create() {
     void usdc.refetch(); void funding.refetchEth()
   }
 
+  // The wallet-warning notice opens on the Create click; Continue starts `create` (DECISIONS §43).
+  const [askApproval, setAskApproval] = useState(false)
+  const closeApproval = useCallback(() => setAskApproval(false), [])
+
   /** One click = one flow: locked through build-create and every transaction it returns (DECISIONS §14). */
   const create = () => {
-    if (!address) return
+    // The button is disabled too; this keeps the gate if the button's state is ever stale (Buy does the same).
+    if (!address || !elig.buy.ok) return
     setSuccess(null)
     setRefusal(null)
     // The exact request sent to build-create, and the quote's shares, for the check.
@@ -218,7 +238,10 @@ export function Create() {
       }
       made.current = { indexAddress: built.indexAddress, sharesOut: built.sharesOut }
       return plan(checked.steps)
-    }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r))
+    }, (r) => done(made.current!.indexAddress, made.current!.sharesOut, r), {}, {
+      flow: 'create', props: { stocks: req.components.length, fee: req.fees.feeBps },
+      completed: () => ({ stocks: req.components.length, usd: usdBucket(Number(req.firstBuy.amountRaw) / 1e6) }),
+    })
   }
   const inFlow = flow.steps.length > 0
 
@@ -228,7 +251,7 @@ export function Create() {
   const bankrPart = feeBps * BANKR_FEE_SHARE_PCT
   const holdersPart = Math.round(((feeBps * 100 - bankrPart) * holderPct) / 100)
   const creatorPart = feeBps * 100 - bankrPart - holdersPart
-  const steps = ['1 · Basket', '2 · Name & rules', '3 · Review & create']
+  const steps = ['1 · Basket', '2 · Rules', '3 · Review']
   const rebalanceText = rebalance === 'auto-drift' ? `Auto at ${drift}% drift` : REBALANCE_LABEL[rebalance]
 
   return (
@@ -302,6 +325,7 @@ export function Create() {
               )}
               <div className="note">Bankr allows {eligible.length || 'a few'} tokenized stocks in indexes today, based on their pool liquidity and price sources. The basket needs a Strength of $5,000. <Link to="/stocks" data-testid="all-stocks-link">All eligible stocks →</Link></div>
               <div className="row-actions pin">
+                {basketWhy && <div className="row-why" data-testid="next-rules-why">{basketWhy}</div>}
                 <button className="btn" disabled={picks.length === 0} onClick={() => { setPreset(null); setPicks(splitEqually(picked.map((c) => c.address))) }}>Split equally</button>
                 <button className="btn signal" data-testid="next-rules" disabled={!basketOk} onClick={() => setStep(2)}>Next: name & rules →</button>
               </div>
@@ -354,6 +378,7 @@ export function Create() {
               <div className="note">Bankr keeps 40% of the fee; you split the rest with holders.</div>
               <div className="permanent">The fee can never be changed later.</div>
               <div className="row-actions pin">
+                {nameWhy && <div className="row-why" data-testid="next-review-why">{nameWhy}</div>}
                 <button className="btn" onClick={() => setStep(1)}>Back</button>
                 <button className="btn signal" data-testid="next-review" disabled={!nameOk} onClick={() => setStep(3)}>Next: review & create →</button>
               </div>
@@ -392,13 +417,16 @@ export function Create() {
               {address && !inFlow && <FundingPanel funding={funding} address={address} purpose="create" usdc={usdc.data} />}
               {refusal && <div className="alert" role="alert" data-testid="create-refused">{refusal}</div>}
               {(elig.buy.blocked || (address && !elig.buy.ok)) && <EligibilityBox gate={elig.buy} onConfirm={elig.confirm} />}
+              {askApproval && (
+                <ApprovalNotice firstBuy={firstBuy} onCancel={closeApproval} onContinue={() => { setAskApproval(false); create() }} />
+              )}
               {success ? <SuccessScreen info={success} onClose={() => { setSuccess(null); flow.reset() }} /> : (
                 <>
                   <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={flow.reset} />
                   <div className="row-actions pin">
                     <button className="btn" disabled={flow.busy} onClick={() => setStep(2)}>Back</button>
                     {!address ? <ConnectButton className="signal block" testId="create-connect" /> : !flow.failed && (
-                      <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={create}
+                      <TxButton phase={flow.phase} className="signal block" testId="create-submit" disabled={!ready || !elig.buy.ok} onClick={() => setAskApproval(true)}
                         label={`Create ${sym || 'index'} onchain`} />
                     )}
                   </div>
@@ -413,7 +441,7 @@ export function Create() {
           <div className="in">
             {picked.length > 0 && (
               <div className="wbar" title="Weights">
-                {picked.map((c, i) => <span key={c.address} className={i % 2 ? 'dz' : ''} style={{ width: `${bpsOf(c.address) / 100}%` }} />)}
+                {picked.map((c, i) => <span key={c.address} style={{ width: `${bpsOf(c.address) / 100}%`, background: tone(i, picked.length) }} />)}
               </div>
             )}
             <KV k="Name">{name || '—'}</KV>

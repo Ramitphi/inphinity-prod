@@ -10,17 +10,38 @@
  * `x-middleware-next` response header that tells Vercel to continue to the page.
  */
 import { GEO_COOKIE } from './src/lib/geo.js'
+import { indexAddressOf, indexPreview, isCrawler, previewHtml } from './src/lib/og.js'
 
 export const config = {
-  // Pages only: skip the hashed build assets, static files and API routes (api/feed.ts is CDN-cached, and Vercel
-  // does not cache a response that sets a cookie)
-  matcher: ['/((?!assets/|api/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json)$).*)'],
+  // Pages only: skip the hashed build assets, static files, API routes (api/feed.ts is CDN-cached, and Vercel
+  // does not cache a response that sets a cookie) and the PostHog forwarding under /ingest
+  matcher: ['/((?!assets/|api/|ingest/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json)$).*)'],
 }
 
 /** Vercel's "continue to the page" response, optionally adding headers to it. */
 const next = (headers: Record<string, string> = {}) => new Response(null, { headers: { ...headers, 'x-middleware-next': '1' } })
 
-export default function middleware(request: Request) {
+/**
+ * A link-preview crawler asking for an index page gets that index's preview tags (src/lib/og.ts), so a shared index
+ * link unfurls as the index, not the generic card. Any failure (Bankr slow or down, unknown address) falls back to
+ * the normal page with index.html's site-wide tags. People never take this path.
+ */
+async function indexPreviewFor(request: Request): Promise<Response | null> {
+  const address = indexAddressOf(new URL(request.url).pathname)
+  if (!address || !isCrawler(request.headers.get('user-agent'))) return null
+  try {
+    const res = await fetch(`https://api.bankr.bot/indexes/${address}?chain=base`, { signal: AbortSignal.timeout(2500) })
+    if (!res.ok) return null
+    const d = (await res.json()) as { symbol?: string; name?: string | null; components?: { symbol?: string }[] }
+    if (!d.symbol) return null
+    const html = previewHtml(indexPreview({ address, symbol: d.symbol, name: d.name, components: (d.components ?? []).map((c) => c.symbol ?? '') }))
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=3600' } })
+  } catch { return null }
+}
+
+export default async function middleware(request: Request) {
+  const preview = await indexPreviewFor(request)
+  if (preview) return preview
   const country = request.headers.get('x-vercel-ip-country')?.trim()
   const region = request.headers.get('x-vercel-ip-country-region')?.trim()
   if (!country) return next()

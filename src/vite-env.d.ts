@@ -9,4 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_ONRAMP_APP_ID?: string
   /** RecurringBuy contract address, to try recurring buys before its address is in src/lib/recurring.ts. Public. */
   readonly VITE_RECURRING_ADDRESS?: string
+  /** Properties per custom analytics event: 2 on Vercel Pro (default), 8 with Web Analytics Plus. */
+  readonly VITE_ANALYTICS_PROPS?: string
+  /** PostHog project API key (phc_…, public by design). Unset: PostHog is off. */
+  readonly VITE_POSTHOG_KEY?: string
 }

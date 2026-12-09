@@ -99,12 +99,14 @@ describe('runRecurring', () => {
       simulateContract: ({ functionName }: { functionName: string }) => functionName === 'buyPlan'
         ? Promise.reject(Object.assign(new Error('x'), { shortMessage: 'NavUnavailable' }))
         : Promise.resolve({ request: { functionName } }),
+      estimateContractGas: () => Promise.resolve(1_000_000n),
     })
     const wallet = { account: { address: WALLET }, chain: undefined, writeContract: (r: unknown) => { sent.push(r); return Promise.resolve('0xabc' as Hex) } }
     const report = await runRecurring({ client: c, wallet: wallet as never, store, spender: RB, now: NOW + 10 })
     expect(report.due).toBe(2) // plan 1 and the live permission
     expect(report.pruned).toBe(1)
     expect(report.sent.map((x) => [x.kind, x.hash])).toEqual([['permission', '0xabc']])
+    expect((sent[0] as { gas: bigint }).gas).toBe(1_350_000n) // our estimate + 35% (DECISIONS §40), not the wallet's
     expect(report.skipped).toEqual([{ kind: 'plan', id: '1', why: 'NavUnavailable' }])
     expect((store.data[PERMISSIONS_KEY] as { items: unknown[] }).items).toHaveLength(1)
   })

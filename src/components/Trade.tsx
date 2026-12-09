@@ -11,20 +11,24 @@ import { Link } from '../lib/router'
 import { EXPLORER, parse, pct, ticker, toNum, units, usdN } from '../lib/format'
 import { received } from '../lib/funding'
 import { usePassRequired, useShareBalance, useStablePool, useUsdcBalance } from '../hooks/bankr'
-import { AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
+import { shade, AmountInput, KV, TxButton, useDebounced, ConnectButton } from './ui'
 import { Stepper, SuccessScreen, type SuccessInfo } from './Flow'
 import { FundingPanel, useFunding } from './Funding'
+import { track, usdBucket } from '../lib/analytics'
+import { costVsNav, MAX_EXTRA_COST, tooCostly as overCost } from '../lib/tradecost'
 
 type Side = 'buy' | 'sell' | 'redeem'
 const SLIPPAGE_BPS = 100 // 1% below the quote
-/** Bankr's own app refuses trades costing more than the index fee plus 1.5%; Inphinity does the same. */
-const MAX_EXTRA_COST = 1.5
 /** Unix time `seconds` from now, for the router deadline. */
 const deadlineIn = (seconds: number) => BigInt(Math.floor(Date.now() / 1000) + seconds)
 
 export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   const index = d.address
-  const [side, setSide] = useState<Side>('buy')
+  // /index/<address>?side=sell|redeem (from a Portfolio holding) opens that tab; anything else opens Buy.
+  const [side, setSide] = useState<Side>(() => {
+    const v = new URLSearchParams(window.location.search).get('side')
+    return v === 'sell' || v === 'redeem' ? v : 'buy'
+  })
   // /index/<address>?buy=50 (from a Feed proposal) pre-fills the buy amount.
   const [amount, setAmount] = useState(() => {
     const v = new URLSearchParams(window.location.search).get('buy') ?? ''
@@ -80,14 +84,8 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
   // so buys and sells wait for it (redeem doesn't use it).
   const navPerShare = d.navPerShareUsd
   const noNav = side !== 'redeem' && navPerShare === null
-  let cost: number | undefined
-  if (quote.data && side !== 'redeem' && debounced > 0n && navPerShare !== null && navPerShare > 0) {
-    const out = quote.data as bigint
-    cost = side === 'buy'
-      ? 100 * (1 - (toNum(out, 18) * navPerShare) / toNum(debounced, 6))
-      : 100 * (1 - toNum(out, 6) / (toNum(debounced, 18) * navPerShare))
-  }
-  const tooCostly = cost !== undefined && cost > d.feeBps / 100 + MAX_EXTRA_COST
+  const cost = quote.data !== undefined && side !== 'redeem' ? costVsNav(side, debounced, quote.data as bigint, navPerShare) : undefined
+  const tooCostly = overCost(cost, d.feeBps)
 
   const blocked = side === 'buy' ? (d.status.buysBlocked ?? (pass.data ? 'this index requires a Bankr pass to buy' : null))
     : side === 'sell' ? d.status.sellsBlocked : null
@@ -119,6 +117,10 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     const swap = async (): Promise<Raw> => {
       flow.say('Getting a fresh quote…')
       const fresh = await quoteSwap(tx.client!, pool.data!, currencyIn, a)
+      // The cost line was checked on the quote on screen; prices can move before the wallet opens, so check again.
+      if (overCost(costVsNav(s, a, fresh, navPerShare), d.feeBps)) {
+        throw new Error(`The price moved: this trade now costs more than the index fee plus ${MAX_EXTRA_COST}%. Nothing was sent. Try a smaller amount or try again shortly.`)
+      }
       return { to: BANKR.universalRouter, data: encodeSwap(pool.data!, currencyIn, a, withSlippage(fresh, SLIPPAGE_BPS), deadlineIn(600)) }
     }
     const verb = s === 'buy' ? 'Buy' : 'Sell'
@@ -186,18 +188,20 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
     setSuccess(null)
     const s = side
     const a = amt
-    void flow.go(() => plan(s, a), (r) => done(s, r), errCtx)
+    // Rough dollars for the analytics bucket: USDC in for a buy, tokens at NAV for a sell or redeem.
+    const usd = s === 'buy' ? toNum(a, USDC_DECIMALS) : navPerShare ? toNum(a, SHARE_DECIMALS) * navPerShare : undefined
+    void flow.go(() => plan(s, a), (r) => done(s, r), errCtx, { flow: 'trade', props: { side: s, index: d.symbol }, completed: () => ({ usd: usdBucket(usd) }) })
   }
   const close = () => { setSuccess(null); flow.reset() }
 
-  const label = side === 'buy' ? `Buy ${d.symbol}` : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
+  const label = side === 'buy' ? (amt > 0n ? `Buy $${amount} of ${d.symbol}` : `Buy ${d.symbol}`) : side === 'sell' ? `Sell ${d.symbol}` : 'Redeem for the basket'
   const inFlow = flow.steps.length > 0
 
   return (
     <div className="box">
       <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
         {(['buy', 'sell', 'redeem'] as Side[]).map((s) => (
-          <button key={s} className={side === s ? 'on' : ''} disabled={flow.busy} onClick={() => { setSide(s); setAmount(''); close() }}>{s}</button>
+          <button key={s} className={side === s ? 'on' : ''} disabled={flow.busy} onClick={() => { setSide(s); setAmount(''); close(); track('trade_side_selected', { side: s, index: d.symbol }) }}>{s}</button>
         ))}
       </div>
       <div className="in">
@@ -212,12 +216,20 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
               )}
             </div>
             <AmountInput id="trade-amount" value={amount} onChange={(v) => { if (!inFlow) setAmount(v) }} unit={unit} decimals={decimals} bad={tooMuch || belowMin} />
+            {side === 'buy' && (
+              <div className="chips quick" role="group" aria-label="Quick amounts">
+                {QUICK_USD.map((q) => (
+                  <button key={q} type="button" className={`chip ${amount === String(q) ? 'on' : ''}`} disabled={inFlow} data-testid={`quick-${q}`} onClick={() => { setAmount(String(q)); track('quick_amount_used', { amount: q, index: d.symbol }) }}>${q}</button>
+                ))}
+              </div>
+            )}
             {tooMuch ? (
               <div className="hint bad" data-testid="amount-error">Not enough {unit}: you have {units(balance, decimals)}.</div>
             ) : side === 'buy' && (
               <div className={`hint ${belowMin ? 'bad' : ''}`} data-testid="min-buy">Minimum buy: {minBuyShown}. Smaller buys can't fill every stock in the basket.</div>
             )}
 
+            {side === 'buy' && amt > 0n && !belowMin && !tooMuch && <Goes usd={Number(amount)} parts={d.components} />}
             {side !== 'redeem' && quote.data !== undefined && debounced > 0n && !belowMin && (
               <>
                 <KV k="You get (about)">{side === 'buy' ? `${units(quote.data as bigint, 18)} ${d.symbol}` : `${units(quote.data as bigint, 6)} USDC`}</KV>
@@ -277,6 +289,27 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
             </div>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+const QUICK_USD = [25, 50, 100, 250]
+
+/** Where a buy goes: the amount split across the basket at its current weights, in dollars (before fees, so "about"). */
+function Goes({ usd, parts }: { usd: number; parts: IndexDetail['components'] }) {
+  const list = parts.filter((c) => c.lifecycle === 'active' && c.currentBps > 0).sort((a, b) => b.currentBps - a.currentBps)
+  const total = list.reduce((n, c) => n + c.currentBps, 0)
+  if (!Number.isFinite(usd) || usd <= 0 || total === 0) return null
+  return (
+    <div className="goes" data-testid="trade-split">
+      <div className="goes-h">Where it goes <span>about, before the fee</span></div>
+      <div className="goes-bar">
+        {list.map((c, i) => (
+          <span key={c.address} style={{ flexGrow: c.currentBps, ...shade(i, list.length) }} title={`${c.name}: about $${((usd * c.currentBps) / total).toFixed(2)}`}>
+            {c.currentBps / total >= 0.13 && <><b>{c.isStock ? ticker(c.symbol) : c.symbol}</b><i>${((usd * c.currentBps) / total).toFixed(2)}</i></>}
+          </span>
+        ))}
       </div>
     </div>
   )

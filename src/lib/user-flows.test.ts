@@ -8,7 +8,7 @@ import { ContractFunctionRevertedError, encodeErrorResult, type Address } from '
 import { BANKR, blockedText, decodeRevert, normaliseStatus, revertAbi } from './bankr.ts'
 import { describeRevert, friendlyError, isPriceStale } from './errors.ts'
 import { KNOWN_STOCK_INDEXES, mergeIndexes, portfolioTotals, readCachedIndexes, readNavCache, resolveNav, writeCachedIndexes, type LensNav } from './portfolio.ts'
-import { capDominant, ctaPlan, diversify, freshness, openTab, storyExposureBps, tabOf } from './feed-order.ts'
+import { capDominant, ctaPlan, diversify, feedFreshness, openTab, storyExposureBps, tabOf } from './feed-order.ts'
 import { ethBlocks, feeUsdText } from './funding.ts'
 import { marketLine } from './market.ts'
 
@@ -173,11 +173,33 @@ describe('Feed call to action', () => {
     expect(storyExposureBps(w, { themes: {}, stocks: { GOOGLc: 0.95, AAPLc: 0.2 } })).toBe(1500)
   })
 
-  test('freshness from updatedAt', () => {
+  test('freshness without the job status (older API): from the newest story, alert after a day', () => {
     const now = Date.parse('2026-11-23T14:00:00Z')
-    expect(freshness('2026-11-20T18:15:19Z', now)).toEqual({ text: 'Updated 2 days ago', stale: true })
-    expect(freshness('2026-11-23T11:00:00Z', now)).toEqual({ text: 'Updated 3 hours ago', stale: false })
-    expect(freshness(null, now).stale).toBe(true)
+    expect(feedFreshness({ items: [], updatedAt: '2026-11-20T18:15:19Z' }, now)).toEqual({
+      text: 'Updated 2 days ago', alert: 'The news may be out of date: new stories haven’t arrived for over a day.',
+    })
+    expect(feedFreshness({ items: [], updatedAt: '2026-11-23T11:00:00Z' }, now)).toEqual({ text: 'Updated 3 hours ago' })
+    expect(feedFreshness({ items: [], updatedAt: null }, now).alert).toBeDefined()
+  })
+
+  test('freshness with the job status: a quiet spell is not an alert; a stopped or failing job is', () => {
+    const now = Date.parse('2026-11-28T21:15:00Z')
+    const items = [{ ingestedAt: '2026-11-26T15:15:22Z' }, { ingestedAt: '2026-11-24T22:00:00Z' }, {}]
+    // The 28 Nov case: the job runs every 15 minutes, the newest story is two days old.
+    expect(feedFreshness({ items, updatedAt: '2026-11-26T15:15:19Z', lastRunAt: '2026-11-28T21:05:00Z', failingSince: null }, now, 'UTC'))
+      .toEqual({ text: 'Checked 10 minutes ago · no new stories since 26 Nov' })
+    // Story time comes from the items (updatedAt also moves on re-tags).
+    expect(feedFreshness({ items: [{ ingestedAt: '2026-11-28T18:00:00Z' }], updatedAt: '2026-11-28T21:00:00Z', lastRunAt: '2026-11-28T21:14:30Z' }, now))
+      .toEqual({ text: 'Checked less than a minute ago · newest story 3 hours ago' })
+    // Stopped: no run for over an hour.
+    expect(feedFreshness({ items, lastRunAt: '2026-11-28T19:00:00Z' }, now, 'UTC')).toEqual({
+      text: 'Checked 2 hours ago · no new stories since 26 Nov', alert: 'News checks have stopped, so new stories may be missing.',
+    })
+    // Failing: runs keep reporting errors.
+    expect(feedFreshness({ items, lastRunAt: '2026-11-28T21:05:00Z', failingSince: '2026-11-28T17:00:00Z' }, now, 'UTC').alert)
+      .toBe('News checks have hit errors for 4 hours, so some new stories may be missing.')
+    // One bad run (under an hour) is not an alert.
+    expect(feedFreshness({ items, lastRunAt: '2026-11-28T21:05:00Z', failingSince: '2026-11-28T20:50:00Z' }, now, 'UTC').alert).toBeUndefined()
   })
 })
 

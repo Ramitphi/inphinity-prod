@@ -10,6 +10,7 @@ import { Attribution } from 'ox/erc8021'
 import { getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
 import { BANKR } from './bankr.js'
 import { restriction } from './geo.js'
+import { withGasBuffer } from './funding.js'
 import {
   MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
   decodePlanExtra, frequencyOf, permissionFromJson, permissionToJson, spendPermissionTypedData, type SpendPermission,
@@ -166,7 +167,13 @@ export async function runRecurring(args: {
         account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never,
       })
       if (!wallet) { report.skipped.push({ kind: job.kind, id: job.id, why: 'dry run: would buy' }); continue }
-      const hash = await wallet.writeContract({ ...(request as object), account: wallet.account!, chain: wallet.chain, dataSuffix } as never)
+      // Our own limit, as for every app transaction (DECISIONS §40): the estimate with the Builder Code + 35%. A buy is
+      // several calls deep (RecurringBuy → router → pool manager → Bankr's hook → each stock) and each passes on only
+      // 63/64 of its gas, so a tight limit can revert deep inside.
+      const estimate = await client.estimateContractGas({
+        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never, dataSuffix,
+      })
+      const hash = await wallet.writeContract({ ...(request as object), account: wallet.account!, chain: wallet.chain, dataSuffix, gas: withGasBuffer(estimate) } as never)
       report.sent.push({ kind: job.kind, id: job.id, hash })
     } catch (e) {
       report.skipped.push({ kind: job.kind, id: job.id, why: why(e) })

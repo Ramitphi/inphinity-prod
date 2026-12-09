@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Attribution } from 'ox/erc8021'
-import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useCapabilities, useSendCalls } from 'wagmi'
+import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useSendCalls, type Connector } from 'wagmi'
 import { waitForCallsStatus } from 'wagmi/actions'
 import { concat, encodeFunctionData, erc20Abi, type Abi, type Address, type Hex, type Log } from 'viem'
 import { appChain } from '../config'
 import { BANKR, permit2Abi } from './bankr'
 import { friendlyError, type ErrorContext } from './errors'
-import { approvalsNeeded, canBatch, PERMIT2_LIFETIME } from './funding'
+import { approvalsNeeded, PERMIT2_LIFETIME, withGasBuffer } from './funding'
 import { createTxLock, IDLE, type TxPhase } from './txlock'
+import { failureReason, track, type EventName, type Props } from './analytics'
+import { activityKind, reportActivity } from './activity'
+import { createRelayWake, relayerOf } from './relay-wake'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
 export type Raw = { to: Address; data: Hex; value?: bigint }
@@ -18,6 +21,27 @@ export const BUILDER_SUFFIX: Hex | undefined = (() => {
   const code = import.meta.env.VITE_BUILDER_CODE?.trim()
   return code ? Attribution.toDataSuffix({ codes: [code] }) : undefined
 })()
+
+// ── WalletConnect relay after the page was in the background (DECISIONS §41) ────────────────────────────────────────
+let wcConnector: Connector | undefined
+const relayWake = createRelayWake({
+  relayer: async () => (wcConnector ? relayerOf(await wcConnector.getProvider()) : undefined),
+  log: (e) => console.warn('WalletConnect relay restart failed', e),
+})
+
+/**
+ * Mount once (App): with a WalletConnect wallet connected, a page that comes back from the background (the user was in
+ * their wallet app) gets a fresh relay socket before it asks the wallet for anything else. See `relay-wake.ts`.
+ */
+export function useRelayWake() {
+  const { connector } = useAccount()
+  useEffect(() => { wcConnector = connector?.type === 'walletConnect' ? connector : undefined }, [connector])
+  useEffect(() => {
+    const on = () => (document.visibilityState === 'hidden' ? relayWake.hidden() : relayWake.visible())
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+}
 
 /** What a finished step leaves behind: its transaction hash and the logs it emitted. */
 export type Done = { hash: Hex; logs: readonly Log[] }
@@ -38,12 +62,15 @@ export function useTx() {
   const { sendCallsAsync } = useSendCalls()
   const { address, chainId } = useAccount()
   const { switchChainAsync } = useSwitchChain()
-  // wallet_getCapabilities; wallets without EIP-5792 throw, which reads as "no batching".
-  const caps = useCapabilities({ query: { enabled: !!address, retry: false, staleTime: 5 * 60_000 } })
-  const batching = canBatch(caps.data, appChain.id)
+  // Batching (EIP-5792) is off for now (DECISIONS §40): wallets that don't support the `dataSuffix` capability, MetaMask
+  // among them, dropped the Builder Code from batches, and size a batch's gas themselves. Every flow sends plain
+  // transactions, each with the code at the end of its calldata and an app-set gas limit. `writeBatch` stays for later.
+  const batching = false as boolean
 
   async function onBase(phase: Phase) {
     if (!client || !address) throw new Error('Connect your wallet first.')
+    // Every wallet request (the chain switch included) goes out on a live relay socket.
+    await relayWake.ready()
     if (chainId !== appChain.id) {
       phase('switching')
       await switchChainAsync({ chainId: appChain.id })
@@ -60,17 +87,25 @@ export function useTx() {
     return { hash, logs: receipt.logs }
   }
 
-  /** A contract call, simulated at the latest block first. */
+  /**
+   * A contract call, simulated at the latest block first. The gas limit is our own estimate (with the Builder Code
+   * suffix) plus 35% (`withGasBuffer`, DECISIONS §40), so the wallet's own sizing can't leave it short.
+   */
   const write = (call: Call, phase: Phase) => exec(async () => {
     const { request } = await client!.simulateContract({ ...call, account: address, blockTag: 'latest' } as never)
-    return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX } as never)
+    const estimate = await client!.estimateContractGas({ ...call, account: address, dataSuffix: BUILDER_SUFFIX })
+    return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX, gas: withGasBuffer(estimate) } as never)
   }, phase)
 
-  /** A prepared transaction (a swap, or a checked Bankr build-create transaction), simulated with eth_call first. */
+  /**
+   * A prepared transaction (a swap, or a checked Bankr build-create transaction), simulated with eth_call first, then
+   * sent with our gas estimate plus 35% as its limit (DECISIONS §40).
+   */
   const writeRaw = (tx: Raw, phase: Phase) => exec(async () => {
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
     await client!.call({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })
-    return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id })
+    const estimate = await client!.estimateGas({ account: address!, to: tx.to, data, value: tx.value })
+    return sendTransactionAsync({ to: tx.to, data, value: tx.value, chainId: appChain.id, gas: withGasBuffer(estimate) })
   }, phase)
 
   /**
@@ -138,8 +173,8 @@ export function useFlow() {
     onPhase: setPhase,
     onError: (e) => { console.error(e); toast.error(friendlyError(e), { duration: 10000 }) },
   }))
-  // The running action's steps, results, error context and finish, shared by go and retry.
-  type Running = { defs: StepDef[]; results: Done[]; ctx: ErrorContext; finish: (r: Done[]) => void | Promise<void> }
+  // The running action's steps, results, error context, finish and analytics, shared by go and retry.
+  type Running = { defs: StepDef[]; results: Done[]; ctx: ErrorContext; finish: (r: Done[]) => void | Promise<void>; track?: FlowTrack }
   const ref = useRef<Running>({ defs: [], results: [], ctx: {}, finish: () => {} })
 
   const patch = (i: number, p: Partial<Step>) => setSteps((s) => s.map((x, k) => (k === i ? { ...x, ...p } : x)))
@@ -165,10 +200,18 @@ export function useFlow() {
       } catch (e) {
         console.error(e)
         patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
+        trackFailure(run.track, def.id, e)
         return false
       }
     }
     await run.finish(run.results)
+    if (run.track) {
+      track(FLOW_EVENTS[run.track.flow].completed, { ...run.track.props, ...run.track.completed?.(run.results) })
+      // Creates, redeems and fee claims also go to our own database for the public analytics (DECISIONS §44).
+      const kind = activityKind(run.track.flow, run.track.props)
+      const last = run.results[run.results.length - 1]?.hash
+      if (kind && last) reportActivity(kind, last)
+    }
     return true
   }
 
@@ -177,12 +220,13 @@ export function useFlow() {
    * does nothing: work out the steps with `plan` (reads only; null stops quietly, a thrown error stops with a toast),
    * show them and run them. `onDone` gets every step's result once the last one succeeds.
    */
-  const go = (plan: () => Promise<StepDef[] | null>, onDone: (r: Done[]) => void | Promise<void>, errCtx: ErrorContext = {}) =>
+  const go = (plan: () => Promise<StepDef[] | null>, onDone: (r: Done[]) => void | Promise<void>, errCtx: ErrorContext = {}, flowTrack?: FlowTrack) =>
     lock.flow(async ({ steps: count }) => {
       let list: StepDef[] | null
-      try { list = await plan() } catch (e) { console.error(e); toast.error(friendlyError(e, errCtx), { duration: 10000 }); return false }
+      try { list = await plan() } catch (e) { console.error(e); toast.error(friendlyError(e, errCtx), { duration: 10000 }); trackFailure(flowTrack, 'plan', e); return false }
       if (!list || list.length === 0) return false
-      ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx }
+      if (flowTrack) track(FLOW_EVENTS[flowTrack.flow].started, flowTrack.props)
+      ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx, track: flowTrack }
       setSteps(list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
       return runFrom(0, count)
     })
@@ -203,6 +247,28 @@ export function useFlow() {
     /** Shows an in-between step on the button, e.g. "Getting a fresh quote…". */
     say: lock.say,
   }
+}
+
+/**
+ * Analytics for one user action run through `useFlow` (src/lib/analytics.ts): `<flow>_started` once the wallet steps
+ * are known, `<flow>_completed` after the last step and the finish, and on a failed step `<flow>_cancelled` when the
+ * user rejected it in the wallet (trade and create) or `<flow>_failed` with a reason category and the step.
+ */
+export type FlowTrack = { flow: keyof typeof FLOW_EVENTS; props?: Props; completed?: (results: Done[]) => Props }
+
+const FLOW_EVENTS = {
+  trade: { started: 'trade_started', completed: 'trade_completed', failed: 'trade_failed', cancelled: 'trade_cancelled' },
+  create: { started: 'create_started', completed: 'create_completed', failed: 'create_failed', cancelled: 'create_cancelled' },
+  redeem: { started: 'redeem_started', completed: 'redeem_completed', failed: 'redeem_failed', cancelled: undefined },
+  fees_claim: { started: 'fees_claim_started', completed: 'fees_claim_completed', failed: 'fees_claim_failed', cancelled: undefined },
+} as const satisfies Record<string, { started: EventName; completed: EventName; failed: EventName; cancelled: EventName | undefined }>
+
+function trackFailure(t: FlowTrack | undefined, step: string, err: unknown) {
+  if (!t) return
+  const e = FLOW_EVENTS[t.flow]
+  const reason = failureReason(err)
+  if (reason === 'rejected' && e.cancelled) track(e.cancelled, { ...t.props, step })
+  else track(e.failed, { ...t.props, reason, step })
 }
 
 /** Plain text for why each kind of step is needed. */

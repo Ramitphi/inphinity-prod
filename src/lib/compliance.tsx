@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { track } from './analytics'
 import { Link } from './router'
 import { browserGeo, gates, type Gate } from './geo'
 
@@ -28,6 +29,7 @@ export function useEligibility() {
   const confirm = () => {
     try { localStorage.setItem(KEY, new Date().toISOString()) } catch { /* private mode: keep it for this visit */ }
     setAttested(true)
+    track('eligibility_confirmed')
   }
   return { buy: g.entry, exit: g.exit, blocked: g.entry.blocked, unknown: g.entry.unknown, confirm }
 }
@@ -42,6 +44,8 @@ export const gateFor = (e: ReturnType<typeof useEligibility>, side: 'buy' | 'sel
  */
 export function EligibilityBox({ gate, onConfirm }: { gate: Gate; onConfirm: () => void }) {
   const [checked, setChecked] = useState(false)
+  // How often the location block stops a visitor (the country code only; Vercel's geo, never an address).
+  useEffect(() => { if (gate.blocked) track('location_blocked', { country: browserGeo().country }) }, [gate.blocked])
   if (gate.ok) return null
   if (gate.blocked) return (
     <div className="alert" data-testid="geo-blocked">

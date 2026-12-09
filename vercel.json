@@ -1,11 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/ingest/static/:path*", "destination": "https://us-assets.i.posthog.com/static/:path*" },
+    { "source": "/ingest/i/v0/e/", "destination": "https://us.i.posthog.com/i/v0/e/" },
+    { "source": "/ingest/i/v0/e", "destination": "https://us.i.posthog.com/i/v0/e/" },
+    { "source": "/ingest/e/", "destination": "https://us.i.posthog.com/e/" },
+    { "source": "/ingest/e", "destination": "https://us.i.posthog.com/e/" },
+    { "source": "/ingest/batch/", "destination": "https://us.i.posthog.com/batch/" },
+    { "source": "/ingest/batch", "destination": "https://us.i.posthog.com/batch/" },
+    { "source": "/((?!api/|ingest/).*)", "destination": "/index.html" }
+  ],
   "crons": [
     { "path": "/api/cron/ingest", "schedule": "*/15 * * * *" },
+    { "path": "/api/sync", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/recurring", "schedule": "*/15 * * * *" }
   ],
-  "functions": { "api/cron/ingest.ts": { "maxDuration": 300 }, "api/cron/recurring.ts": { "maxDuration": 120 } },
+  "functions": { "api/cron/ingest.ts": { "maxDuration": 300 }, "api/sync.ts": { "maxDuration": 60 }, "api/cron/recurring.ts": { "maxDuration": 120 }, "api/pnl.ts": { "maxDuration": 60 }, "api/stats.ts": { "maxDuration": 60 }, "api/analytics.ts": { "maxDuration": 60 }, "api/activity.ts": { "maxDuration": 30 }, "api/nav-history.ts": { "maxDuration": 30 }, "api/nav-change.ts": { "maxDuration": 30 } },
   "headers": [
     {
       "source": "/(.*)",
@@ -16,7 +26,7 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=()" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.bankr.bot https://mainnet.base.org https://ethereum.reth.rs https://rpc.wallet.coinbase.com https://www.walletlink.org wss://www.walletlink.org wss://relay.walletconnect.org wss://relay.walletconnect.com https://rpc.walletconnect.org https://pulse.walletconnect.org https://verify.walletconnect.org https://verify.walletconnect.com; frame-src https://verify.walletconnect.org https://verify.walletconnect.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://collector.onedollarstats.com; connect-src 'self' https://collector.onedollarstats.com https://api.bankr.bot https://mainnet.base.org https://ethereum.reth.rs https://rpc.wallet.coinbase.com https://www.walletlink.org wss://www.walletlink.org wss://relay.walletconnect.org wss://relay.walletconnect.com https://rpc.walletconnect.org https://pulse.walletconnect.org https://verify.walletconnect.org https://verify.walletconnect.com https://api.web3modal.org; frame-src https://verify.walletconnect.org https://verify.walletconnect.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
         }
       ]
     }

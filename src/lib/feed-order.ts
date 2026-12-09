@@ -119,11 +119,58 @@ export function openTab(counts: Record<FeedTab, number>, picked: FeedTab | null)
   return picked ?? FEED_TABS.find((t) => counts[t] > 0) ?? 'move'
 }
 
-/** "Updated 3 days ago" and whether the news may be out of date (older than `staleHours`). */
-export function freshness(updatedAt: string | null | undefined, now = Date.now(), staleHours = 24) {
-  if (!updatedAt || !Number.isFinite(Date.parse(updatedAt))) return { text: 'Update time unknown', stale: true }
-  const h = Math.max(0, (now - Date.parse(updatedAt)) / 3_600_000)
-  const text = h < 1 ? 'Updated less than an hour ago' : h < 24 ? `Updated ${Math.floor(h)} hour${Math.floor(h) === 1 ? '' : 's'} ago`
-    : `Updated ${Math.floor(h / 24)} day${Math.floor(h / 24) === 1 ? '' : 's'} ago`
-  return { text, stale: h > staleHours }
+/** The ingest job runs every 15 minutes; a last run older than this means it has stopped. */
+export const RUN_LATE_HOURS = 1
+/** No new story for this long reads as "no new stories since …". */
+export const NO_NEWS_HOURS = 24
+
+/** What /api/feed says about freshness (older responses have no job fields). */
+export type FeedFreshnessInput = {
+  items: { ingestedAt?: string }[]
+  updatedAt?: string | null
+  lastRunAt?: string | null
+  failingSince?: string | null
+}
+
+const valid = (iso: string | null | undefined): iso is string => !!iso && Number.isFinite(Date.parse(iso))
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
+/** "12 minutes", "3 hours", "2 days". */
+function span(ms: number): string {
+  const m = Math.max(0, ms) / 60_000
+  if (m < 1) return 'less than a minute'
+  if (m < 60) return plural(Math.floor(m), 'minute')
+  if (m < 24 * 60) return plural(Math.floor(m / 60), 'hour')
+  return plural(Math.floor(m / (24 * 60)), 'day')
+}
+
+/**
+ * The Feed's freshness line, and an alert only when the news may really be out of date:
+ * - "Checked 10 minutes ago · newest story 3 hours ago" (or "· no new stories since 26 Nov" after a quiet day): the
+ *   job runs, there is just nothing new. No alert.
+ * - Alert when the job's last run is over RUN_LATE_HOURS old (stopped), or every run for over RUN_LATE_HOURS reported
+ *   errors (failing).
+ * - Without the job's status (an older API, or the state can't be read): "Updated 2 days ago", alert after a day
+ *   without stories, as before.
+ * `timeZone` is for tests; the browser's own zone otherwise.
+ */
+export function feedFreshness(feed: FeedFreshnessInput, now = Date.now(), timeZone?: string): { text: string; alert?: string } {
+  const ingested = feed.items.map((s) => s.ingestedAt).filter(valid).map(Date.parse)
+  const newest = ingested.length ? Math.max(...ingested) : valid(feed.updatedAt) ? Date.parse(feed.updatedAt) : undefined
+  const quiet = newest === undefined || now - newest > NO_NEWS_HOURS * 3_600_000
+
+  if (!valid(feed.lastRunAt)) {
+    if (newest === undefined) return { text: 'Update time unknown', alert: 'The news may be out of date.' }
+    const text = `Updated ${span(now - newest)} ago`
+    return quiet ? { text, alert: 'The news may be out of date: new stories haven’t arrived for over a day.' } : { text }
+  }
+
+  const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })
+  const news = newest === undefined ? '' : quiet ? ` · no new stories since ${day(newest)}` : ` · newest story ${span(now - newest)} ago`
+  const text = `Checked ${span(now - Date.parse(feed.lastRunAt))} ago${news}`
+  const late = RUN_LATE_HOURS * 3_600_000
+  if (now - Date.parse(feed.lastRunAt) > late) return { text, alert: 'News checks have stopped, so new stories may be missing.' }
+  if (valid(feed.failingSince) && now - Date.parse(feed.failingSince) > late) {
+    return { text, alert: `News checks have hit errors for ${span(now - Date.parse(feed.failingSince))}, so some new stories may be missing.` }
+  }
+  return { text }
 }

@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
 import middleware, { config } from '../../middleware'
-import { GEO_COOKIE, gates, parseGeo, restriction } from './geo'
+import { GEO_COOKIE, gates, geoAnalyticsProps, parseGeo, restriction } from './geo'
 
 describe('gates (M-5): exits from everywhere, entries only where allowed', () => {
   test('a restricted place: Buy and Create blocked, Sell and Redeem allowed, no attestation asked', () => {
@@ -54,21 +54,34 @@ describe('parseGeo', () => {
 
 describe('middleware', () => {
   const req = (h: Record<string, string>) => new Request('https://www.inphinity.trade/create', { headers: h })
-  test('sets the location cookie from Vercel geolocation headers', () => {
-    const res = middleware(req({ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': 'NY' }))
+  test('sets the location cookie from Vercel geolocation headers', async () => {
+    const res = await middleware(req({ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': 'NY' }))
     const cookie = res.headers.get('set-cookie') ?? ''
     expect(cookie).toContain(`${GEO_COOKIE}=US-NY`)
     expect(cookie).toContain('Path=/')
     expect(res.headers.get('x-middleware-next')).toBe('1')
   })
-  test('passes through without a cookie when the location is unknown', () => {
-    const res = middleware(req({}))
+  test('passes through without a cookie when the location is unknown', async () => {
+    const res = await middleware(req({}))
     expect(res.headers.get('set-cookie')).toBeNull()
     expect(res.headers.get('x-middleware-next')).toBe('1')
   })
   test('runs on pages, not on API routes or static files', () => {
     const m = new RegExp(`^${config.matcher[0]}$`)
     for (const p of ['/', '/feed', '/create', '/index/0x0bf9b1d2de9215d8777aa87fc4071079f0f87129']) expect(m.test(p)).toBe(true)
-    for (const p of ['/api/feed', '/assets/index-abc.js', '/favicon.svg']) expect(m.test(p)).toBe(false)
+    for (const p of ['/api/feed', '/assets/index-abc.js', '/favicon.svg', '/og.png', '/ingest/e/']) expect(m.test(p)).toBe(false)
+  })
+})
+
+describe('geoAnalyticsProps (PostHog country from Vercel, DECISIONS §35)', () => {
+  test('country code and English name, upper-cased; region never included', () => {
+    expect(geoAnalyticsProps(parseGeo('in-MH'))).toEqual({ $geoip_country_code: 'IN', $geoip_country_name: 'India' })
+    expect(geoAnalyticsProps({ country: 'US' })).toEqual({ $geoip_country_code: 'US', $geoip_country_name: 'United States' })
+  })
+  test('nothing when the country is missing or not a two-letter code', () => {
+    expect(geoAnalyticsProps({})).toEqual({})
+    expect(geoAnalyticsProps({ country: '' })).toEqual({})
+    expect(geoAnalyticsProps({ country: 'XYZ' })).toEqual({})
+    expect(geoAnalyticsProps({ country: '1A' })).toEqual({})
   })
 })

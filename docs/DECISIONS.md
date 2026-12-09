@@ -1208,7 +1208,837 @@ preview build at 1440×800, 1024×700 and 390×844, then fixed:
 **Still open:** a connected wallet and a real transaction were not walked (the agent does not sign transactions);
 Safari and Firefox were not checked.
 
-## 26. Recurring buys: an approval plan for every wallet, a spend permission for Coinbase Smart Wallet (26 Nov 2026; decided by Ramit, built as a draft PR)
+## 26. Indexes as cards: the first screen of the visual direction (27 Nov 2026; chosen by Ramit from the design canvas, built as a draft PR)
+
+**Prompt (Ramit, after the ledger restyle and the app shell were on staging):** the UI is text-heavy; move to a
+visual, finance-product UI where it is easy to take the action. A second direction ("B") was drawn on the design
+canvas for five screens. Ramit approved **B1, the Indexes list**, for building; the other four are not approved yet.
+
+**Options weighed for the list:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep the table | Dense; compares numbers down a column | Reads as a ledger; the basket is a string of tickers; the action is a small button at the end of a row |
+| **B. Cards with the basket drawn as a bar** | Each index is one block: name, dollars held, direction, and the basket itself as a picture; Buy sits on every card | Fewer indexes per screen; comparing one figure across indexes is slower; needs each index's weights |
+
+**Chosen: B.** What changed, and the decisions inside it:
+
+1. **One card per index:** ticker, name and stock count, the 24h chip, the dollars held in the basket as the large
+   figure, 24h volume and Strength as two small figures, the basket bar, then "What's inside" and **Buy**.
+2. **The basket bar** has a segment per stock, as wide as its target weight, largest first, in three fills (ink,
+   paper, grey) so neighbours stay apart without colour. A ticker is printed on segments of 9% or more. Weights come
+   from each index's detail call (`useIndexWeights`, first 12 cards, shared cache with the index page). Until a card's
+   weights arrive it shows the list's ticker preview as equal dashed segments, which reads as "not to scale".
+3. **Buy on every card** takes the signal colour. This relaxes rule 2 of `design/DESIGN.md`: the signal colour now
+   means "this spends money or commits", and a list may repeat it. It still never marks a selected state.
+4. **Sort:** Most held (default), Biggest move, Newest. The list used to arrive strongest-first; "most held" is the
+   order a buyer expects, and Strength is still on each card.
+5. **Build your own is the last card,** drawn as an empty basket, with two ways in: Start with Mag 7 (a Create link
+   with the seven stocks at equal weight) and Start blank. The signal button in the page head is gone.
+6. **Words:** the headline is one line and the intro paragraph is gone; its one fact not already in the note under
+   the list (an index can always be redeemed for its stocks) moved into that note. Card labels are sentence case in
+   the text face; mono is kept for tickers and figures.
+
+**Left out on purpose:** the small price line on each card in the design. The app has no per-index price history to
+draw it from (the P&L index of §27 is per wallet), and a made-up line would be a false figure. It returns when there
+is a source.
+
+**Not changed:** the header and tab bar (the design draws a one-row header; that is an app-wide change and waits for
+the other screens), button type (still mono capitals, as on every other page), and the index page itself.
+
+## 27. Profit and loss from onchain data, indexed into Vercel Postgres (17 Nov 2026; decided. Rebuilt on `staging` 26 Nov)
+
+**Ramit:** how are prices fed, and how is P&L measured? What if I keep each trade in a DB and calculate from that, or
+will it drift from the onchain data? Then: "Vercel Postgres for now".
+
+**Before this:** prices come from Bankr (its API and `IndexLens`), which uses Chainlink where a feed exists and its own
+signed prices otherwise. On 16 Nov, with the NYSE closed, every MAG7 stock showed `priceSource: "signed"`. The app
+showed value at NAV but no cost basis, so no P&L.
+
+**Options weighed:**
+
+| | A. Log the app's own trades in a DB | B. Fill the DB from the chain (chosen) | C. No DB: read history in the browser |
+|---|---|---|---|
+| Trades made elsewhere (Bankr's app or bot, other front ends) | Missed: cost basis wrong | Seen | Seen |
+| Redeems, transfers between wallets | Missed | Seen if they are in the swap feed; otherwise flagged | Seen |
+| Reverted, replaced or abandoned transactions | Phantom or lost rows | Only mined, successful receipts count | — |
+| Forged writes to the API | Possible | Impossible: the server reads the chain itself | — |
+| Works with the public Base RPC | Yes | Yes (see below) | **No:** `mainnet.base.org` refuses `eth_getLogs` |
+| Traction numbers (Builder Code volume, wallets) | Partial | Yes, verifiable onchain | No |
+
+**Decision: B, on Vercel Postgres** (Ramit). The database is a cache of the chain, so it can't drift from it.
+
+**How it works** (`server/`, `api/`):
+1. **Discovery:** Bankr's public DEX-Screener feed (`GET /indexes/dex/base/events`) lists every swap on every index
+   pool with its transaction hash, with no key and no `eth_getLogs`. Only the stock indexes (`kind=stocks`) are kept.
+2. **Truth:** for each new transaction, the receipt's ERC-20 `Transfer` logs give each wallet's net change in index
+   shares and in USDC. Wallets are **never** taken from `tx.from` or the feed's `maker`: on 16 Nov, **14 of 39
+   moves** had a wallet different from the transaction sender (ERC-4337 smart wallets, relayers). MAG7's creator
+   `0xf762…0abb` is a smart wallet.
+3. **Valuation:** a USDC-pool buy or sell is valued at the USDC that actually moved. Anything else (WETH or ETH
+   trades, several indexes in one transaction, transfers) is valued at onchain NAV in that block
+   (`IndexLens.navUsdE18` at the block, which the public RPC serves) and marked *estimated*. Pool, hook, router,
+   factory, zero and `0x…dead` (the $1 every index burns at creation) are not wallets.
+4. **P&L:** average cost (`server/ledger.ts`, unit-tested). Realised = proceeds − average cost of the shares sold.
+   Unrealised = shares × live NAV − remaining cost. Before exit costs.
+5. **Attribution:** a transaction counts as "via Inphinity" when its calldata contains Inphinity's ERC-8021 suffix
+   anywhere (this also works inside ERC-4337 bundles). This gives the traction numbers in `/api/stats`.
+6. **Reconciliation:** the Portfolio page compares the ledger's shares with `balanceOf`. If they differ, a move is
+   missing (a redeem or transfer outside a swap transaction) and the row says "history incomplete" instead of showing
+   a wrong P&L.
+7. **Freshness:** Vercel Hobby crons run at most daily, so `/api/sync` runs daily and `/api/pnl` and `/api/stats`
+   catch up on read when the data is more than a minute old (a lease row stops concurrent syncs). Rows are keyed by
+   transaction, so a re-run never duplicates.
+
+**Verified (17 Nov, local Postgres, live Base data):** a sync from scratch read 36 stock-index transactions; **all 21
+wallet positions matched `balanceOf` exactly**; a second run added nothing.
+
+**Finding: stock indexes barely trade.** From 11 to 16 Nov, Bankr's feed shows ~1,300 swaps on all indexes, almost
+all on crypto indexes (BBULL alone 1,017 swaps, ~$21.6K). The four stock indexes together: 36 transactions, 17
+wallets, about $3K (COMPUTE 12, SPACE 18, CSUITE 5, MAG7 1, its creation buy). Nothing yet carries Inphinity's
+Builder Code (it isn't registered). The traction category is wide open.
+
+**Limits and follow-ups:**
+- Redeems and plain transfers aren't in the swap feed. With an RPC that serves `eth_getLogs` (`INDEXER_RPC_URL`), the
+  sync could also read vault `Transfer` and `Redeemed` logs. Not built yet; the reconciliation flags the gap.
+- WETH-pool trades are valued at NAV, not at the ETH paid (within the fee and slippage, ~1–2%).
+- `/api/pnl` and `/api/stats` are public and read-only. Wallet balances are public onchain anyway.
+
+**Rebuilt on `staging` (26 Nov, asked by Ramit).** PR #6 was written against the 16 Nov `main`. Merged into `staging`:
+the indexer reads Base through the server-side `RPC_URL` Secret (with `RPC_SECRET`, DECISIONS §18) instead of
+`VITE_RPC_URL`/`INDEXER_RPC_URL`; `/api/sync` uses the shared `CRON_SECRET` check and runs every 15 minutes; the P&L
+columns sit in the ledger-style Portfolio (`src/lib/pnl.ts` joins live positions with the ledger); a fall is an ink
+chip with ▼, a rise an outlined chip with ▲ (no red or green). `VITE_API_URL` is gone: the API is same-origin.
+`scripts/pnl-wallet.ts` computes one wallet's P&L straight from the chain without a database, to check the numbers.
+
+**Catch-up fix (26 Nov; found on staging by Ramit).** With a fresh Neon database, Ramit's Portfolio on
+base.inphinity.trade showed MAG7 and 3M as "history incomplete". Cause: a fresh database needs several sync rounds
+(replayed locally: 2, 22, 25, then 6 of the 55 stock-index transactions, ~7 s each). `/api/pnl` ran one round per
+request and stamped `synced_at` even after a partial round, so the next round waited a minute; Vercel Cron does not
+run on Preview deployments, so on staging nothing else syncs. The newest trades (Ramit's) are indexed last. The data
+filled after enough page views; by 12:09 UTC the API matched `scripts/pnl-wallet.ts` exactly. Options weighed:
+1. **Keep syncing until caught up, inline and then in the background with `waitUntil` (chosen).** One request fills a
+   fresh database (replayed: all 55 transactions in 5.8 s). Works on Preview, needs no secret or manual step.
+2. Ask Ramit to call `/api/sync` once after connecting a database. A manual step on every new database, and staging
+   still has no cron to keep up.
+3. A daily or 15-minute cron only. Doesn't run on Preview.
+Also: `idx_state.pending` records what the last round left; `/api/pnl` and `/api/stats` return `caughtUp`, answer
+`no-store` while it is false, and the Portfolio shows "syncing…" (no cost, P&L or realised) until it is true, so a
+part-read history (a prefix that happens to match the balance) can never show wrong numbers. Rounds read six
+transactions in parallel and write them in block order; a round that fails stops the catch-up and the next request
+waits a minute (no request pays for a broken RPC each time). The lease now stores its expiry (60 s), renewed every
+round. `api/pnl.ts` and `api/stats.ts` get `maxDuration: 60`.
+Known gap, not fixed: a transaction indexed before a new stock index was listed by Bankr is never re-read for that
+index (it is keyed by hash). Not seen so far (3M's trades only touch 3M); the balance check would flag it.
+
+## 28. Feed cards: less to read, one number, one bar, one button (27 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit: the Feed "is very text heavy… many of that is just redundant text which can be avoided. Make it
+actionable, only the necessary information." A Maybe card carried eight blocks of text on the move side alone.
+Designed first on the canvas (boards C1–C5), approved by Ramit, then built.
+
+**What a card shows now.**
+
+- **Story side:** theme, source and age on one line; the headline; the tickers; then two lines that need no click:
+  *Source says* (the first fact, else the summary) and *Our read · AI* (the first opinion), each cut at two lines;
+  a *Source ↗* link. Ramit asked for these two to be visible without a click, so the "Facts & our read" toggle is gone.
+- **Move side:** a short label (An index fits / No index fits yet / Loose fit / Close call / Blocked by your rules /
+  Nothing to do), the AI's confidence as three squares with one word, the index or basket name, **one figure**
+  (how much of the index is the story's companies, or how many stocks at what maximum), **one bar** with the story's
+  stocks in ink, and **one button**.
+- **Blocked by the cap:** two bars, the basket at today's cap and at the fix, with the percentage each reaches.
+  Any other block keeps its one-sentence reason, because there is nothing to draw.
+
+**Removed from the card** (all of it was derivable from what remains, or restated the rules):
+the summary paragraph; "Why this index / Why these stocks"; the close-call explanation; the AI's sentence about how
+sure it was and its second choice (the second choice is now the squares' tooltip); the overlap bar; "N indexes not
+offered"; "One signature · no $100 creation minimum"; and "Or build your own index around X" with its related-names
+note. The last one is a real loss of a path: a one-company story no longer offers a head start in Create. Ramit was
+told and can ask for it back as a chip.
+
+**Kept, deliberately.** The legal block under the feed, word for word. The "$100 minimum first buy" line on a
+create card when the bet is smaller, because the button then charges more than the user's stated bet. The
+"not available where you are" line in place of the button. The never-hold strike-through on a story's tickers.
+
+**New behaviour, not only a restyle.**
+
+- A rule changed from a card (the fix button) shows a bar with **Undo**, flashes the changed rule in the strip, and
+  opens the first tab that has stories (Moves, when the fix worked). Undo restores the previous rules and tab.
+- A skipped story leaves a one-line row with **Undo** (the latest one; "Show all N" brings every skipped story back).
+- The bet has three quick amounts ($25 / $50 / $100) next to the typed value.
+- The **Reset** button in the rules editor is removed.
+- The tab note sentence and the page's intro sentence are removed; the freshness line takes the intro's place.
+
+**Phone.** The four rule cells fold into one line ("3 themes · max 30% · $50") beside Edit rules; the card stacks,
+story first; the two lines put their label above the text; type and bars step down a size.
+
+**Not decided.** Whether the fix button should be the signal colour: it spends nothing, but it changes a standing
+rule. Built as signal (as before); Ramit to confirm.
+
+## 29. WalletConnect from a phone browser (27 Nov 2026; reported by Ramit, built as a draft PR)
+
+**Report:** connecting a wallet through WalletConnect from a phone browser doesn't work.
+
+**What the live sites serve (checked 27 Nov, read-only):**
+- `www.inphinity.trade` (production) still serves an old build whose wagmi config has the injected connector only:
+  no WalletConnect, no Coinbase Wallet, and no CSP header. On production a phone can only connect from inside a
+  wallet app's browser. Fix: promote a current deployment in Vercel (Ramit).
+- `base.inphinity.trade` (staging) has the WalletConnect connector with a project ID compiled in, and the enforced CSP.
+
+**How ConnectKit 1.9.2 connects on a phone (read from `node_modules/connectkit`):** when the modal opens it calls
+`connectAsync(walletConnect)` and waits for the relay to hand back a pairing URI (`display_uri`). Until that arrives,
+the "Other wallets" list is greyed out and ignores taps. A wallet tap then sets `window.location.href` to the
+wallet's deep link synchronously, so iOS popup blocking is not the problem. The "More" button builds a second
+WalletConnect connector with Reown's own modal (`showQrModal: true`).
+
+**Root cause (found 27 Nov, reproduced on live staging, fixed):** `src/config.ts` sends reads to the relative URL
+`/api/rpc` (§18). wagmi's `walletConnect` connector passes the first transport URL to WalletConnect as its RPC
+(`extractRpcUrls` → `rpcMap`), and WalletConnect's `HttpConnection` throws on anything but an absolute http(s) URL.
+So the pairing worked, the wallet approved and the session was acknowledged, and then `connect()` threw
+`Provided URL is not compatible with HTTP connection: /api/rpc` and the app never showed the address. It broke
+**every** WalletConnect connection (iPhone, Android and the desktop QR code alike), not just phones.
+- **Fix:** the transport URL is now absolute (`${window.location.origin}/api/rpc`). `src/lib/wallet-rpc.test.ts`
+  fails if any transport URL WalletConnect could pick is relative (checked: it fails without the fix).
+- **How it was found:** a throwaway test wallet (WalletConnect `sign-client` in a second browser tab, random key,
+  never funded, nothing signed) paired with the URI from ConnectKit's deep link and approved. Live staging failed on
+  iPhone 14, Pixel 7 and desktop emulation with the error above; this branch shows the address within half a second
+  on all three, and also after the page goes offline for 15 s during the approval.
+- Also ruled out on live staging: the Reown allowlist (the relay accepted `base.inphinity.trade`, Verify answered
+  200, the pairing URI arrived in about 3 s) and the CSP (no violations up to the hand-off).
+
+**Other causes weighed:**
+
+| Cause | Evidence | Action |
+|---|---|---|
+| Production serves an old build | Live bundle: `connectors:[injected]` | Ramit promotes a current deployment |
+| Site not on the Reown project's domain allowlist | Ruled out for staging: the relay accepted the origin | Ramit checks the www and apex hosts are listed too |
+| iOS suspends the relay WebSocket while the user is in the wallet app, so the approval never reaches the page | WalletConnect 2.21.1 is pinned by `@wagmi/connectors` 6.2.0; fixes landed in 2.21.3 (relayer init), 2.21.6 (pending pairings), 2.23.3 / 2.23.5 / 2.23.9 (stalled transport restarts with backoff, reconnect loop) | **Override `@walletconnect/*` to 2.23.10** (hardening; not the cause seen) |
+| "More" can't load Reown's wallet list | `api.web3modal.org` was not in `connect-src` | **Add it** (exact host) |
+| Popup blocked after an await | Not the code path (see above) | None |
+
+**Versions:** connectkit 1.9.2 is the latest release and needs wagmi 2; wagmi 2.19.5 / `@wagmi/connectors` 6.2.0 are
+the last v2 releases and pin `@walletconnect/ethereum-provider` 2.21.1 exactly (wagmi declined to bump it in 6.x,
+wevm/wagmi#4851). Options: (A) bun `overrides` for the `@walletconnect/*` packages; (B) swap the connector for
+`@walletconnect/wagmi-connector`; (C) move to wagmi 3, which ConnectKit doesn't support yet (family/connectkit PR
+#514, unreleased). **Chosen: A, at 2.23.10** (24 Jun 2026; it pulls `@reown/appkit` 1.8.19). Not 2.23.3–2.23.9,
+which depend on an AppKit prerelease, and not 2.26.1, published a day earlier. The provider API wagmi calls is
+unchanged; typecheck and build pass.
+
+**CSP:** `connect-src` gains `https://api.web3modal.org` (Reown's wallet list and logos for the "More" button; logos
+arrive as `blob:` URLs, already in `img-src`). Reown's brand font from `fonts.reown.com` stays blocked on purpose:
+the modal falls back to the system font. No other new violations with the 2.23.10 build.
+
+**Not tested here:** a real phone and a real wallet app (deep-link hand-off and the return to the browser). Ramit
+tests on iPhone Safari and Android Chrome against staging.
+
+## 30. Portfolio as cards: one figure, one bar, a card per holding (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit asked for Portfolio to match board B4 of the design canvas, after the Indexes list (§26) and the Feed
+(§28) moved to the visual direction. Portfolio was still the ledger table.
+
+**What it shows now.**
+
+- **Top, left:** "Your index tokens" as the one large figure (at NAV), with Unrealised and Realised P&L under it
+  when the P&L indexer answers.
+- **Top, right:** "Where it sits": one bar split by the value of each holding, a legend with percentages, then the
+  USDC balance as "ready to invest" with **Buy an index**, the page's only signal button.
+- **Holdings:** a card each, largest first: ticker, name and token count; the value and the NAV per token; P&L and
+  cost; the basket bar (target weights, the same call the Indexes cards make); **Buy / Sell / Redeem**.
+- **Yours** tag on an index whose creator is the connected wallet.
+
+**New behaviour.** `/index/<address>?side=sell` and `?side=redeem` open the trade ticket on that tab
+(`src/components/Trade.tsx`); any other value opens Buy as before. The holdings table's "No." and "Open" columns
+are gone; the card's ticker links to the index.
+
+**Changed figure.** The old strip led with Total (index tokens plus USDC). The large figure is now index tokens
+only, with USDC shown beside it, as on the board. The sum of the two is no longer printed.
+
+**Drawn on B4 but not built, because the app has no data for them** (a made-up value would be a false figure):
+
+- the value chart and its 1W / 1M / All switch (no stored history of a wallet's value);
+- the 24-hour lock bar on a first buy (the lock's end time is not read anywhere in the app);
+- "Earned as a creator" (creator fee earnings are not read anywhere in the app).
+
+**Kept word for word:** the note under the holdings on how values and P&L are worked out.
+
+**Creator fees card with Claim (28 Nov, asked by Ramit).** The B4 board's "Earned as a creator" card is built:
+what the wallet can claim now (Bankr's FeeSplitter `claimable`, read onchain for USDC and WETH), what each index it
+created has earned and the creator's share of every buy and sell (Bankr's `/indexes/fees`, display only), a share
+link, and one Claim step (`claim(token)`, or `claimMany(you, tokens)` when both currencies have fees). The claim
+always targets the fixed `BANKR.feeSplitter`, never an address from the API (same rule as H-1), and is simulated
+first like every write. Shown when the wallet created a listed index or has fees to claim. The holders' part of the
+fee is not claimable: it stays in the basket and raises NAV.
+## 31. Index page: price, the basket as a map, four facts, and a ticket you can tap (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit asked for the index page to follow board B2 of the design canvas. A phone review the day before found
+this page the worst one on mobile: 3.5 screens long, with the buy ticket 2.5 screens down behind the creator's
+description, a stats strip, a table and a spec box.
+
+**What it shows now.**
+
+- **Top:** a back link, the ticker as the title, the name and stock count on one line, the NAV per token as the large
+  figure with its 24h change.
+- **What one token holds:** a map, a block per stock sized by its current share, largest first in two or three rows,
+  each block with its ticker, share and price.
+- **Four facts as large words:** the rebalancing rule, the fee, "Free" to redeem, and the dollars held in the basket
+  with the contract link.
+- **Folded away, closed by default:** the creator's description ("About this index"), and "Weights, prices and how
+  it works" (the full table, the fee split, creator, contract, created date, 24h volume, Strength, and the rebalance
+  note). Nothing was deleted; Volume and Strength moved from the stats strip into this fold.
+- **Ticket:** four quick amounts ($25 / $50 / $100 / $250) under the amount; "Where it goes", the amount split across
+  the basket at its current weights in dollars (labelled "about, before the fee"); the button reads
+  "Buy $50 of COMPUTE" once an amount is in.
+
+**Phone and tablet (under 961px).** The order becomes price and map, then the ticket, then the facts and folds, so
+the ticket is about one screen down instead of two and a half. The pinned "Buy or sell" bar only shows while the
+price and map are on screen.
+
+**Price chart (added the same night, asked by Ramit).** Bankr's API has no history (its `/history`, `/chart`,
+`/candles`, `/prices` and `/snapshots` paths all answer 404), but the chain does: `IndexLens.navUsdE18(vault)` asked
+at a past block returns the NAV per token then. Checked for COMPUTE through `/api/rpc` and Base's public RPC, with
+the same answers 1 hour, 1 day, 7 days and 14 days back (about 300 ms a read). The page draws that as a line with
+two ranges: **Hourly** (one point an hour, last 48 hours) and **Daily** (one a day, up to 60 days, never before the
+index was created). The points go out as one JSON-RPC batch; a point where the lens could not price the whole
+basket is dropped, not guessed. The chart states its own low, high, first and last time and the move across it.
+
+**24h change from NAV (decided by Ramit, 28 Nov).** Bankr's `change24hPct` follows the index token's own USD pool;
+the page's price and chart are NAV per token, which comes from the stocks held. For COMPUTE the two read +2.6% and
++0.4% over the same day. Ramit chose to work the 24h change out from NAV ourselves, so the chip, the price and the
+chart agree: `useNavChange24h` reads the lens now and at the block 24 hours ago. It is used on the index page and on
+every card of the Indexes list, where "Biggest move" now sorts by it. An index with under a day of complete NAV
+shows a dash. Bankr's `change24hPct` is no longer shown anywhere.
+
+**Chart resolutions (asked by Ramit):** Hour (hourly points, 48 hours), Day (daily, up to 60 days) and Week (weekly,
+up to 52 weeks), all NAV per token.
+
+**Still open with Bankr:** whether the candle data their own app charts has a public endpoint.
+
+**Kept unchanged:** every alert and notice (paused, stale prices, not stock-only, market closed), the ticket's
+checks, steps, eligibility box and notes, and the Redeem-only fallbacks.
+
+## 32. UI enhancements from Ramit's review of the previews (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+Eight fixes Ramit marked on screenshots of the previews. Each is small; they are recorded together.
+
+1. **Distribution bars use greys and white, never ink, and print the weight.** The basket bar on index cards and
+   Portfolio holdings, Portfolio's "where it sits" bar and legend, and Create's draft bar now run from a mid grey
+   (largest) to white (smallest), with the ticker and its percentage in each segment that is wide enough. Ink stays
+   for actions and selected states. The index page's basket map and the ticket's "where it goes" bar keep the
+   black-to-white scale Ramit asked for the day before; they are a different picture on a different page.
+2. **"Build your own" has one button**, "Build an index →", to a blank Create. "Start with Mag 7" is removed from
+   the card: Create's first step already offers both Mag 7 presets, and two buttons made the card a choice before
+   the user knew what they were choosing between.
+3. **The index page's price is set in the text face**, not the dot-matrix one. The dot-matrix figure was hard to read
+   at a glance, which is the one thing a price has to be. (The dot-matrix face remains on the ticket's amount field.)
+4. **The chart shows a loading state when the resolution changes:** a pulsing dotted plot with "Loading hourly, last
+   48 hours…", and placeholders in the axis row, so the box does not jump.
+5. **The weights table no longer overflows its fold on a phone** (its width did not allow for the fold's margin).
+6. **Feed lines can be read in full.** When "Source says" or "Our read" is cut at two lines, a "Read all" chip opens
+   both; "Show less" closes them. The chip appears only when something is cut.
+7. **Create's step tabs are one line each:** "1 · Basket", "2 · Rules", "3 · Review". The longer labels wrapped to two
+   lines on a phone and sat out of line with the first.
+8. **A disabled Next says why.** Above the pinned buttons on Create's steps 1 and 2: too few or too many stocks, a
+   stock under 1%, weights not at 100%, no name, a ticker of the wrong shape, or a ticker that is taken.
+
+## 33. Green and red for changes in value (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Why.** Ramit: as a financial app, a percentage increase should read green and a decrease red, in shades that fit
+the theme and do not look abrupt. This reverses rule 4 of `design/DESIGN.md` ("no red or green"), which had marked
+a fall with an ink-filled chip and a rise with an outlined one. People read colour for direction faster than a
+fill style, and expect it in a finance product.
+
+**What.** Two colours, used only for a change in value:
+
+- `--gain` `#17794A` on `--gain-wash` `#EAF4EE`, and `--loss` `#B3372B` on `--loss-wash` `#F9ECE9`. Both are deep
+  and a little muted, close to ink in weight, and 5:1 or better as text on paper, wash and their own tint.
+- The chip keeps its shape, mono figures, ▲ / ▼ and sign, so colour is never the only cue.
+- A change that rounds to 0.00% is a plain ink chip with no arrow (it used to count as a rise).
+
+**Where.** The 24h chip on index cards and the index page, Portfolio's unrealised, realised and per-holding P&L,
+and the move printed in the chart's header.
+
+**Where not.** Buttons, tags, alerts, the blocked state, the chart line and every bar stay ink, grey and the signal
+blue. "Cost vs NAV" in the ticket is a cost, not a change, and stays ink.
+
+## 34. The price chart and the 24h change are read once for everyone, not once per browser (29 Nov 2026; asked by Ramit, built as a PR)
+
+**Why.** Ramit: the chart loads fresh every time, which will not hold up as users grow. It did: each browser read
+the chain itself, 49 past-block calls for the hourly chart (61 for daily, 53 for weekly) and two per index card for
+the 24h chip, through `/api/rpc`, and kept the answer only in memory, so every visit and every reload paid again.
+A thousand visitors meant a thousand copies of the same reads against one RPC key and a per-IP limit.
+
+**What.** Two server routes whose answer is the same for every visitor, so the CDN keeps it:
+
+- `GET /api/nav-history?address=&range=hours|days|weeks`: the chart's points. The index's creation time is looked up
+  from Bankr's API on the server (kept a day per instance), not taken from the caller, so a made-up value cannot
+  widen the read or split the cache. An address Bankr does not know gets a 404 before any chain read, so made-up
+  addresses cost one API call each, not ~50 reads. Kept 10 minutes for hours,
+  1 hour for days, 6 hours for weeks, each with a stale-while-revalidate window (30 minutes, 6 hours, 24 hours), so
+  a visitor after the window still gets the old chart at once while a new one is read behind it.
+- `GET /api/nav-change?addresses=`: the 24h change for a list of indexes (sorted and lowercase, so everyone shares
+  one entry). Kept 10 minutes, stale up to 30.
+
+Each instance also keeps the answer for 5 minutes per key (`memoBy`), so a burst that misses the CDN shares one
+chain read. Both routes are rate-limited per IP like `/api/stats`, validate their parameters, and do not keep an
+empty answer. The reads themselves moved to `src/lib/nav.ts`, shared by the routes and the browser.
+
+**In the browser.** The hooks ask these routes first and read the chain themselves only if a route cannot answer
+(local dev without the API, an outage). Answers stay in memory 30 minutes, so switching resolution and back, or
+returning to the page, shows the chart without a loading state.
+
+**The trade.** A chart can be up to 10 minutes behind (hours) or an hour behind (days). A point is one step apart,
+so that is a fraction of a step. The large price on the page is still read live.
+
+**Not done.** Storing points in Postgres. The CDN and the chain are enough until history is needed that the RPC
+no longer serves (very old blocks) or the reads become slow; the route's shape would not change.
+
+**Follow-up (29 Nov, security note on PR #50): `/api/nav-change` reads only Bankr stock indexes.** The route read two
+NAVs for *any* address it was given, so one request with 40 made-up addresses cost about 81 calls on the paid
+`RPC_URL` and missed every cache. Options weighed:
+
+| Option | For | Against |
+|---|---|---|
+| **A. Keep Bankr's stock-index list per instance (10 min); drop unknown addresses before any read** | Junk costs nothing; the cache key is only known addresses, so junk can't make new entries | One Bankr API call per instance per 10 min; a brand-new index waits for a reload |
+| B. Check each address onchain first (the hook's `poolsOf` reverts for non-vaults) | No dependency on Bankr's API | Still one RPC call per junk address |
+| C. Rely on the WAF rule only | Nothing to build | Each allowed request can still cost ~81 RPC calls |
+
+**Built: A.** An address not on the list reloads it at most once a minute, so a new index shows up within a minute.
+If Bankr's API is down the route answers 503 and the browser falls back to its own reads, as before. The WAF rule
+(60/min per IP) stays as the outer limit.
+
+## 35. Product analytics: custom events on Vercel Web Analytics (28 Nov 2026; asked by Ramit, built as a draft PR)
+
+**Prompt (Ramit):** custom events for product insights (user behaviour, usage patterns), like PostHog events, but on
+Vercel.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. PostHog | Funnels, retention, session replay, person profiles | A new vendor and script host in the CSP; cookies and person profiles need a consent banner; more personal data than the campaign needs |
+| **B. Vercel Web Analytics custom events** | Already the host; same-origin script (`/_vercel/insights/script.js`), so the CSP is unchanged; no cookies; included on Pro | Two properties per event on Pro (eight with Web Analytics Plus); no person-level funnels or replay |
+| C. Our own events into the Neon database | Full control, joins with P&L | A new write API to secure and rate-limit; dashboards to build |
+
+**Chosen (Ramit): B, then A as well (same day).** Ramit wants per-person funnels and behaviour across pages, which
+Vercel's totals can't show, so the same events also go to PostHog (US cloud). As built:
+1. `<Analytics />` in `src/main.tsx` counts page views, including the app's `pushState` navigation. `beforeSend`
+   removes query strings (amounts from the Feed, share tags), keeping only the share channel (`?ref=x`).
+2. `src/lib/analytics.ts` is the one catalogue (`EVENTS`) and the only caller of `track`. Each event lists its
+   properties most important first; on Pro the first two are sent (`VITE_ANALYTICS_PROPS=8` after buying Web Analytics
+   Plus). Values that look like an address, a hash or an email are dropped; dollar amounts are bucketed (`usdBucket`);
+   failures become a category (`rejected`, `reverted`, `funds`, `network`, `chain`, `other`). Tracking never throws.
+3. Every wallet action that runs through `useFlow` reports `<flow>_started`, `_completed`, and `_failed` (reason, step)
+   or `_cancelled` (rejected in the wallet), for trade (buy/sell/redeem), create, the onchain redeem and the creator
+   fee claim.
+4. Behaviour events: wallet connected (connector, smart or plain account) and disconnected; eligibility confirmed and
+   location blocked (country code); the trade tab and quick amounts; Create presets and steps reached; funding needed
+   (USDC, ETH or both) and which funding link was used; shares (channel, kind); Feed tabs, moves clicked and rules
+   changed.
+
+**What it answers:** where people drop between connect → eligibility → funding → buy; how many first trades fail and
+why; which wallets and how many smart accounts; Create completion by step; which Feed moves get used; whether shares
+bring visitors (page views with `?ref=`).
+
+5. **PostHog** (`src/lib/posthog.ts`, `posthog-js` 1.455.4) gets the same custom events plus page views and page
+   leaves, for funnels, paths and heatmaps. Requests go to `/ingest` on our domain, which
+   `vercel.json` forwards to PostHog US (`us.i.posthog.com`, `us-assets.i.posthog.com`), so the CSP stays `'self'` and ad
+   blockers don't drop them. Autocapture is off (it would record element text, including amounts); heatmap click
+   positions are on. Off when `VITE_POSTHOG_KEY` is unset.
+6. **No consent popup (Ramit, 29 Nov: "I don't want a pop up which they accept for the cookies").** PostHog runs
+   with `cookieless_mode: 'always'`: it never stores anything in the browser, and counts a visitor with a hash of
+   IP, user agent and a daily salt computed on PostHog's servers. With nothing stored, no banner is needed.
+   Trade-offs accepted: a visitor counts as one person per day per device (funnels within a visit or a day work;
+   across days or devices they don't), no session replay, no wallet linking. If those are wanted later, they need
+   the consent bar back (option kept in git history: commit `ff4ece2`).
+
+**Privacy:** no wallet addresses, transaction hashes, emails or exact amounts; no cookies or browser storage. Page paths include index
+contract addresses (public contracts, not people). `/disclosures` → Data says so.
+
+**Update, 7 Dec (asked by Ramit): country from Vercel.** PostHog showed no country on any page view (0 of 1,109 in 14
+days): in cookieless mode PostHog strips the IP before its GeoIP lookup runs (PostHog docs, "Controlling data
+storage"), so it never sets one. Every event now gets `$geoip_country_code` and `$geoip_country_name` from the
+country our middleware already takes from Vercel's IP geolocation for the eligibility gate (`geoAnalyticsProps` in
+`src/lib/geo.ts`, added in `before_send`). Country only: no IP, no region. Options weighed: drop cookieless mode
+(PostHog would geolocate, but needs a consent banner, which Ramit ruled out) vs pass Vercel's country (chosen). Session
+replay stays off, for the same no-storage reason.
+
+## 36. Header: the logo mark, a lighter wallet button on phones, a short status line (29 Nov 2026; asked by Ramit)
+
+**Why.** Ramit, on the phone header: "this looks odd". Two black blocks of the same weight (the INPHINITY box and
+Connect wallet) sat side by side, with a two-line uppercase status under them.
+
+**What.**
+- The brand is a wordmark: "Inphinity" in the text face, ending in the logo's blue square as its full stop. A first
+  try put the "IN." mark beside the name; Ramit found it odd too (at 28px the dotted letters blur to a grey tile, and
+  "IN." next to "Inphinity" reads as a stutter). The full mark stays as the app icon.
+- On a phone, Connect wallet is outlined, not filled, and 40px tall, so the name and the button no longer compete.
+  Desktop keeps the filled button.
+- The market status gets a round dot (green when the US market is open, hollow when closed). On a phone it is one
+  short sentence-case line ("US market closed · redeem anytime", or "· 2 of 5 paused"); the full sentence is its
+  tooltip. Desktop keeps the full line.
+
+## 37. Feed freshness: "checked" vs "new stories" (28 Nov 2026; asked by Ramit after a stale-feed investigation)
+
+**Why.** On 28 Nov the Feed showed "Updated 2 days ago. The news may be out of date" on both hosts. The sources were
+fine; there was simply almost no news (Thanksgiving week: no SEC filings in 72 h, one off-theme Meta post since the
+last stored story). The banner read `updatedAt`, which only moves when a story is stored, so a quiet spell and a
+broken job looked the same, to users and to us.
+
+**Options weighed.**
+- A. Keep the 24 h rule on `updatedAt`. Simple, but cries wolf every quiet weekend and can't spot a broken job sooner.
+- B. Write `stories.json` on every run so `updatedAt` means "last run". One more Blob write per run, and it loses
+  "when did a story last arrive", which the picks cache also keys on.
+- C. **Chosen:** keep `updatedAt` as is; the job also records `lastRunErrors` and `failingSince` in `feed/state.json`
+  (next to the existing `lastRunAt`), and `/api/feed` reads that file too and returns the three fields.
+
+**What the Feed shows** (`feedFreshness` in `src/lib/feed-order.ts`):
+- Job healthy: "Checked 10 minutes ago · newest story 3 hours ago", or "· no new stories since 26 Nov" after 24 h
+  without one (newest = latest `ingestedAt` among the stories). No banner.
+- Banner when the last run is over an hour old ("News checks have stopped, so new stories may be missing.") or
+  every run for over an hour reported errors ("News checks have hit errors for 4 hours, so some new stories may be
+  missing."). One bad run (a feed blip) does not raise it.
+- Without the job fields (an older API, or `state.json` can't be read): the old rule.
+
+**Notes.** Any run error counts, including one newsroom feed being down: if a feed stays down for over an hour the
+banner shows, which is true (that source's stories are missing). Error messages stay in the server log; the API
+returns counts and times only.
+
+## 38. Link previews: a share image, a title per page, and index-specific previews for crawlers (29 Nov 2026; asked by Ramit)
+
+**Why.** The pre-launch review found every shared link unfurled as the same text-only card (`twitter:card` `summary`,
+no `og:image`) and every page had the same browser title. Build in public is a quarter of the campaign score, and
+shared trade and create posts link to index pages.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. One static image and tags in `index.html` | Simple; every link gets a large card | Every index link looks the same |
+| **B. A plus index-specific tags for crawlers from `middleware.ts`** | A shared index link names the index and its stocks; no new service | One Bankr API call per crawler visit (cached an hour at the CDN) |
+| C. A generated image per index (`@vercel/og`) | Richest card (live basket bar) | A new runtime dependency and function on the launch path; more to test |
+
+**Chosen: B.** As built:
+1. `public/og.png` (1200×630, the ledger design: wordmark, tagline, a basket bar, "inphinity.trade", "Not available
+   to US persons · Not an offer"), rendered from `design/og-card.html`. `index.html` has the full Open Graph and
+   Twitter tags with `summary_large_image`; images point at `https://www.inphinity.trade/og.png` because the apex
+   308-redirects and some crawlers don't follow that for images.
+2. `middleware.ts` answers link-preview crawlers (X, Farcaster, Telegram, Slack, Discord, WhatsApp, LinkedIn…, by
+   user agent) on `/index/<address>` with a small page whose tags say e.g. "MAG7: an index of 7 tokenized stocks on
+   Base" and list the tickers, plus the availability notice. People never get it. If Bankr is slow (2.5 s timeout),
+   down, or the address is unknown, the normal page with the site-wide tags is served.
+3. `document.title` per page ("Feed · Inphinity", "MAG7 · Inphinity").
+4. The middleware no longer runs on `/ingest` (PostHog forwarding) or `/og.png`.
+
+C stays an option after launch if per-index images are worth it.
+
+**Update (29 Nov, Ramit): no availability notice in what gets shared.** The posts the app prefills for X and Farcaster
+(after a trade, and from the creator-fees card), the link card's text and `og.png` no longer say "Not available in the
+US or the UK" / "Not available to US persons". Ramit's call: it reads badly in a post and adds nothing there. The
+notice stays everywhere in the app (header line, the location gate before Buy and Create, Disclosures, the Feed
+footer) and in the search-engine `description`; buying and creating are still blocked in the US, the UK and
+sanctioned places (`src/lib/geo.ts`). The posts still carry no prices, returns or endorsement.
+
+## 39. A one-time notice on phones: best on desktop for now (29 Nov 2026; asked by Ramit)
+
+**Why.** Most visitors will not read the launch thread that says mobile is still coming. A notice on the site
+catches everyone the post misses.
+
+**What.** On screens 760px wide or narrower, a small card at the bottom of the screen over a light scrim: "Best on
+desktop, for now" and "Inphinity works best on desktop right now. Mobile app is on the way." (Ramit's wording), with one button,
+**Continue anyway**. Continue, a tap on the scrim, or Escape closes it. It is remembered per browser
+(`localStorage`, key `inphinity.mobile-notice.v1`), so it shows once, not on every visit or page. Nothing is blocked:
+the whole app stays usable on a phone. Wider screens never see it.
+
+**Not done.** No analytics event for it (Ramit can ask for one), and no "open on desktop" link or email-me option.
+
+## 40. Plain transactions only, with our own gas limit (29 Nov 2026; asked by Ramit)
+
+**Why.** Two findings from the pre-launch check, both on wallets that batch (EIP-5792 `wallet_sendCalls`), such as a
+MetaMask EIP-7702 account:
+- **Gas.** A batch's gas limit is the wallet's call; EIP-5792 calls have no `gas` field. A COMPUTE sell on 28 Nov
+  (approve + Permit2 + sell) got 2,582,386 and needed 2,630,685, so it reverted. A buy or sell is several calls deep
+  (router → pool manager → Bankr's hook → each stock) and each call passes on only 63/64 of its gas, so a limit sized
+  from gas used plus a small margin falls short. MAG7 buys need ~3.9M.
+- **Attribution.** The Builder Code went in the batch's `dataSuffix` capability with `optional: true`. MetaMask
+  drops it, so batched trades never counted on Base's dashboard. Plain transactions carry it at the end of calldata.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Keep batching; batch only for wallets that list `dataSuffix` | One confirmation where it works | Gas is still the wallet's call; depends on what each wallet advertises |
+| **B. Plain transactions for everyone, gas = our estimate + 35%** | Code always at the end of calldata; the app sizes every limit | Up to three confirmations (approve, allow router, trade) instead of one |
+| C. B plus an unlimited Permit2 approval | Most trades one confirmation | Changes the exact-amount approval policy; Ramit to decide later |
+
+**Chosen: B** (Ramit: "skip the batching for now… use 30–40% more gas as a limit"). As built:
+1. `useTx` (`src/lib/tx.tsx`): `batching` is `false`, so Trade and Create always take their step-by-step path.
+   `writeBatch` and `canBatch` stay for later.
+2. `write` estimates with `estimateContractGas` (with the Builder Code suffix) and `writeRaw` with `estimateGas`, after
+   the existing simulation, and send `gas: withGasBuffer(estimate)` (`GAS_BUFFER_PCT` = 35 in `src/lib/funding.ts`).
+   Each step is estimated just before its wallet prompt, after the previous step confirmed. Unused gas isn't charged.
+3. The ETH check (`gasUnits`, `ethNeeded`) uses measured trade gas (~560k per stock, was 180k) and the buffered
+   limit, since a wallet checks the balance against the limit.
+
+**Notes.** Coinbase Smart Wallet now also gets plain transactions. It turns each into a user operation, with our
+suffix inside the call rather than at the end of the user operation's `callData`; whether Base counts those is not
+confirmed. If not, bring back batching for wallets that support `dataSuffix` (option A) for it only.
+
+## 41. WalletConnect on phones: a fresh relay socket after the wallet app (29 Nov 2026; reported by Ramit, built as a draft PR)
+
+**Report (Ramit, Rainbow in a phone browser):** the approval goes through in Rainbow, then the buy never shows in
+Rainbow. The app sits on "Confirm in your wallet…" and taps do nothing; after a 4–5 minute pause it works.
+
+**Root cause (read from `@walletconnect/core` 2.23.10, reproduced against live staging):**
+- Nothing on the page opens Rainbow for a transaction. ConnectKit deep-links only at connect time, and WalletConnect's
+  own request deep link needs `WALLETCONNECT_DEEPLINK_CHOICE`, which only Reown's modal sets. Every request reaches
+  the wallet over the relay WebSocket.
+- While the user is in the wallet app, the phone suspends the browser page and the relay socket can die without a
+  `close` event. WalletConnect counts the relay as connected while `readyState === 1`, and its stall check
+  (`pingTimeout` → `socket.terminate()`) only works in Node: a browser WebSocket has no `terminate()`. Nothing in
+  2.23.10 listens for `visibilitychange` either.
+- So the second request goes into a dead socket. By the code, the publish times out after 15 s, retries on the same
+  socket and gives up at 60 s; the flow's one-click lock is held meanwhile, so taps do nothing. A retry goes into
+  the same dead socket. Once the browser finally drops it, WalletConnect reconnects and a fresh try works. That
+  probably explains the pause Ramit saw; the harness below watched 45 s, not the full 4–5 minutes.
+- The first step works because it's sent right after a tap while the page is in the foreground and the socket is
+  alive.
+
+**Reproduction (`scratchpad` harness, not committed).** iPhone 14 emulation on `base.inphinity.trade`, connected
+through ConnectKit → Other → Rainbow to a test wallet (WalletConnect `sign-client` in a second tab) that claims
+Uniswap's v4 PoolManager (a contract with no key, holding USDC and ETH so Buy enables), records requests and rejects
+them. Nothing is signed. The page's relay socket goes through Playwright's `routeWebSocket` so it can be held open
+while traffic is dropped, which is what a dead socket looks like to the page. Then the page is hidden for 5 s and Buy
+is tapped:
+
+| Build | Socket | Buy's `eth_sendTransaction` at the wallet |
+|---|---|---|
+| Staging (current) | healthy | ~1 s after the tap |
+| Staging (current) | dead while hidden | **none within 45 s**; button stuck on "Confirm in your wallet… (1 of 3)" |
+| This branch | dead while hidden | 2.8 s after the tap (socket restarted on return) |
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Restart the relay transport when the page returns after ≥2 s hidden, and make every wallet request wait for it** | Fixes the dead socket where it happens; also gets the wallet's answer to the last request (the approve hash) delivered at once | Reaches one level into WalletConnect's provider (`signer.client.core.relayer.restartTransport`, a typed public method) |
+| B. Pause before each later step and wait for a tap | The request goes out while the user is looking at the page | An extra tap per step. Doesn't revive the socket, and the approve's answer can still be stuck |
+| C. Upgrade WalletConnect | — | 2.23.10 is already the override (§29); no release adds browser stall detection |
+
+**Chosen: A.** `src/lib/relay-wake.ts` (pure, unit-tested) tracks hidden → visible. On a return after ≥2 s it calls
+`restartTransport()` on the connected WalletConnect provider's relayer: a new socket resubscribes, and the relay
+redelivers anything un-acked. `useRelayWake()` (mounted in `App`) feeds it `visibilitychange` and the connector, only
+when `connector.type === 'walletConnect'`. `useTx`'s `onBase`, which runs before every wallet request including the
+chain switch, awaits `relayWake.ready()`. A failed restart (offline) is logged and the request goes ahead as before.
+Injected wallets and Coinbase Wallet are untouched.
+
+**Not tested here:** a real iPhone with Rainbow. Ramit retries approve → buy on the staging preview.
+
+**Update, same day: the wallet side (Rainbow).** Ramit then saw the buy reach Rainbow: the push notification arrived.
+But opening Rainbow (from the notification or by hand) showed no sheet. MetaMask showed it when opened by hand.
+Read from Rainbow's source (`rainbow-me/rainbow`, `develop`):
+- `src/notifications/NotificationsHandler.tsx`: a WalletConnect notification tap only logs; it doesn't fetch the
+  request.
+- `src/features/wallet-connect/handlers/onSessionRequest.ts`: the confirm sheet opens only from a live
+  `session_request` event on Rainbow's own relay socket. `walletConnectRequestsStore.ts` dedupes by request id only
+  (ids are unique, so not the cause).
+- `package.json`: `@walletconnect/core` 2.17.0. `services/client.ts` and the handlers have no foreground reconnect,
+  and WalletConnect core has no React Native app-state handling.
+
+So Rainbow likely has the same dead-socket problem as the page did. It was in the background for a few seconds
+after the approval, so its socket comes back dead. The relay sends the push because Rainbow isn't connected, but
+the request only arrives once the phone drops the socket, minutes later. The approval worked because Rainbow had
+been closed long enough to start with a fresh socket. This is inferred from the code; not run on a phone.
+
+The app can't fix Rainbow. What it does now: **a hint under any wallet step that has waited 20 s on a WalletConnect
+wallet** (`WalletWaitHint` in `src/components/Flow.tsx`, every flow that uses `<Stepper>`). It says "Not seeing it
+in Rainbow? Close Rainbow fully (swipe it away) and open it again: the request waits there for up to 15 minutes. Open
+the app itself, not the notification." The wallet's name comes from the WalletConnect session (`peerName`, leading
+emoji dropped). Event `wallet_wait_hint_shown` (`wallet`: the app's name) counts how often people get stuck. There
+is deliberately no "send again" button: the first request can still turn up, and confirming both would trade twice.
+
+**Shipping note.** #62 was merged before this update was pushed, so the hint ships in its own PR; the relay restart
+went live on production with #62 (deployment `65784b4`, 29 Nov).
+
+**Open for Ramit:** (1) confirm that force-quitting Rainbow and reopening it shows the waiting buy; (2) whether to
+cut confirmations per buy, through a larger or unlimited Permit2 approval (§40 option C) or a Permit2 signature
+instead of the "Allow the router" transaction; (3) whether to report the bug to Rainbow (draft on request).
+
+## 42. Faster index pages: Bankr's answers through our CDN, and the chart starts at once (29 Nov 2026; asked by Ramit)
+
+**Why.** Ramit saw the 3M page take 4–5 s to show its price chart. Measured on production from a US datacenter:
+the chart drew at 2.7 s (first visit) and 1.9 s (repeat). Our own routes answered in 0.1–0.5 s; the time was a
+chain of waits in the browser. The app code (2 MB) loaded, then Bankr's API answered the index details (0.6–0.75 s
+from the US, more from India) and only then did the chart ask for its history. Every page also asked Bankr for the
+index list, and the home page asked for each card's details, all straight from the browser to Bankr.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Start the chart and 24h change at once, alongside Bankr's details** | Removes one full wait on the index page; tiny change | Bankr's own latency is still on the path |
+| **B. Bankr's index list and details through our CDN-cached routes** | Visitors get them from Vercel's nearest edge; every page that lists indexes speeds up | Status and NAV from Bankr can be up to ~1 min old (was 30 s) |
+| C. Split the 2 MB app | Faster first load, mostly on phones | Bigger change; later |
+
+**Chosen: A and B** (Ramit). As built:
+1. `api/indexes.ts` (the stock index list) and `api/index-detail.ts` (one index) call Bankr and answer with
+   `BANKR_EDGE_CACHE` (`public, s-maxage=15, stale-while-revalidate=45`, in `src/lib/bankr.ts`), plus a 10 s
+   per-instance memo. Bankr's 404 stays a 404 (cached a minute); other failures are an uncached 502. 120 requests
+   per minute per IP, like the other public routes.
+2. The browser asks those routes first (`viaEdge` in `src/hooks/bankr.ts`) and falls back to Bankr directly when a
+   route can't answer (local dev, an outage). Every `['bankr', 'index', address]` query (index page, home cards,
+   Feed baskets, Portfolio NAV fallback) uses the same fetch.
+3. `usePrefetchIndexPage` starts the hourly chart and the 24h change as the index page opens, from the cached routes
+   only, so an address that isn't an index costs no chain reads. The chart's own queries share the keys.
+4. A 404 for an index is not retried (it was retried three times, ~8 s before "not found").
+
+**Freshness.** Bankr's status (e.g. buys paused) and NAV can be up to about a minute old instead of 30 s. Trades are
+simulated against the chain before the wallet opens, so a stale status never sends a bad trade; the chart and the
+24h change already came from our cache (DECISIONS §34).
+
+## 43. Create: explain the wallet's "high-risk approval" before it opens (29 Nov 2026; asked by Ramit)
+
+**Why.** Creating an index starts with `USDC.approve(Bankr IndexFactory 0x49a3…46eB, first buy + ~1.2 USDC)`, built
+by Bankr's `build-create` and checked by `src/lib/create-check.ts`. MetaMask, through Blockaid, shows it as
+"High-risk approval: an address flagged by security partners" (seen again by Ramit on 29 Nov, 106.2 USDC for a $105
+first buy). Every Bankr index is created through this factory from the creator's own wallet, Bankr's own app
+included, so Inphinity can't route around it; only Bankr can ask Blockaid to review the address.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Wait for Bankr and Blockaid before launching | No scary prompt | Out of our hands, could take days; buys and sells are unaffected anyway |
+| B1. An inline note on the review step | Ships now; always visible | Easy to miss among the review rows (Ramit: "it's not visible") |
+| **B2. A modal on the Create click, before the wallet opens** | Can't be missed; one deliberate "Continue to wallet" | One more click per create |
+| C. Approve through Permit2 instead | Wallets trust Permit2 | Unknown whether Bankr's API offers it or whether the Permit2 step is flagged too; untested |
+
+**Chosen: B2, and Ramit asks Bankr about the Blockaid listing.** Ramit first saw B1 and asked for something more
+prominent. `src/components/ApprovalNotice.tsx` opens on "Create … onchain": it names the spender (Bankr's
+IndexFactory, short address with the full one on hover), the amount (the first buy plus about $1.20 that Bankr locks
+in every new index) and what the app checks. It says what the address is and does not claim the warning is wrong.
+"Continue to wallet" (focused) starts the flow; Cancel, the scrim and Escape close it without calling Bankr. It shows
+on every create (a real-money step) and stores nothing. Centred on desktop, a bottom sheet on phones, in the phone
+notice's card style.
+
+**Also in this change: a real `robots.txt`.** `/robots.txt` was answered by the app's HTML page. Link-preview crawlers
+such as X's read robots.txt first; it now allows everything except `/api/` and `/ingest/`. Ramit saw a 3M share link
+(`?ref=x-fees`) not unfurl on X on 29 Nov, while the crawler page and `og.png` were correct; X also caches each URL's
+card, so a link it fetched before the previews went live can keep its old result for a while.
+
+## 44. Public analytics at analytics.inphinity.trade, and a record of creates, redeems and claims (30 Nov 2026; asked by Ramit)
+
+**Why.** After the launch Ramit had no product database to analyse what people do: PostHog has page and flow events but,
+by design, no wallets or transactions (DECISIONS §35), and the P&L indexer (§27) records only buys and sells, because
+Bankr's swap feed doesn't list creates, redeems or fee claims and the public RPC refuses `eth_getLogs`. He asked for our
+own dashboard, built on our tables, at `analytics.inphinity.trade`, public with totals only.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. PostHog data warehouse on our Postgres | Funnels next to onchain tables; nothing to host | Ramit wanted our own page; a public PostHog dashboard shows PostHog's look and more than totals |
+| B. Metabase on a read-only role | Flexible ad-hoc queries | Another service to run or pay for; not a public page |
+| **C. Our own page and API on the tables we already have, plus a verified record of creates, redeems and claims** | Public build-in-public link; same app, same deploy; numbers from the chain | We maintain the queries |
+| D. A paid RPC key so the indexer also reads creates, redeems and claims from logs | Covers the whole Bankr market | A paid key; not needed for Inphinity's own numbers |
+
+**Chosen: C** (Ramit: public; then, for his own use, also the daily table and the top 10 wallets). As built:
+1. `app_activity` (`server/db.ts`): one row per create, redeem or fee claim the app completed. `useFlow` posts the kind
+   and the last transaction hash to `POST /api/activity` (`src/lib/activity.ts`, fire and forget; our own API, not an
+   analytics provider). The server stores it only after checking the chain (`server/activity.ts`): the transaction
+   succeeded and carries the Builder Code anywhere in its calldata (MetaMask's delegation wrapper and smart accounts
+   included); a create has Bankr's `IndexCreated` (index and creator from the event, value = the USDC the creator paid);
+   a redeem burned shares of a contract Bankr lists as an index (value = shares × onchain NAV the block before); a claim
+   paid out from the FeeSplitter (USDC only; WETH not valued). Keyed by hash, so a retry stores nothing new. Anyone can
+   post any hash; only real Inphinity actions are stored.
+2. `GET /api/analytics` (`server/queries.ts` `analytics()`): Inphinity vs all Bankr stock indexes (trades, wallets,
+   volume), the last 30 UTC days, per index (with the part through Inphinity), creates, redeems and claims, and the
+   indexes created on Inphinity, and the top 10 wallets by volume through Inphinity. CDN 5 minutes, instance 1 minute.
+3. `src/pages/Analytics.tsx`: tiles, two single-series daily bar charts (Inphinity volume, Inphinity trades) with a
+   hover/focus readout and a table view each, the per-index table and the created list. Shown for every path when the
+   host starts with `analytics.`, and at `/analytics` on the app; app links on the analytics host open inphinity.trade.
+4. **Daily table and top 10 wallets** (Ramit, 30 Nov: "for myself only… keep it open"): a visible daily table through
+   Inphinity (trades, volume, wallets, all Bankr for comparison) and the top 10 wallets by Inphinity volume (short
+   address linking to Basescan, trades, volume, last trade), each with a CSV download built in the browser. Wallet
+   addresses are public chain data, but this does put the biggest users' addresses on a public page; if that should
+   change, the table can move behind a password without touching the rest.
+
+**Notes.** "Volume through Inphinity" counts buys and sells with the Builder Code, creation first buys included (the
+indexer already counts them as trades). Creates, redeems and claims start counting when this ships; past ones can be
+added by posting their hashes (they are verified the same way). The host needs `analytics.inphinity.trade` added in
+Vercel → Settings → Domains (Ramit).
+
+## 48. OneDollarStats page-view and event counts (30 Nov 2026; asked by Ramit)
+
+**Why.** Ramit wants OneDollarStats' simple dashboard (visitors, pages, referrers, UTM, events) alongside Vercel Web
+Analytics and PostHog.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Their `<script defer src="https://assets.onedollarstats.com/stonks.js">` tag, as their setup page shows | Copy and paste | Our CSP is `script-src 'self'`: it would need an outside script host, loading unpinned code we can't review |
+| **B. Their npm package (`onedollarstats`), bundled** | Same tracker and collector; the code is pinned and was read before adding it; CSP only needs the collector | One more dependency to update by hand |
+
+**Chosen: B**, pinned exactly at 0.0.25 (12 Nov; 0.0.27 was a week old). Read before adding it: no cookies,
+localStorage or sessionStorage (so no consent banner, Ramit's rule); it sends the page URL without query string or hash,
+an external referrer, UTM tags and the properties we pass, to `https://collector.onedollarstats.com/events` by image
+beacon, then sendBeacon or fetch; it skips localhost and automated browsers; it follows pushState for page views.
+- `src/lib/onedollarstats.ts`: `startOneDollarStats()` (autocollect page views) and `oneDollarEvent()`; `main.tsx`
+  starts it and adds it to the same sender as Vercel and PostHog, so custom events carry the same cleaned properties
+  (`clean`: no wallet address, transaction hash or exact amount), as strings (`toStringProps`).
+- `vercel.json` CSP: the collector in `connect-src` and `img-src` (test in `csp.test.ts`).
+- Disclosures: the privacy paragraph names OneDollarStats.
+
+**Ramit's side:** the OneDollarStats project must be for `inphinity.trade` (events are filed by hostname; the app runs
+on `www.inphinity.trade`), not the `gg.com` project in his screenshot.
+
+**Update, 7 Dec (asked by Ramit: the dashboard showed no events after #67 shipped).** The tracker was live and
+sending page views (checked in Chromium on production, request intercepted), but it files events under the page's
+hostname, `www.inphinity.trade`, and the dashboard's site is `inphinity.trade`. Production now passes
+`hostname: 'inphinity.trade'` (`oneDollarHostname`); staging and previews keep their own hostname, so test visits don't
+land in the production numbers. Options weighed: rename the site in the dashboard to www (works, but the canonical
+name in links and posts is `inphinity.trade`) vs set the hostname in code (chosen).
+
+## 49. First growth campaign on Gifted Stock, verified by our own endpoint (2 Dec 2026; asked by Ramit)
+
+**Why.** Ramit wants a first campaign that brings social traction and gets people to make at least one trade on an
+Inphinity index. Gifted Stock (giftedstock.com) runs partner campaigns on Base: a project sets tasks, funds
+mystery boxes of tokenized stock ($1 premium, $0.10 normal, $10 minimum) and participants join with a free signature;
+a raffle draws winners at the end. Its 22 finished campaigns: raffles drew the most people (Checkpoint Exchange's
+"trade and earn", 250 premium boxes with a trading task: 279 participants; Gifted Stock's own 50-box launch: 183),
+first-come ones fill fast and stop.
+
+**What Gifted Stock can check:** visit a link, hold a token/NFT, open boxes, trade on *its* Swap tab, a wallet list,
+or a **Partner API task** (our endpoint answers done / not done for a wallet; Zealy's format, HMAC-signed). It can't
+verify an X follow or repost for partners, so social tasks are "visit a link" (unverified) and the onchain task is
+ours.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Social-only tasks (visit our X post, follow) | Simple | Not verified; no trades |
+| B. Gifted Stock's own `swap_volume` task | Built in | Counts trades on *their* Swap tab, not on Inphinity |
+| **C. Social link tasks + our Partner API task "bought an Inphinity index"** | Verifies the trade we want, from our indexer (Builder Code) | We run an endpoint; a fresh buy can take up to ~15 min to count |
+
+**Chosen: C.** `POST /api/campaign-check` (server/campaign-check.ts): 200 when the wallet (from Transfer logs, so smart
+wallets count) has a buy of a Bankr stock index carrying our Builder Code, at or after `?since=` and worth at least
+`?minUsd=` (default 1), else 400 with a one-line message. With `GIFTEDSTOCK_TASK_KEY` set in Vercel (the same key
+saved in the task), unsigned or forged calls get 401 (Gifted Stock shows "API did not answer", not a failed task);
+signatures expire after 5 minutes. A miss starts a background sync so a new buy counts sooner. The answer reveals
+only whether a wallet bought, which is public onchain anyway, and Gifted Stock makes the participant sign before it
+calls us.
+
+**Update, 3 Dec (asked by Ramit after a test wallet failed its first Verify).** A buy at 16:03:30 UTC reached the
+database at 16:05:01, so a Verify in between answered "not yet… up to 15 minutes". A miss now catches the indexer up
+*before* answering: it syncs if the last round is more than 5 s old (instead of 60 s), for up to ~4 s inline (the
+whole wait is capped at 6 s, under Gifted Stock's 10 s timeout), then looks again; what's still pending keeps syncing
+for 20 s in the background. A buy made a few seconds earlier usually passes on the first press; otherwise a second
+press a minute later does. The message now says "Bought just now? Wait a minute, then verify again." Options weighed:
+a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
+wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
+
+## 50. Recurring buys: an approval plan for every wallet, a spend permission for Coinbase Smart Wallet (26 Nov 2026; decided by Ramit, built as a draft PR)
 
 **Prompt (Ramit):** recurring buys of an index (daily, weekly, monthly), like a SIP, working with any browser wallet;
 for Coinbase Smart Wallet use what that wallet offers (spend permissions), and show that flow in the launch video.
@@ -1242,3 +2072,11 @@ for Coinbase Smart Wallet use what that wallet offers (spend permissions), and s
 grows). Validity Transactions as a last guard in the scheduler (Base predicates on the B20 pause flag) are a
 follow-up. The first-time signature from a real Coinbase Smart Wallet, especially one not deployed yet (ERC-6492), is
 tested with a real wallet on staging before production. Deploy needs Ramit's go and signature.
+
+**Update, 9 Dec (asked by Ramit): brought up to date with `main` to merge.** Renumbered from §26 (taken on `main` by
+"Indexes as cards") to §50. Two changes so it follows `main`'s rules: (1) Coinbase Smart Wallet is now detected from
+the wallet itself (`wallet_getCapabilities` reports atomic batching on Base), because `useTx().batching` is always off
+since §40 and would have hidden the spend-permission flow; (2) the scheduler sends each buy with our own gas limit,
+the estimate with the Builder Code + 35% (§40), not the library's default. Every user-side step already goes through
+`useTx().write`, so it gets plain transactions, simulation first, the Builder Code and the gas buffer. Nothing shows in
+the app and the cron does nothing until `RecurringBuy` is deployed and its address set.
