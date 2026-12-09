@@ -19,7 +19,7 @@ import type { Store } from './store.js'
 
 export const PERMISSIONS_KEY = 'recurring/permissions.json'
 /** Most stored permissions per wallet, and in total (the scheduler reads each one every run). */
-export const MAX_PER_ACCOUNT = 10
+export const MAX_PER_ACCOUNT = 5
 export const MAX_TOTAL = 2_000
 /** Most buys one scheduler run sends; the rest wait for the next run. */
 export const MAX_SENDS_PER_RUN = 25
@@ -44,7 +44,7 @@ export function checkPermission(p: SpendPermission, spender: Address, now: numbe
   if (!isAddress(p.account) || !isAddress(p.spender) || !isAddress(p.token)) return 'bad address'
   if (!same(p.spender, spender)) return 'the permission is for another spender'
   if (!same(p.token, BANKR.usdc)) return 'the permission must be in USDC'
-  if (p.allowance < MIN_PLAN_USDC || p.allowance > MAX_PLAN_USDC) return 'each buy must be between 1 and 10,000 USDC'
+  if (p.allowance < MIN_PLAN_USDC || p.allowance > MAX_PLAN_USDC) return 'each buy must be between 5 and 10,000 USDC'
   if (!frequencyOf(p.period)) return 'the period must be daily, weekly or monthly'
   if (p.end <= now || p.end <= p.start || p.start > now + 31 * 86_400) return 'bad start or end'
   let extra

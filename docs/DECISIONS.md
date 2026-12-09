@@ -2088,3 +2088,12 @@ went up by at least the floor, measured on the wallet after the transfer (`NotDe
 contract and the USDC approval is reset to zero (`Leftover`). Any miss reverts the whole transaction, so the user's
 USDC never leaves. Options weighed: trust the router's `amountOutMinimum` alone (doesn't see where tokens end up) vs
 also measure the recipient (chosen; ~2 extra balance reads per buy).
+
+**Update, 10 Dec (asked by Ramit, from the security review): three hardening changes.** (1) **Cancel removes the
+approval:** cancelling the wallet's last approval plan adds a step that sets its USDC approval to the contract back to
+0 (with other approval plans open, they share it, so it stays). (2) **$5 minimum** per buy (`MIN_AMOUNT` = 5 USDC in
+the contract, `MIN_PLAN_USDC` in the app, the same for spend permissions), so tiny plans can't be used to make the
+keeper pay gas for $1 buys. (3) **At most 5 open approval plans per wallet**, enforced in the contract
+(`MAX_PLANS_PER_OWNER`, `openPlans`, `TooManyPlans`; cancelling frees a slot, cancelling twice is refused); stored
+spend permissions are capped at 5 per wallet too, and the scheduler keeps its 25-sends-per-run limit. A third-party
+review with QuillShield runs in a separate session.

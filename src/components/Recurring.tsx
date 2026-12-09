@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAccount, useCapabilities, useSignTypedData } from 'wagmi'
+import { useAccount, useCapabilities, useReadContract, useSignTypedData } from 'wagmi'
 import { decodeEventLog, erc20Abi, formatUnits, isAddress, type Address, type Hex } from 'viem'
 import { appChain } from '../config'
 import { BANKR, estimateMinBuy, type IndexDetail } from '../lib/bankr'
 import { EligibilityBox, gateFor, useEligibility } from '../lib/compliance'
 import { EXPLORER, bps, parse, units } from '../lib/format'
 import {
-  APPROVAL_PERIODS, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
+  APPROVAL_PERIODS, MAX_PLANS_PER_WALLET, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
   decodePlanExtra, defaultMaxCostBps, frequencyOf, newPermission, permissionFromJson, permissionToJson, spendPermissionTypedData,
   type Frequency, type SpendPermission,
 } from '../lib/recurring'
@@ -58,13 +58,19 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   const [amount, setAmount] = useState('')
   const [freq, setFreq] = useState<Frequency>('weekly')
   const [done, setDone] = useState<{ firstBuy?: Hex } | null>(null)
+  // The contract caps open approval plans per wallet (MAX_PLANS_PER_OWNER); say so before the wallet opens.
+  const open = useReadContract({
+    address: rb ?? undefined, abi: RECURRING_ABI, functionName: 'openPlans', args: address ? [address] : undefined,
+    chainId: appChain.id, query: { enabled: !!rb && !!address && !smart },
+  })
   if (!rb) return null
 
   const amt = parse(amount, 6)
   const minBuy = estimateMinBuy(d.components.length, d.feeBps)
-  const min = minBuy > 1_000_000n ? minBuy : 1_000_000n
+  const min = minBuy > MIN_PLAN_USDC ? minBuy : MIN_PLAN_USDC
   const tooSmall = amt > 0n && amt < min
   const tooBig = amt > MAX_PLAN_USDC
+  const full = !smart && (open.data ?? 0n) >= BigInt(MAX_PLANS_PER_WALLET)
   const cap = defaultMaxCostBps(d.feeBps)
   const periods = APPROVAL_PERIODS[freq]
   const f = FREQUENCIES[freq]
@@ -123,13 +129,14 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   }
 
   const submit = () => {
-    if (!address || amt === 0n || !gate.ok || tooSmall || tooBig) return
+    if (!address || amt === 0n || !gate.ok || tooSmall || tooBig || full) return
     const a = amt, fr = freq
     setDone(null)
     void flow.go(() => plan(a, fr), (r) => {
       setDone({ firstBuy: r[r.length - 1]?.hash || undefined })
       setAmount('')
       void qc.invalidateQueries({ queryKey: ['recurring'] })
+      void open.refetch()
     })
   }
   // A failed first buy still leaves a working plan: say so instead of a bare error.
@@ -163,6 +170,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
             <AmountInput id="recurring-amount" value={amount} onChange={(v) => { if (!inFlow) setAmount(v) }} unit="USDC" bad={tooSmall || tooBig} />
             {tooSmall && <div className="hint bad">At least {formatUnits(min, 6)} USDC per buy, so every stock in the basket can fill.</div>}
             {tooBig && <div className="hint bad">At most 10,000 USDC per buy.</div>}
+            {full && <div className="hint bad" data-testid="recurring-full">You have {MAX_PLANS_PER_WALLET} recurring buys, the most per wallet. Cancel one in <Link to="/portfolio">Portfolio</Link> to add another.</div>}
             {amt > 0n && !tooSmall && !tooBig && (
               <>
                 <KV k="You buy">{units(amt, 6)} USDC of {d.symbol}, {f.label.toLowerCase()}</KV>
@@ -183,7 +191,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
                 phase={flow.phase}
                 className="block solid"
                 testId="recurring-submit"
-                disabled={!address || amt === 0n || tooSmall || tooBig}
+                disabled={!address || amt === 0n || tooSmall || tooBig || full}
                 onClick={submit}
                 label={!address ? 'Connect wallet' : `Start ${f.label.toLowerCase()} buys`}
               />
@@ -284,13 +292,30 @@ export function RecurringPlans({ symbolOf }: { symbolOf: (index: Address) => str
   const rb = RECURRING_ADDRESS
   const refresh = () => { flow.reset(); void qc.invalidateQueries({ queryKey: ['recurring'] }) }
 
-  const cancel = (r: Row) => void flow.go(() => Promise.resolve([{
-    id: 'cancel', title: `Cancel ${symbolOf(r.index)} recurring buy`, pending: 'Cancelling',
-    why: r.kind === 'permission' ? 'Revokes the spend permission in your wallet. No more buys.' : 'Cancels the plan in the recurring-buy contract. No more buys.',
-    run: (phase) => r.kind === 'permission'
-      ? tx.write({ address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'revoke', args: [r.permission!] }, phase)
-      : tx.write({ address: rb, abi: RECURRING_ABI, functionName: 'cancelPlan', args: [r.id!] }, phase),
-  } satisfies StepDef]), refresh)
+  /**
+   * Cancel. For an approval plan that is the wallet's last open one, a second step sets the USDC approval to the
+   * recurring-buy contract back to zero, so nothing lingers (DECISIONS §50). With other approval plans still open the
+   * approval stays, because they share it.
+   */
+  const cancel = (r: Row) => void flow.go(async () => {
+    const steps: StepDef[] = [{
+      id: 'cancel', title: `Cancel ${symbolOf(r.index)} recurring buy`, pending: 'Cancelling',
+      why: r.kind === 'permission' ? 'Revokes the spend permission in your wallet. No more buys.' : 'Cancels the plan in the recurring-buy contract. No more buys.',
+      run: (phase) => r.kind === 'permission'
+        ? tx.write({ address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'revoke', args: [r.permission!] }, phase)
+        : tx.write({ address: rb, abi: RECURRING_ABI, functionName: 'cancelPlan', args: [r.id!] }, phase),
+    }]
+    const othersOpen = (rows.data ?? []).some((x) => x.kind === 'plan' && x.key !== r.key)
+    if (r.kind === 'plan' && !othersOpen) {
+      const have = await tx.client!.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'allowance', args: [tx.address!, rb] })
+      if (have > 0n) steps.push({
+        id: 'revoke-approval', title: 'Remove the USDC approval', pending: 'Removing the approval',
+        why: `Sets what the recurring-buy contract may take from your wallet back to 0 (it was ${units(have, 6)} USDC). This was your last recurring buy funded by an approval.`,
+        run: (phase) => tx.write({ address: BANKR.usdc, abi: erc20Abi, functionName: 'approve', args: [rb, 0n] }, phase),
+      })
+    }
+    return steps
+  }, refresh)
 
   const topUp = (r: Row) => {
     const f = frequencyOf(r.period) ?? 'weekly'

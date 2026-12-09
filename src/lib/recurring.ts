@@ -22,8 +22,10 @@ export type Frequency = keyof typeof FREQUENCIES
 
 /** Default cost cap: the index fee plus 1.5%, the same rule the Trade panel uses, rounded up to 50 bps. */
 export const defaultMaxCostBps = (feeBps: number) => Math.min(1_000, Math.ceil((feeBps + 150) / 50) * 50)
-/** The app's limits on one buy (the contract only requires at least 1 USDC). */
-export const MIN_PLAN_USDC = 1_000_000n
+/** The app's limits on one buy. The contract requires at least 5 USDC (`MIN_AMOUNT`, DECISIONS §50). */
+export const MIN_PLAN_USDC = 5_000_000n
+/** Most open approval plans per wallet; the contract enforces it (`MAX_PLANS_PER_OWNER`). */
+export const MAX_PLANS_PER_WALLET = 5
 export const MAX_PLAN_USDC = 10_000_000_000n // 10,000 USDC
 /** How many buys an approval covers by default before the user tops it up. */
 export const APPROVAL_PERIODS: Record<Frequency, number> = { daily: 30, weekly: 12, monthly: 6 }
@@ -97,7 +99,10 @@ export const RECURRING_ABI = parseAbi([
   'event PlanCancelled(uint256 indexed id, address indexed owner)',
   'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut)',
   'error NotIndex()', 'error BadPlan()', 'error NotOwner()', 'error NotDue()', 'error PlanEnded()', 'error NavUnavailable()',
-  'error TooLittleOut(uint256 got, uint256 floor)', 'error Reentered()',
+  'error TooLittleOut(uint256 got, uint256 floor)', 'error Reentered()', 'error TooManyPlans()',
+  'error NotDelivered(uint256 received, uint256 floor)', 'error UsdcMismatch(uint256 spent, uint256 expected)',
+  'error Leftover(uint256 amount)',
+  'function openPlans(address) view returns (uint256)',
 ])
 
 export const SPEND_PERMISSION_ABI = parseAbi([

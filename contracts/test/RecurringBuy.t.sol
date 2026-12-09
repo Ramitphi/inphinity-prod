@@ -238,6 +238,23 @@ contract RecurringBuyTest is Test {
         rb.cancelPlan(id);
         vm.expectRevert(RecurringBuy.BadPlan.selector);
         rb.buyPlan(id, 0);
+        vm.prank(user);
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.cancelPlan(id); // cancelling twice is refused (it would free a second slot)
+    }
+
+    function test_plansPerWallet_capped_andCancelFreesASlot() public {
+        uint256 first = _plan(5e6, WEEK, 300);
+        for (uint256 i = 1; i < rb.MAX_PLANS_PER_OWNER(); i++) _plan(5e6, WEEK, 300);
+        assertEq(rb.openPlans(user), 5);
+        vm.prank(user);
+        vm.expectRevert(RecurringBuy.TooManyPlans.selector);
+        rb.createPlan(MAG7, 5e6, WEEK, 0, uint40(block.timestamp + 30 days), 300);
+        vm.prank(user);
+        rb.cancelPlan(first);
+        assertEq(rb.openPlans(user), 4);
+        _plan(5e6, WEEK, 300); // the freed slot can be used again
+        assertEq(rb.openPlans(keeper), 0); // the cap is per wallet
     }
 
     function test_planEnds() public {
@@ -268,7 +285,7 @@ contract RecurringBuyTest is Test {
         vm.startPrank(user);
         uint40 end = uint40(block.timestamp + 30 days);
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 0.5e6, WEEK, 0, end, 300); // under 1 USDC
+        rb.createPlan(MAG7, 4.99e6, WEEK, 0, end, 300); // under the 5 USDC minimum
         vm.expectRevert(RecurringBuy.BadPlan.selector);
         rb.createPlan(MAG7, 25e6, 1 hours, 0, end, 300); // shorter than a day
         vm.expectRevert(RecurringBuy.BadPlan.selector);
@@ -364,6 +381,12 @@ contract RecurringBuyTest is Test {
         bigger.allowance = 500e6;
         vm.expectRevert();
         rb.buyWithPermission(bigger, "", 0);
+
+        // A permission under the 5 USDC minimum is refused outright.
+        ISpendPermissionManager.SpendPermission memory tiny = _permission(wallet, MAG7, 300);
+        tiny.allowance = 4e6;
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.buyWithPermission(tiny, "", 0);
 
         // A permission for another spender is refused outright.
         ISpendPermissionManager.SpendPermission memory other = _permission(wallet, MAG7, 300);

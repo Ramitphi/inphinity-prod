@@ -80,8 +80,11 @@ contract RecurringBuy {
     uint16 public constant MAX_COST_BPS = 1_000;
     /// @notice Shortest period: one day.
     uint32 public constant MIN_PERIOD = 1 days;
-    /// @notice Smallest buy, 1 USDC (6 decimals). Bankr's pools refuse smaller trades.
-    uint256 public constant MIN_AMOUNT = 1e6;
+    /// @notice Smallest buy, 5 USDC (6 decimals). Bankr's pools refuse trades under 1 USDC; 5 keeps the keeper's gas
+    /// small next to each buy, so tiny plans can't be used to drain it (DECISIONS §50).
+    uint256 public constant MIN_AMOUNT = 5e6;
+    /// @notice Most open approval plans per wallet. Cancel one to free a slot (an ended plan counts until cancelled).
+    uint256 public constant MAX_PLANS_PER_OWNER = 5;
 
     // Universal Router: V4_SWAP with SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL (same encoding as src/lib/bankr.ts).
     bytes private constant V4_SWAP = hex"10";
@@ -110,6 +113,8 @@ contract RecurringBuy {
     /// @notice Approval plans by id (ids start at 1).
     mapping(uint256 => Plan) public plans;
     uint256 public planCount;
+    /// @notice Open (not cancelled) approval plans per owner, capped at MAX_PLANS_PER_OWNER.
+    mapping(address => uint256) public openPlans;
 
     event PlanCreated(
         uint256 indexed id,
@@ -147,6 +152,7 @@ contract RecurringBuy {
     /// @notice Index tokens would stay behind in this contract.
     error Leftover(uint256 amount);
     error Reentered();
+    error TooManyPlans();
 
     bool private transient locked;
 
@@ -171,6 +177,8 @@ contract RecurringBuy {
         if (start < block.timestamp) start = uint40(block.timestamp);
         if (end <= start) revert BadPlan();
         _poolKey(index); // reverts with NotIndex unless `index` is a Bankr index with a USDC pool
+        if (openPlans[msg.sender] >= MAX_PLANS_PER_OWNER) revert TooManyPlans();
+        openPlans[msg.sender] += 1;
         id = ++planCount;
         plans[id] = Plan({
             owner: msg.sender,
@@ -189,7 +197,9 @@ contract RecurringBuy {
     function cancelPlan(uint256 id) external {
         Plan storage p = plans[id];
         if (p.owner != msg.sender) revert NotOwner();
+        if (p.cancelled) revert BadPlan();
         p.cancelled = true;
+        openPlans[msg.sender] -= 1;
         emit PlanCancelled(id, msg.sender);
     }
 
