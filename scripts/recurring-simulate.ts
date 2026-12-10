@@ -1,0 +1,81 @@
+/**
+ * Runs RecurringBuy (contracts/RecurringBuy.sol) against live Base mainnet state with eth_call: no key, no funds,
+ * nothing sent. The contract's code is placed at a spare address by a state override (it has no constructor state),
+ * and a plan, the user's USDC and the user's approval are storage overrides, so `buyPlan` runs one real buy through
+ * Bankr's hook.
+ *
+ *   forge build && bun scripts/recurring-simulate.ts [indexAddress]
+ *
+ * A local fork can't run the buy (Coinbase's stocks are Base precompiles that anvil and eth_simulateV1 don't run), so
+ * the schedule, cap, cancel and spend-permission rules are covered by the Foundry tests in
+ * contracts/test/RecurringBuy.t.sol instead, with the router mocked.
+ */
+import { readFileSync } from 'node:fs'
+import { createPublicClient, encodeAbiParameters, formatUnits, http, keccak256, numberToHex, pad, type Address, type Hex } from 'viem'
+import { base } from 'viem/chains'
+import { BANKR, bankrApi } from '../src/lib/bankr'
+import { RECURRING_ABI } from '../src/lib/recurring'
+
+const client = createPublicClient({ chain: base, transport: http(process.env.RPC_URL || 'https://mainnet.base.org') })
+const artifact = JSON.parse(readFileSync('contracts/out/RecurringBuy.sol/RecurringBuy.json', 'utf8')) as { deployedBytecode: { object: Hex } }
+const code = artifact.deployedBytecode.object
+
+const X = '0x00000000000000000000000000000000000c0de1' as Address // where the simulation puts RecurringBuy
+const user = '0x00000000000000000000000000000000000a11ce' as Address
+const keeper = '0x000000000000000000000000000000000000b0b0' as Address
+const fake = '0x000000000000000000000000000000000000dEaD' as Address
+
+const index = (process.argv[2] ?? (await bankrApi.listIndexes()).find((i) => i.symbol === 'MAG7')!.address) as Address
+const now = Number((await client.getBlock()).timestamp)
+const usdcSlot = (a: Address) => keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [a, 9n]))
+const usdc = (n: number) => BigInt(Math.round(n * 1e6))
+
+// ── Live: one eth_call of buyPlan against current Base state ─────────────────────────────────────────────────────
+// The plan, the user's USDC and the user's approval to RecurringBuy are storage overrides. Plan layout (slot 0
+// mapping `plans`, three words): owner | start << 160 | end << 200 | maxCostBps << 240; index | period << 160 |
+// nextWindow << 192 | cancelled << 224; amount.
+const planBase = BigInt(keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], [1n, 0n])))
+const word = (n: bigint) => pad(numberToHex(n))
+const slotHex = (n: bigint) => pad(numberToHex(n))
+function planOverride(maxCostBps: number, amount: bigint) {
+  const w0 = BigInt(user) | (BigInt(now - 60) << 160n) | (BigInt(now + 365 * 86_400) << 200n) | (BigInt(maxCostBps) << 240n)
+  const w1 = BigInt(index) | (BigInt(7 * 86_400) << 160n)
+  return { [slotHex(planBase)]: word(w0), [slotHex(planBase + 1n)]: word(w1), [slotHex(planBase + 2n)]: word(amount) }
+}
+const allowanceSlot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }],
+  [X, keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [user, 10n]))]))
+const overrides = (maxCostBps: number, amount: bigint) => [
+  { address: X, code, stateDiff: Object.entries(planOverride(maxCostBps, amount)).map(([slot, value]) => ({ slot: slot as Hex, value })) },
+  { address: BANKR.usdc, stateDiff: [{ slot: usdcSlot(user), value: word(amount) }, { slot: allowanceSlot, value: word(amount) }] },
+]
+
+let failed = 0
+const check = (ok: boolean, label: string) => { if (!ok) failed++; console.log(`${ok ? '✓' : '✗'} ${label}`) }
+
+// The override really is plan 1 (guards the slot layout above).
+const plan = await client.readContract({ address: X, abi: RECURRING_ABI, functionName: 'plans', args: [1n], stateOverride: overrides(300, usdc(25)) })
+check(plan[0].toLowerCase() === user.toLowerCase() && plan[4].toLowerCase() === index.toLowerCase() && plan[8] === usdc(25),
+  `plan 1 in storage: ${formatUnits(plan[8], 6)} USDC of the index every ${plan[5] / 86_400} days, cap ${plan[3] / 100}%`)
+
+const floor = await client.readContract({ address: X, abi: RECURRING_ABI, functionName: 'navFloor', args: [index, usdc(25), 300], stateOverride: overrides(300, usdc(25)) })
+try {
+  const { result } = await client.simulateContract({ account: keeper, address: X, abi: RECURRING_ABI, functionName: 'buyPlan', args: [1n, 0n], stateOverride: overrides(300, usdc(25)) })
+  check(result >= floor, `buyPlan through Bankr's real hook: 25 USDC → ${formatUnits(result, 18)} index tokens to the user (NAV floor ${formatUnits(floor, 18)})`)
+} catch (e) { check(false, `buyPlan reverts: ${(e as Error).message.split('\n').slice(0, 3).join(' ')}`) }
+try {
+  await client.simulateContract({ account: keeper, address: X, abi: RECURRING_ABI, functionName: 'buyPlan', args: [1n, 0n], stateOverride: overrides(0, usdc(25)) })
+  check(false, 'a 0% cost cap should revert: the index fee alone costs more than NAV')
+} catch (e) { check(/TooLittleOut|reverted/.test((e as Error).message), 'a 0% cost cap reverts (the NAV floor is enforced)') }
+try {
+  await client.simulateContract({ account: keeper, address: X, abi: RECURRING_ABI, functionName: 'buyPlan', args: [1n, 10n ** 30n], stateOverride: overrides(300, usdc(25)) })
+  check(false, 'an impossible minShares should revert')
+} catch { check(true, 'a minShares above what the pool gives reverts') }
+try {
+  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 0, now + 86_400, 300, keeper], stateOverride: [{ address: X, code }] })
+  check(false, 'a fake index should be refused')
+} catch { check(true, 'createPlan refuses an address that is not a Bankr index') }
+const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, now + 86_400 * 30, 300, keeper], stateOverride: [{ address: X, code }] })
+check(real.result === 1n, 'createPlan accepts a real index (plan id 1)')
+
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed. Nothing was sent.')
+process.exit(failed ? 1 : 0)
