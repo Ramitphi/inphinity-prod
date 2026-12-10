@@ -10,6 +10,7 @@
  * The wallet is the one that received the index shares (from Transfer logs), so smart wallets count correctly.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { excludeList } from './campaign-lists.js'
 import type { Sql } from './db.js'
 
 /** How long a signed call stays valid, in seconds (replays after this are refused). */
@@ -24,11 +25,12 @@ export function signedByGiftedStock(key: string, timestamp: string | null, signa
   return want.length === got.length && timingSafeEqual(want, got)
 }
 
-export type CheckParams = { since: Date | null; minUsd: number }
+export type CheckParams = { since: Date | null; minUsd: number; excluded: ReadonlySet<string> }
 
 /**
  * The task's settings, from the endpoint URL saved in the campaign (so one endpoint serves every campaign):
- * `?since=2026-12-05` (a date or ISO time; buys before it don't count) and `?minUsd=1` (default 1).
+ * `?since=2026-12-05` (a date or ISO time; buys before it don't count), `?minUsd=1` (default 1), and
+ * `?exclude=<list>` (wallets that can't take part, such as an earlier campaign's winners: server/campaign-lists.ts).
  */
 export function checkParams(url: URL): CheckParams | { error: string } {
   const s = url.searchParams.get('since')
@@ -37,7 +39,10 @@ export function checkParams(url: URL): CheckParams | { error: string } {
   const m = url.searchParams.get('minUsd')
   const minUsd = m === null ? 1 : Number(m)
   if (!Number.isFinite(minUsd) || minUsd < 0 || minUsd > 100_000) return { error: 'minUsd must be a number from 0 to 100000' }
-  return { since, minUsd }
+  const x = url.searchParams.get('exclude')
+  const excluded = x ? excludeList(x) : new Set<string>()
+  if (!excluded) return { error: `no wallet list named ${x}` }
+  return { since, minUsd, excluded }
 }
 
 /** The participant's wallet from a Gifted Stock / Zealy body, lowercased, or null. */
@@ -56,6 +61,9 @@ export async function inphinityBuy(sql: Sql, wallet: string, p: CheckParams): Pr
   const usd = rows[0]?.usd
   return usd !== null && usd !== undefined && usd >= p.minUsd ? usd : null
 }
+
+/** The message a wallet on the task's exclusion list sees (one line, at most 200 characters). */
+export const NOT_ELIGIBLE_MESSAGE = 'This wallet won a prize in an earlier Inphinity campaign, so it can\'t take part in this one. Thanks for joining before!'
 
 /** The message a participant sees when the task isn't done yet (one line, at most 200 characters). */
 export function notYetMessage(p: CheckParams): string {
