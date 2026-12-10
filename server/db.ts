@@ -10,6 +10,8 @@
  *   idx_state   when the last sync ran, and its lease
  *   app_activity  creates, redeems and fee claims sent through Inphinity, each checked onchain before it is stored
  *                 (`activity.ts`, DECISIONS §44); the swap feed above doesn't list them
+ *   (every rec_* table except rec_quarantine has a `contract` column: staging and production RecurringBuy share this
+ *    database, and their plan ids, permissions and cursors must never mix)
  *   rec_buys, rec_attempts  recurring buys done, and failed tries per period (`recurring-log.ts`, DECISIONS §50)
  *   rec_permissions  signed spend permissions, one row each (`recurring-permissions.ts`)
  *   rec_plans  approval plans the scheduler reads each run, active or not (`recurring-plans.ts`)
@@ -83,7 +85,17 @@ export function migrate(sql: Sql) {
       recorded_at timestamptz not null default now()
     );
     create index if not exists app_activity_kind on app_activity (kind, ts);
+    -- The rec_* tables gained a contract column before RecurringBuy was deployed. A table from before that can only
+    -- hold test data (nothing was live), so an old-layout table is dropped and created again below.
+    do $$ declare t text; begin
+      foreach t in array array['rec_buys', 'rec_attempts', 'rec_permissions', 'rec_plans'] loop
+        if exists (select 1 from information_schema.tables where table_schema = current_schema() and table_name = t)
+          and not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = t and column_name = 'contract')
+        then execute format('drop table %I', t); end if;
+      end loop;
+    end $$;
     create table if not exists rec_buys (
+      contract text not null,
       tx_hash text not null,
       log_index int not null,
       plan_key text not null,
@@ -95,30 +107,35 @@ export function migrate(sql: Sql) {
       ts timestamptz not null,
       primary key (tx_hash, log_index)
     );
-    create index if not exists rec_buys_account on rec_buys (account, ts);
+    create index if not exists rec_buys_account on rec_buys (contract, account, ts);
     create table if not exists rec_attempts (
+      contract text not null,
       plan_key text not null,
       period_start bigint not null,
       account text not null,
       tries int not null,
       last_reason text not null,
       last_at timestamptz not null,
-      primary key (plan_key, period_start)
+      primary key (contract, plan_key, period_start)
     );
-    create index if not exists rec_attempts_account on rec_attempts (account, period_start);
+    create index if not exists rec_attempts_account on rec_attempts (contract, account, period_start);
     create table if not exists rec_permissions (
-      key text primary key,
+      contract text not null,
+      key text not null,
       account text not null,
       permission jsonb not null,
       signature text not null,
-      created_at timestamptz not null
+      created_at timestamptz not null,
+      primary key (contract, key)
     );
-    create index if not exists rec_permissions_account on rec_permissions (account);
+    create index if not exists rec_permissions_account on rec_permissions (contract, account);
     create table if not exists rec_plans (
-      id bigint primary key,
-      active boolean not null
+      contract text not null,
+      id bigint not null,
+      active boolean not null,
+      primary key (contract, id)
     );
-    create index if not exists rec_plans_active on rec_plans (active) where active;
+    create index if not exists rec_plans_active on rec_plans (contract, active) where active;
     create table if not exists rec_quarantine (
       account text primary key,
       strikes int not null,

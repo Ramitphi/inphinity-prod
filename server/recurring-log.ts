@@ -16,7 +16,7 @@ const EVENTS = parseAbi([
 ])
 
 export type BoughtRow = {
-  txHash: string; logIndex: number; key: string; account: string; index: string; usdcRaw: bigint; sharesRaw: bigint; block: bigint
+  contract: string; txHash: string; logIndex: number; key: string; account: string; index: string; usdcRaw: bigint; sharesRaw: bigint; block: bigint
 }
 
 /** RecurringBought events emitted by `spender` in these logs. */
@@ -28,7 +28,7 @@ export function parseBought(logs: readonly Pick<Log, 'address' | 'topics' | 'dat
       const e = decodeEventLog({ abi: EVENTS, topics: l.topics, data: l.data })
       const a = e.args
       rows.push({
-        txHash: (l.transactionHash ?? '').toLowerCase(), logIndex: l.logIndex ?? 0, account: a.account.toLowerCase(), index: a.index.toLowerCase(),
+        contract: l.address.toLowerCase(), txHash: (l.transactionHash ?? '').toLowerCase(), logIndex: l.logIndex ?? 0, account: a.account.toLowerCase(), index: a.index.toLowerCase(),
         key: a.planId > 0n ? `plan:${a.planId}` : `perm:${a.permissionHash.toLowerCase()}`,
         usdcRaw: a.usdcIn, sharesRaw: a.sharesOut, block: l.blockNumber ?? 0n,
       })
@@ -42,8 +42,8 @@ async function insertBought(sql: Sql, client: PublicClient, rows: BoughtRow[]) {
   const blocks = [...new Set(rows.map((r) => r.block))]
   const times = new Map(await Promise.all(blocks.map(async (b) => [b, Number((await client.getBlock({ blockNumber: b })).timestamp)] as const)))
   for (const r of rows) {
-    await sql`insert into rec_buys (tx_hash, log_index, plan_key, account, index_addr, usdc_raw, shares_raw, block, ts)
-      values (${r.txHash}, ${r.logIndex}, ${r.key}, ${r.account}, ${r.index}, ${r.usdcRaw.toString()}, ${r.sharesRaw.toString()},
+    await sql`insert into rec_buys (contract, tx_hash, log_index, plan_key, account, index_addr, usdc_raw, shares_raw, block, ts)
+      values (${r.contract}, ${r.txHash}, ${r.logIndex}, ${r.key}, ${r.account}, ${r.index}, ${r.usdcRaw.toString()}, ${r.sharesRaw.toString()},
         ${r.block.toString()}, to_timestamp(${times.get(r.block)!}))
       on conflict do nothing`
   }
@@ -64,7 +64,7 @@ export const boughtIn = (receipt: { status: string; logs: Parameters<typeof pars
 /** Stores rows already parsed from a receipt. */
 export const storeBought = (sql: Sql, client: PublicClient, rows: BoughtRow[]) => insertBought(sql, client, rows)
 
-const CURSOR = 'recurring_block'
+const cursorKey = (spender: Address) => `recurring_block:${spender.toLowerCase()}`
 /**
  * Catches buys the keeper didn't send (the owner's, or anyone's after the executor window) with eth_getLogs from the
  * last block read. Best effort: some public RPCs refuse or rate-limit eth_getLogs; then this returns false and the
@@ -73,13 +73,13 @@ const CURSOR = 'recurring_block'
 export async function scanEvents(sql: Sql, client: PublicClient, spender: Address, maxBlocks = 5_000n): Promise<boolean> {
   try {
     const latest = await client.getBlockNumber()
-    const [row] = await sql<{ value: string }[]>`select value from idx_state where key = ${CURSOR}`
+    const [row] = await sql<{ value: string }[]>`select value from idx_state where key = ${cursorKey(spender)}`
     const from = row ? BigInt(row.value) + 1n : latest - 2_000n
     if (from > latest) return true
     const to = from + maxBlocks - 1n < latest ? from + maxBlocks - 1n : latest
     const logs = await client.getLogs({ address: spender, event: EVENTS[0], fromBlock: from, toBlock: to })
     await insertBought(sql, client, parseBought(logs, spender))
-    await sql`insert into idx_state (key, value) values (${CURSOR}, ${to.toString()}) on conflict (key) do update set value = excluded.value`
+    await sql`insert into idx_state (key, value) values (${cursorKey(spender)}, ${to.toString()}) on conflict (key) do update set value = excluded.value`
     return true
   } catch {
     return false
@@ -87,11 +87,11 @@ export async function scanEvents(sql: Sql, client: PublicClient, spender: Addres
 }
 
 /** One more failed try per plan and period, with the latest reason. */
-export async function recordAttempts(sql: Sql, attempts: Attempt[], at: number) {
+export async function recordAttempts(sql: Sql, contract: Address, attempts: Attempt[], at: number) {
   for (const a of attempts) {
-    await sql`insert into rec_attempts (plan_key, period_start, account, tries, last_reason, last_at)
-      values (${a.key}, ${a.periodStart}, ${a.account.toLowerCase()}, 1, ${a.reason.slice(0, 300)}, to_timestamp(${at}))
-      on conflict (plan_key, period_start) do update
+    await sql`insert into rec_attempts (contract, plan_key, period_start, account, tries, last_reason, last_at)
+      values (${contract.toLowerCase()}, ${a.key}, ${a.periodStart}, ${a.account.toLowerCase()}, 1, ${a.reason.slice(0, 300)}, to_timestamp(${at}))
+      on conflict (contract, plan_key, period_start) do update
         set tries = rec_attempts.tries + 1, last_reason = excluded.last_reason, last_at = excluded.last_at`
   }
 }
@@ -102,14 +102,15 @@ export type History = {
 }
 
 /** One wallet's recurring-buy history, newest first (at most 200 of each). */
-export async function history(sql: Sql, account: string): Promise<History> {
+export async function history(sql: Sql, contract: Address, account: string): Promise<History> {
   const a = account.toLowerCase()
+  const c = contract.toLowerCase()
   const buys = await sql<{ plan_key: string; tx_hash: string; index_addr: string; usdc_raw: string; shares_raw: string; at: number }[]>`
     select plan_key, tx_hash, index_addr, usdc_raw::text, shares_raw::text, extract(epoch from ts)::float8 as at
-    from rec_buys where account = ${a} order by ts desc, log_index desc limit 200`
+    from rec_buys where contract = ${c} and account = ${a} order by ts desc, log_index desc limit 200`
   const attempts = await sql<{ plan_key: string; period_start: string; tries: number; last_reason: string; at: number }[]>`
     select plan_key, period_start::text, tries, last_reason, extract(epoch from last_at)::float8 as at
-    from rec_attempts where account = ${a} order by period_start desc limit 200`
+    from rec_attempts where contract = ${c} and account = ${a} order by period_start desc limit 200`
   return {
     buys: buys.map((r) => ({ key: r.plan_key, txHash: r.tx_hash, index: r.index_addr, usdcRaw: r.usdc_raw, sharesRaw: r.shares_raw, at: Math.round(r.at) })),
     attempts: attempts.map((r) => ({ key: r.plan_key, periodStart: Number(r.period_start), tries: r.tries, reason: r.last_reason, at: Math.round(r.at) })),

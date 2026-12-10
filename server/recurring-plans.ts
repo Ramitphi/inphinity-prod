@@ -6,8 +6,9 @@
  */
 import type { Sql } from './db.js'
 
-const CURSOR = 'recurring_plan_cursor' // highest plan id read so far
-const SWEEP = 'recurring_plan_sweep' // where the rotating re-check of older ids continues
+// Per RecurringBuy deployment (staging and production share the database).
+const CURSOR = (c: string) => `recurring_plan_cursor:${c.toLowerCase()}` // highest plan id read so far
+const SWEEP = (c: string) => `recurring_plan_sweep:${c.toLowerCase()}` // where the rotating re-check of older ids continues
 export const NEW_PER_RUN = 2_000
 export const SWEEP_PER_RUN = 1_000
 
@@ -21,11 +22,11 @@ const setState = (sql: Sql, key: string, value: number) =>
 export type Candidates = { ids: bigint[]; fresh: bigint[]; sweep: bigint[] }
 
 /** This run's plan ids, given `planCount`: active ones first (rotated by run), then new ids, then the sweep slice. */
-export async function planCandidates(sql: Sql, count: number, now: number): Promise<Candidates> {
-  const cursor = Math.min(await state(sql, CURSOR), count)
-  const active = (await sql<{ id: string }[]>`select id::text from rec_plans where active order by id`).map((r) => BigInt(r.id))
+export async function planCandidates(sql: Sql, contract: string, count: number, now: number): Promise<Candidates> {
+  const cursor = Math.min(await state(sql, CURSOR(contract)), count)
+  const active = (await sql<{ id: string }[]>`select id::text from rec_plans where contract = ${contract.toLowerCase()} and active order by id`).map((r) => BigInt(r.id))
   const fresh = Array.from({ length: Math.min(NEW_PER_RUN, count - cursor) }, (_, i) => BigInt(cursor + 1 + i))
-  const from = await state(sql, SWEEP)
+  const from = await state(sql, SWEEP(contract))
   const sweep = cursor === 0 ? [] : Array.from({ length: Math.min(SWEEP_PER_RUN, cursor) }, (_, i) => BigInt(((from + i) % cursor) + 1))
   const offset = active.length ? (Math.floor(now / 900) * 1_000) % active.length : 0
   const seen = new Set<bigint>()
@@ -34,15 +35,16 @@ export async function planCandidates(sql: Sql, count: number, now: number): Prom
 }
 
 /** Stores what the run found, and moves the cursors over the ids it actually read. */
-export async function savePlanScan(sql: Sql, c: Candidates, states: { id: bigint; active: boolean }[]) {
+export async function savePlanScan(sql: Sql, contract: string, c: Candidates, states: { id: bigint; active: boolean }[]) {
   const read = new Set(states.map((s) => s.id))
+  const k = contract.toLowerCase()
   for (const s of states) {
-    await sql`insert into rec_plans (id, active) values (${s.id.toString()}, ${s.active})
-      on conflict (id) do update set active = excluded.active`
+    await sql`insert into rec_plans (contract, id, active) values (${k}, ${s.id.toString()}, ${s.active})
+      on conflict (contract, id) do update set active = excluded.active`
   }
   // New ids: advance over the leading run of ids that were read (an id with no plan yet can't occur below planCount).
   let cursor = Number(c.fresh[0] ?? 1n) - 1
   for (const id of c.fresh) { if (!read.has(id)) break; cursor = Number(id) }
-  if (c.fresh.length) await setState(sql, CURSOR, cursor)
-  if (c.sweep.length && c.sweep.every((id) => read.has(id))) await setState(sql, SWEEP, Number(c.sweep[c.sweep.length - 1]))
+  if (c.fresh.length) await setState(sql, CURSOR(contract), cursor)
+  if (c.sweep.length && c.sweep.every((id) => read.has(id))) await setState(sql, SWEEP(contract), Number(c.sweep[c.sweep.length - 1]))
 }

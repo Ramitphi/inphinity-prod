@@ -39,10 +39,11 @@ describe.skipIf(!url)('history against Postgres (TEST_DATABASE_URL)', () => {
     } as unknown as PublicClient
     expect(await recordTx(sql, client, RB, `0x${'11'.repeat(32)}`)).toBe(1)
     await recordTx(sql, client, RB, `0x${'11'.repeat(32)}`) // again: no duplicate
-    await recordAttempts(sql, [{ key: 'plan:7', account: WALLET, periodStart: 1_799_990_000, reason: 'NavUnavailable' }], 1_799_990_100)
-    await recordAttempts(sql, [{ key: 'plan:7', account: WALLET, periodStart: 1_799_990_000, reason: 'NavUnavailable again' }], 1_799_991_000)
-    await recordAttempts(sql, [{ key: 'plan:8', account: '0x0000000000000000000000000000000000000bad', periodStart: 1, reason: 'x' }], 2)
-    const h = await history(sql, WALLET)
+    await recordAttempts(sql, RB, [{ key: 'plan:7', account: WALLET, periodStart: 1_799_990_000, reason: 'NavUnavailable' }], 1_799_990_100)
+    await recordAttempts(sql, RB, [{ key: 'plan:7', account: WALLET, periodStart: 1_799_990_000, reason: 'NavUnavailable again' }], 1_799_991_000)
+    await recordAttempts(sql, RB, [{ key: 'plan:8', account: '0x0000000000000000000000000000000000000bad', periodStart: 1, reason: 'x' }], 2)
+    const h = await history(sql, RB, WALLET)
+    expect((await history(sql, '0x00000000000000000000000000000000000c0de2', WALLET)).buys).toEqual([]) // another deployment: nothing
     expect(h.buys).toEqual([{ key: 'plan:7', txHash: `0x${'11'.repeat(32)}`, index: MAG7, usdcRaw: '25000000', sharesRaw: '12690000000000000000', at: 1_800_000_000 }])
     expect(h.attempts).toEqual([{ key: 'plan:7', periodStart: 1_799_990_000, tries: 2, reason: 'NavUnavailable again', at: 1_799_991_000 }])
     await sql.end()

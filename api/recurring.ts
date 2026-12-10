@@ -34,7 +34,8 @@ export async function GET(request: Request): Promise<Response> {
     try {
       const sql = db()
       await migrate(sql)
-      return json(await history(sql, account))
+      const spender = recurringAddress(process.env)
+      return json(spender ? await history(sql, spender, account) : { buys: [], attempts: [] })
     } catch (e) {
       console.error(`recurring history failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)}`)
       return json({ buys: [], attempts: [], error: 'History is unavailable right now.' })
@@ -46,7 +47,8 @@ export async function GET(request: Request): Promise<Response> {
     await migrate(sql)
     // A wallet the keeper paused (a real buy failed after its simulation passed), so Portfolio can say why buys stopped.
     const paused = await pausedUntil(sql, account, Math.floor(Date.now() / 1000)).catch(() => null)
-    return json({ items: await listPermissions(pgPermissionStore(sql), account), paused })
+    const spender = recurringAddress(process.env)
+    return json({ items: spender ? await listPermissions(pgPermissionStore(sql, spender), account) : [], paused })
   } catch (e) {
     console.error(`recurring list failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)}`)
     return json({ items: [], error: 'Recurring buys are unavailable right now.' }, 503)
@@ -87,7 +89,7 @@ export async function POST(request: Request): Promise<Response> {
     const sql = db()
     await migrate(sql)
     const r = await savePermission({
-      store: pgPermissionStore(sql), client: client as never, spender, body, now: Math.floor(Date.now() / 1000),
+      store: pgPermissionStore(sql, spender), client: client as never, spender, body, now: Math.floor(Date.now() / 1000),
       country: request.headers.get('x-vercel-ip-country'), region: request.headers.get('x-vercel-ip-country-region'),
     })
     return r.ok ? json({ ok: true }) : json({ error: r.error }, r.status)

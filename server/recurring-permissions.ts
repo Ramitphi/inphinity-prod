@@ -14,32 +14,34 @@ import type { Sql } from './db.js'
 type Row = { permission: StoredPermission['permission']; signature: string; created_at: Date }
 const toItem = (r: Row): StoredPermission => ({ permission: r.permission, signature: r.signature as StoredPermission['signature'], createdAt: r.created_at.toISOString() })
 
-export function pgPermissionStore(sql: Sql): PermissionStore {
+/** The permissions of one RecurringBuy deployment (`contract`): staging and production share the database. */
+export function pgPermissionStore(sql: Sql, contract: string): PermissionStore {
+  const c = contract.toLowerCase()
   return {
     listFor: async (account) => (await sql<Row[]>`
-      select permission, signature, created_at from rec_permissions where account = ${account.toLowerCase()} order by created_at`).map(toItem),
+      select permission, signature, created_at from rec_permissions where contract = ${c} and account = ${account.toLowerCase()} order by created_at`).map(toItem),
     listAll: async (limit) => (await sql<Row[]>`
-      select permission, signature, created_at from rec_permissions order by created_at limit ${limit}`).map(toItem),
+      select permission, signature, created_at from rec_permissions where contract = ${c} order by created_at limit ${limit}`).map(toItem),
     insert: async (item, maxPerAccount, maxTotal) => {
       const key = keyOf(item.permission)
       const account = item.permission.account.toLowerCase()
       // One wallet's saves are serialised by an advisory lock, so two at once can't both slip under the per-wallet cap.
       return sql.begin(async (tx) => {
-        await tx`select pg_advisory_xact_lock(hashtext(${account}))`
-        const [have] = await tx<{ n: number }[]>`select count(*)::int as n from rec_permissions where key = ${key}`
+        await tx`select pg_advisory_xact_lock(hashtext(${c + ':' + account}))`
+        const [have] = await tx<{ n: number }[]>`select count(*)::int as n from rec_permissions where contract = ${c} and key = ${key}`
         if (have.n > 0) return 'ok' as const
-        const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from rec_permissions where account = ${account}`
+        const [mine] = await tx<{ n: number }[]>`select count(*)::int as n from rec_permissions where contract = ${c} and account = ${account}`
         if (mine.n >= maxPerAccount) return 'account-full' as const
-        const [all] = await tx<{ n: number }[]>`select count(*)::int as n from rec_permissions`
+        const [all] = await tx<{ n: number }[]>`select count(*)::int as n from rec_permissions where contract = ${c}`
         if (all.n >= maxTotal) return 'full' as const
-        await tx`insert into rec_permissions (key, account, permission, signature, created_at)
-          values (${key}, ${account}, ${tx.json(item.permission)}, ${item.signature}, ${new Date(item.createdAt)})
-          on conflict (key) do nothing`
+        await tx`insert into rec_permissions (contract, key, account, permission, signature, created_at)
+          values (${c}, ${key}, ${account}, ${tx.json(item.permission)}, ${item.signature}, ${new Date(item.createdAt)})
+          on conflict (contract, key) do nothing`
         return 'ok' as const
       })
     },
     remove: async (keys) => {
-      if (keys.length) await sql`delete from rec_permissions where key = any(${keys})`
+      if (keys.length) await sql`delete from rec_permissions where contract = ${c} and key = any(${keys})`
     },
   }
 }

@@ -2220,3 +2220,9 @@ onchain yet, re-checks the wallet is a Coinbase Smart Wallet, and simulates befo
 plans (the sweep finds them again from the chain), delete permissions (users must sign again), pause wallets, or show
 false history rows. Recommended: a database role for the app that can't drop tables, and alerts on the keeper's run
 report.
+**Shared database (found 10 Dec):** production and staging return identical `/api/stats`, so they share one Postgres.
+Every `rec_*` table except `rec_quarantine` therefore carries the RecurringBuy `contract` address, and the cursors are
+per contract. Otherwise the staging keeper would have pruned production's permissions as "for another spender" (and
+the other way round), and plan ids, history and scan positions would have mixed. `rec_quarantine` stays shared on
+purpose: a wallet that griefed one deployment is paused on both. Tables from before this change can only hold test
+data, so `migrate` drops and recreates an old-layout table.
