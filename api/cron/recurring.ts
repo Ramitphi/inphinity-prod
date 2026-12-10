@@ -3,7 +3,7 @@
  * minutes (vercel.json). Protected by CRON_SECRET like the ingest job.
  *
  * Needs, server-only: CRON_SECRET; RECURRING_KEEPER_KEY (a key that only pays gas, kept as a Sensitive variable, with
- * a little ETH on Base); RECURRING_ADDRESS until the deployed address is in src/lib/recurring.ts; a Blob store for the
+ * a little ETH on Base); RECURRING_ADDRESS until the deployed address is in src/lib/recurring.ts; Postgres (POSTGRES_URL) for the
  * Coinbase Smart Wallet permissions; POSTGRES_URL for the history Portfolio shows (optional); RPC_URL (optional). Without the key it does a dry run and reports what it would
  * buy. VITE_BUILDER_CODE, when set, attributes the buys to Inphinity onchain.
  */
@@ -14,7 +14,10 @@ import { db, migrate } from '../../server/db.js'
 import { pausedAccounts, recordAttempts, recordRevert, recordTx, scanEvents } from '../../server/recurring-log.js'
 import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
 import { recurringAddress, runRecurring } from '../../src/lib/recurring-server.js'
-import { storeFromEnv } from '../../src/lib/store.js'
+import { pgPermissionStore } from '../../server/recurring-permissions.js'
+import { planCandidates, savePlanScan, type Candidates } from '../../server/recurring-plans.js'
+import { bankrApi } from '../../src/lib/bankr.js'
+import { RECURRING_ABI } from '../../src/lib/recurring.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -30,11 +33,34 @@ export async function GET(request: Request): Promise<Response> {
     ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key as Hex) })
     : null
   const hasDb = !!(process.env.POSTGRES_URL || process.env.DATABASE_URL)
-  // Wallets paused after a real buy failed that had passed its simulation (server/recurring-log.ts).
-  const paused = hasDb ? await (async () => { const sql = db(); await migrate(sql); return pausedAccounts(sql, Math.floor(Date.now() / 1000)) })().catch(() => undefined) : undefined
+  const now = Math.floor(Date.now() / 1000)
+  // From the database (all optional; the run works without them, just less efficiently): wallets paused after a real
+  // buy failed that had passed its simulation, the plan ids worth reading, and failed tries per period for back-off.
+  let paused: Set<string> | undefined
+  let candidates: Candidates | undefined
+  let tries: Map<string, number> | undefined
+  const sql = hasDb ? db() : null
+  if (sql) {
+    try {
+      await migrate(sql)
+      paused = await pausedAccounts(sql, now)
+      const count = Number(await client.readContract({ address: spender, abi: RECURRING_ABI, functionName: 'planCount' }))
+      candidates = await planCandidates(sql, count, now)
+      const rows = await sql<{ k: string; tries: number }[]>`
+        select plan_key || ':' || period_start as k, tries from rec_attempts where last_at > now() - interval '31 days'`
+      tries = new Map(rows.map((r) => [r.k, r.tries]))
+    } catch (e) {
+      console.error(`recurring db read failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)}`)
+    }
+  }
+  // Index fees, so plans whose cost cap is below the fee (they can never fill) aren't simulated every run.
+  const list = await bankrApi.listIndexes().catch(() => [])
+  const details = await Promise.allSettled(list.map((i) => bankrApi.getIndex(i.address)))
+  const fees = new Map(details.flatMap((d) => (d.status === 'fulfilled' ? [[d.value.address.toLowerCase(), d.value.feeBps] as const] : [])))
   try {
     const report = await runRecurring({
-      client: client as never, wallet, store: storeFromEnv(process.env, request), spender, paused,
+      client: client as never, wallet, permissions: sql ? pgPermissionStore(sql) : null, spender, paused, tries,
+      planIds: candidates ? () => candidates.ids : undefined, feeBps: (index) => fees.get(index.toLowerCase()),
       now: Math.floor(Date.now() / 1000), builderCode: process.env.VITE_BUILDER_CODE?.trim() || undefined,
     })
     console.log(`recurring ${JSON.stringify({ dryRun: !wallet, plans: report.plans, permissions: report.permissions, due: report.due, sent: report.sent.length, skipped: report.skipped.length, pruned: report.pruned })}`)
@@ -42,10 +68,9 @@ export async function GET(request: Request): Promise<Response> {
     // History for Portfolio (server/recurring-log.ts): failed tries, the buys just sent (from their receipts) and any
     // others since the last run. Best effort: a database problem never fails the run.
     let history: string = 'no database'
-    if (wallet && hasDb) {
+    if (sql && candidates) await savePlanScan(sql, candidates, report.planStates).catch((e: unknown) => console.error(`recurring plan scan save failed: ${String(e).slice(0, 200)}`))
+    if (wallet && sql) {
       try {
-        const sql = db()
-        await migrate(sql)
         await recordAttempts(sql, report.attempts, Math.floor(Date.now() / 1000))
         await Promise.all(report.sent.map(async (s) => {
           const r = await client.waitForTransactionReceipt({ hash: s.hash, timeout: 20_000 }).catch(() => null)

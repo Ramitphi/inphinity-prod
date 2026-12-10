@@ -6,7 +6,7 @@
  *   POST { buyTx }                 record the recurring buy in a transaction the app just sent ("first buy now"),
  *                                  read from its receipt, so only a real RecurringBought event is stored
  * Approval plans (other wallets) live in the RecurringBuy contract itself and don't come here.
- * Needs a connected Blob store and RECURRING_ADDRESS (or the deployed address in src/lib/recurring.ts).
+ * Needs Postgres (POSTGRES_URL) and RECURRING_ADDRESS (or the deployed address in src/lib/recurring.ts).
  */
 import { createPublicClient, http, isAddress, type Hex } from 'viem'
 import { base } from 'viem/chains'
@@ -14,7 +14,7 @@ import { db, migrate } from '../server/db.js'
 import { boughtIn, history, pausedUntil, storeBought } from '../server/recurring-log.js'
 import { createLimiter, tooMany } from '../src/lib/ratelimit.js'
 import { listPermissions, recurringAddress, savePermission } from '../src/lib/recurring-server.js'
-import { NO_STORE, storeFromEnv } from '../src/lib/store.js'
+import { pgPermissionStore } from '../server/recurring-permissions.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -40,19 +40,24 @@ export async function GET(request: Request): Promise<Response> {
       return json({ buys: [], attempts: [], error: 'History is unavailable right now.' })
     }
   }
-  const store = storeFromEnv(process.env, request)
-  if (!store) return json({ items: [] })
-  // A wallet the keeper paused (a real buy failed after its simulation passed), so Portfolio can say why buys stopped.
-  const paused = hasDb() ? await (async () => { const sql = db(); await migrate(sql); return pausedUntil(sql, account, Math.floor(Date.now() / 1000)) })().catch(() => null) : null
-  return json({ items: await listPermissions(store, account), paused })
+  if (!hasDb()) return json({ items: [] })
+  try {
+    const sql = db()
+    await migrate(sql)
+    // A wallet the keeper paused (a real buy failed after its simulation passed), so Portfolio can say why buys stopped.
+    const paused = await pausedUntil(sql, account, Math.floor(Date.now() / 1000)).catch(() => null)
+    return json({ items: await listPermissions(pgPermissionStore(sql), account), paused })
+  } catch (e) {
+    console.error(`recurring list failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)}`)
+    return json({ items: [], error: 'Recurring buys are unavailable right now.' }, 503)
+  }
 }
 
 export async function POST(request: Request): Promise<Response> {
   const spender = recurringAddress(process.env)
   if (!spender) return json({ error: 'Recurring buys are not deployed yet.' }, 503)
   if (writeLimiter.limited(request)) return tooMany()
-  const store = storeFromEnv(process.env, request)
-  if (!store) return json({ error: NO_STORE }, 503)
+  if (!hasDb()) return json({ error: 'Recurring buys need the database (POSTGRES_URL).' }, 503)
   const text = await request.text()
   if (text.length > 30_000) return json({ error: 'Too large.' }, 413)
   let body: unknown
@@ -79,8 +84,10 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
   try {
+    const sql = db()
+    await migrate(sql)
     const r = await savePermission({
-      store, client: client as never, spender, body, now: Math.floor(Date.now() / 1000),
+      store: pgPermissionStore(sql), client: client as never, spender, body, now: Math.floor(Date.now() / 1000),
       country: request.headers.get('x-vercel-ip-country'), region: request.headers.get('x-vercel-ip-country-region'),
     })
     return r.ok ? json({ ok: true }) : json({ error: r.error }, r.status)

@@ -11,6 +11,8 @@
  *   app_activity  creates, redeems and fee claims sent through Inphinity, each checked onchain before it is stored
  *                 (`activity.ts`, DECISIONS §44); the swap feed above doesn't list them
  *   rec_buys, rec_attempts  recurring buys done, and failed tries per period (`recurring-log.ts`, DECISIONS §50)
+ *   rec_permissions  signed spend permissions, one row each (`recurring-permissions.ts`)
+ *   rec_plans  approval plans the scheduler reads each run, active or not (`recurring-plans.ts`)
  *   rec_quarantine  smart wallets the keeper paused after a real buy failed that had passed its simulation
  */
 import postgres from 'postgres'
@@ -104,6 +106,19 @@ export function migrate(sql: Sql) {
       primary key (plan_key, period_start)
     );
     create index if not exists rec_attempts_account on rec_attempts (account, period_start);
+    create table if not exists rec_permissions (
+      key text primary key,
+      account text not null,
+      permission jsonb not null,
+      signature text not null,
+      created_at timestamptz not null
+    );
+    create index if not exists rec_permissions_account on rec_permissions (account);
+    create table if not exists rec_plans (
+      id bigint primary key,
+      active boolean not null
+    );
+    create index if not exists rec_plans_active on rec_plans (active) where active;
     create table if not exists rec_quarantine (
       account text primary key,
       strikes int not null,

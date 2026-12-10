@@ -15,12 +15,14 @@ import {
   MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
   decodePlanExtra, frequencyOf, permissionFromJson, permissionKey, planKey, permissionToJson, spendPermissionTypedData, type SpendPermission,
 } from './recurring.js'
-import type { Store } from './store.js'
 
-export const PERMISSIONS_KEY = 'recurring/permissions.json'
 /** Most stored permissions per wallet, and in total (the scheduler reads each one every run). */
 export const MAX_PER_ACCOUNT = 5
-export const MAX_TOTAL = 2_000
+export const MAX_TOTAL = 5_000
+/** Longest signature accepted (hex characters): a Coinbase Smart Wallet passkey signature in an ERC-6492 wrapper fits. */
+export const MAX_SIGNATURE_CHARS = 8_000
+/** After this many failed tries in one period, a buy is tried hourly instead of every 15 minutes. */
+export const BACKOFF_AFTER_TRIES = 4
 /** Most buys one scheduler run sends; the rest wait for the next run. */
 export const MAX_SENDS_PER_RUN = 25
 /**
@@ -94,7 +96,39 @@ export async function smartWalletProblem(client: PublicClient, account: Address,
 
 export type PermissionJson = ReturnType<typeof permissionToJson>
 export type StoredPermission = { permission: PermissionJson; signature: Hex; createdAt: string }
-type Doc = { items: StoredPermission[] }
+
+/**
+ * Where signed spend permissions are kept: Postgres in production (`server/recurring-permissions.ts`, one row per
+ * permission, atomic inserts and deletes), memory in tests. Nothing in it can move money: a buy needs the user's own
+ * signature, which Coinbase's Spend Permission Manager checks onchain, and the keeper re-checks every row against the
+ * chain before using it. So a tampered or injected row can at most be skipped (DECISIONS §50).
+ */
+export interface PermissionStore {
+  listFor(account: string): Promise<StoredPermission[]>
+  /** At most `limit` rows, oldest first. */
+  listAll(limit: number): Promise<StoredPermission[]>
+  /** Saves one permission under its key, unless the wallet or the whole store is full ('ok' if it was already there). */
+  insert(item: StoredPermission, maxPerAccount: number, maxTotal: number): Promise<'ok' | 'account-full' | 'full'>
+  remove(keys: string[]): Promise<void>
+}
+
+export function memoryPermissionStore(initial: StoredPermission[] = []): PermissionStore & { rows: Map<string, StoredPermission> } {
+  const rows = new Map(initial.map((i) => [keyOf(i.permission), i]))
+  return {
+    rows,
+    listFor: (account) => Promise.resolve([...rows.values()].filter((i) => same(i.permission.account, account))),
+    listAll: (limit) => Promise.resolve([...rows.values()].slice(0, limit)),
+    insert: (item, maxPerAccount, maxTotal) => {
+      const key = keyOf(item.permission)
+      if (rows.has(key)) return Promise.resolve('ok' as const)
+      if ([...rows.values()].filter((i) => same(i.permission.account, item.permission.account)).length >= maxPerAccount) return Promise.resolve('account-full' as const)
+      if (rows.size >= maxTotal) return Promise.resolve('full' as const)
+      rows.set(key, item)
+      return Promise.resolve('ok' as const)
+    },
+    remove: (keys) => { for (const k of keys) rows.delete(k); return Promise.resolve() },
+  }
+}
 
 export function recurringAddress(env: Record<string, string | undefined>): Address | null {
   const v = env.RECURRING_ADDRESS?.trim()
@@ -103,7 +137,7 @@ export function recurringAddress(env: Record<string, string | undefined>): Addre
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-const keyOf = (p: PermissionJson) => `${p.account.toLowerCase()}:${p.salt}:${p.start}`
+export const keyOf = (p: PermissionJson) => `${p.account.toLowerCase()}:${p.salt}:${p.start}`
 
 /** Why a permission can't be a plan, or null. Mirrors the contract's checks plus the app's limits. */
 export function checkPermission(p: SpendPermission, spender: Address, now: number): string | null {
@@ -128,12 +162,12 @@ export type SaveResult = { ok: true } | { ok: false; status: number; error: stri
  * signature itself (ERC-1271 / ERC-6492 through viem).
  */
 export async function savePermission(args: {
-  store: Store; client: PublicClient; spender: Address; body: unknown; country?: string | null; region?: string | null; now: number
+  store: PermissionStore; client: PublicClient; spender: Address; body: unknown; country?: string | null; region?: string | null; now: number
 }): Promise<SaveResult> {
   const blocked = restriction(args.country, args.region)
   if (blocked) return { ok: false, status: 403, error: `Recurring buys are not available in ${blocked}.` }
   const b = args.body as { permission?: PermissionJson; signature?: Hex } | null
-  if (!b?.permission || typeof b.signature !== 'string' || !/^0x[0-9a-fA-F]*$/.test(b.signature) || b.signature.length > 20_000) {
+  if (!b?.permission || typeof b.signature !== 'string' || !/^0x[0-9a-fA-F]*$/.test(b.signature) || b.signature.length > MAX_SIGNATURE_CHARS) {
     return { ok: false, status: 400, error: 'Send { permission, signature }.' }
   }
   let p: SpendPermission
@@ -151,22 +185,15 @@ export async function savePermission(args: {
     .catch(() => false)
   if (!valid) return { ok: false, status: 400, error: 'The signature does not match this permission.' }
 
-  const doc = (await args.store.read<Doc>(PERMISSIONS_KEY)) ?? { items: [] }
-  const json = permissionToJson(p)
-  const items = doc.items.filter((i) => keyOf(i.permission) !== keyOf(json))
-  if (items.filter((i) => same(i.permission.account, p.account)).length >= MAX_PER_ACCOUNT) {
-    return { ok: false, status: 429, error: `At most ${MAX_PER_ACCOUNT} recurring buys per wallet.` }
-  }
-  if (items.length >= MAX_TOTAL) return { ok: false, status: 503, error: 'Recurring buys are full for now. Try again later.' }
-  items.push({ permission: json, signature: b.signature, createdAt: new Date(args.now * 1000).toISOString() })
-  await args.store.write(PERMISSIONS_KEY, { items } satisfies Doc)
+  const r = await args.store.insert(
+    { permission: permissionToJson(p), signature: b.signature, createdAt: new Date(args.now * 1000).toISOString() }, MAX_PER_ACCOUNT, MAX_TOTAL,
+  )
+  if (r === 'account-full') return { ok: false, status: 429, error: `At most ${MAX_PER_ACCOUNT} recurring buys per wallet.` }
+  if (r === 'full') return { ok: false, status: 503, error: 'Recurring buys are full for now. Try again later.' }
   return { ok: true }
 }
 
-export async function listPermissions(store: Store, account: string): Promise<StoredPermission[]> {
-  const doc = await store.read<Doc>(PERMISSIONS_KEY)
-  return (doc?.items ?? []).filter((i) => same(i.permission.account, account))
-}
+export const listPermissions = (store: PermissionStore, account: string) => store.listFor(account)
 
 /** One failed try at a period's buy, for the history log (`server/recurring-log.ts`). */
 export type Attempt = { key: string; account: Address; periodStart: number; reason: string }
@@ -176,92 +203,142 @@ export type RunReport = {
   skipped: { kind: 'plan' | 'permission'; id: string; why: string }[]; pruned: number
   /** Simulations that failed (stale price, paused stock, cost above the cap…), one per due buy. */
   attempts: Attempt[]
+  /** Each plan read this run and whether it is still active (not cancelled, not ended), for server/recurring-plans.ts. */
+  planStates: { id: bigint; active: boolean }[]
+  /** The time budget ran out during the plan scan; the rest is read next run. */
+  scanStopped: boolean
 }
 
 /** Short, key-free reason from a viem error. */
 const why = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message : String(e)).split('\n')[0].slice(0, 160)
 
+/** Plans read per round trip (two calls each: `plans` and `isDue`). */
+const SCAN_CHUNK = 250
+
 /**
  * One scheduler run: finds every due approval plan and spend permission, simulates each buy and sends the ones that
- * pass from `wallet` (the keeper). With `wallet` null it only reports (a dry run). Prunes permissions that ended or
- * were revoked. Missed periods are skipped by the contract and the wallet's manager, never bought twice.
+ * pass from `wallet` (the keeper). With `wallet` null it only reports (a dry run). Missed periods are skipped by the
+ * contract and the wallet's manager, never bought twice.
+ *
+ * Everything counts against one time budget, the plan scan included, so no amount of spam plans can stop a run before
+ * it buys. Buys that can never fill (a cost cap below the index fee) are not simulated; buys that keep failing in a
+ * period are tried hourly. Stored permissions are re-checked against the chain before use, so a tampered or injected
+ * row is skipped, never acted on (DECISIONS §50).
  */
 export async function runRecurring(args: {
-  client: PublicClient; wallet: WalletClient | null; store: Store | null; spender: Address; now: number; builderCode?: string
-  budgetMs?: number; clock?: () => number
+  client: PublicClient; wallet: WalletClient | null; permissions: PermissionStore | null; spender: Address; now: number
+  builderCode?: string; budgetMs?: number; clock?: () => number
   /** Wallets the keeper has paused (lowercase): a real buy failed after its simulation passed (server/recurring-log.ts). */
   paused?: ReadonlySet<string>
+  /** Which plan ids to read, given `planCount` (server/recurring-plans.ts keeps the active ones); all ids when absent. */
+  planIds?: (count: number) => bigint[]
+  /** An index's fee in bps, when known (Bankr's API). */
+  feeBps?: (index: Address) => number | undefined
+  /** Failed tries so far, by `${historyKey}:${periodStart}` (rec_attempts). */
+  tries?: ReadonlyMap<string, number>
 }): Promise<RunReport> {
   const { client, wallet, spender } = args
   const clock = args.clock ?? Date.now
   const deadline = clock() + (args.budgetMs ?? RUN_BUDGET_MS)
-  const report: RunReport = { plans: 0, permissions: 0, due: 0, sent: [], skipped: [], pruned: 0, attempts: [] }
+  const report: RunReport = { plans: 0, permissions: 0, due: 0, sent: [], skipped: [], pruned: 0, attempts: [], planStates: [], scanStopped: false }
   const keeper = wallet?.account?.address ?? spender // a dry run simulates from the contract's own address
   const dataSuffix = args.builderCode ? Attribution.toDataSuffix({ codes: [args.builderCode] }) : undefined
   type Job = { kind: 'plan' | 'permission'; id: string; functionName: 'buyPlan' | 'buyWithPermission'; args: readonly unknown[]; log?: Omit<Attempt, 'reason'> }
   const jobs: Job[] = []
+  const hourly = Math.floor(args.now / 900) % 4 === 0
+  /** Why a due buy isn't worth simulating now, or null. */
+  const notNow = (key: string, periodStart: number, index: Address, capBps: number): string | null => {
+    const fee = args.feeBps?.(index)
+    if (fee !== undefined && capBps < fee) return `cost cap ${capBps} bps is below the index fee ${fee} bps: it can never fill`
+    if ((args.tries?.get(`${key}:${periodStart}`) ?? 0) >= BACKOFF_AFTER_TRIES && !hourly) return 'failed repeatedly this period: trying hourly'
+    return null
+  }
 
-  // Approval plans: every id, then isDue for each (multicalls of 500). isDue is false for a plan whose owner's USDC
-  // balance or approval can't cover the buy, so empty spam plans never reach a simulation.
+  // Approval plans: read each candidate's terms and isDue together, in chunks, inside the time budget. isDue is false
+  // for a plan whose owner's USDC balance or approval can't cover the buy, so empty spam plans never reach a simulation.
   const count = Number(await client.readContract({ address: spender, abi: RECURRING_ABI, functionName: 'planCount' }))
   report.plans = count
-  for (let from = 1; from <= count; from += 500) {
-    const ids = Array.from({ length: Math.min(500, count - from + 1) }, (_, i) => BigInt(from + i))
-    const due = await client.multicall({ contracts: ids.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'isDue', args: [id] }) as const), allowFailure: true })
-    const dueIds = ids.filter((_, i) => due[i].status === 'success' && due[i].result)
-    // Owner and current period of each due plan, for the history log.
-    const info = dueIds.length ? await client.multicall({ contracts: dueIds.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] }) as const), allowFailure: true }) : []
-    dueIds.forEach((id, i) => {
-      const r = info[i]
-      let log: Job['log']
+  const ids = args.planIds ? args.planIds(count) : Array.from({ length: count }, (_, i) => BigInt(i + 1))
+  for (let from = 0; from < ids.length; from += SCAN_CHUNK) {
+    if (clock() > deadline) { report.scanStopped = true; break }
+    const chunk = ids.slice(from, from + SCAN_CHUNK)
+    const reads = await client.multicall({
+      contracts: chunk.flatMap((id) => [
+        { address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] },
+        { address: spender, abi: RECURRING_ABI, functionName: 'isDue', args: [id] },
+      ] as const),
+      allowFailure: true,
+    })
+    chunk.forEach((id, i) => {
+      const plan = reads[2 * i], due = reads[2 * i + 1]
+      if (plan?.status !== 'success') return
+      let terms
       try {
-        if (r?.status === 'success') {
-          const [owner, start, , , , period] = r.result
-          log = { key: planKey(id), account: owner, periodStart: start + Math.floor((args.now - start) / period) * period }
-        }
-      } catch { /* no history for this one; the buy itself is unaffected */ }
+        const [owner, start, end, maxCostBps, index, period, , cancelled] = plan.result as unknown as readonly [Address, number, number, number, Address, number, number, boolean]
+        terms = { owner, start, end, maxCostBps, index, period, cancelled }
+      } catch { return }
+      if (/^0x0+$/.test(terms.owner)) return
+      const active = !terms.cancelled && args.now < terms.end
+      report.planStates.push({ id, active })
+      if (!active || due?.status !== 'success' || due.result !== true) return
+      const periodStart = terms.start + Math.floor((args.now - terms.start) / terms.period) * terms.period
+      const log = { key: planKey(id), account: terms.owner, periodStart }
+      const skip = notNow(log.key, periodStart, terms.index, terms.maxCostBps)
+      if (skip) { report.skipped.push({ kind: 'plan', id: String(id), why: skip }); return }
       jobs.push({ kind: 'plan', id: String(id), functionName: 'buyPlan', args: [id, 0n], log })
     })
   }
 
-  // Spend permissions: drop ended or revoked ones, then run those whose current period hasn't been spent.
-  if (args.store) {
-    const doc = (await args.store.read<Doc>(PERMISSIONS_KEY)) ?? { items: [] }
-    report.permissions = doc.items.length
-    const perms = doc.items.map((i) => permissionFromJson(i.permission))
+  // Spend permissions: re-check each stored row against the chain (its own terms, the manager's view and, while not
+  // yet approved onchain, its signature), drop ended, revoked and long-undeployed ones, run those not spent this period.
+  if (args.permissions) {
+    const items = await args.permissions.listAll(MAX_TOTAL)
+    report.permissions = items.length
+    const prune: string[] = []
+    const perms: { item: StoredPermission; p: SpendPermission }[] = []
+    for (const item of items) {
+      try {
+        const p = permissionFromJson(item.permission)
+        if (checkPermission(p, spender, Math.min(args.now, p.end - 1)) || typeof item.signature !== 'string') { prune.push(keyOf(item.permission)); continue }
+        perms.push({ item, p })
+      } catch { report.skipped.push({ kind: 'permission', id: 'unreadable row', why: 'unreadable stored permission' }) }
+    }
     const reads = perms.length ? await client.multicall({
-      contracts: perms.flatMap((p) => [
+      contracts: perms.flatMap(({ p }) => [
         { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isRevoked', args: [p] },
         { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'getCurrentPeriod', args: [p] },
         { address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] },
+        { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isApproved', args: [p] },
       ] as const),
       allowFailure: true,
     }) : []
     // Wallets that are still not deployed a week after saving: a real user's first buy deploys the wallet.
-    const old = perms.map((_, i) => args.now - Date.parse(doc.items[i].createdAt) / 1000 > UNDEPLOYED_TTL_S)
-    const codes = await Promise.all(perms.map((p, i) => (old[i] ? client.getCode({ address: p.account }).catch(() => '0x1') : Promise.resolve('0x1'))))
-    const keep: StoredPermission[] = []
-    doc.items.forEach((item, i) => {
-      const p = perms[i]
-      const revoked = reads[3 * i]
-      const undeployed = !codes[i] || codes[i] === '0x'
-      if (p.end <= args.now || (revoked?.status === 'success' && revoked.result === true) || undeployed) { report.pruned++; return }
-      keep.push(item)
-      const period = reads[3 * i + 1]
-      const balance = reads[3 * i + 2]
-      if (p.start > args.now || period?.status !== 'success') return
-      if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) return // can't buy: no simulation
+    const codes = await Promise.all(perms.map(({ item, p }) => (args.now - Date.parse(item.createdAt) / 1000 > UNDEPLOYED_TTL_S
+      ? client.getCode({ address: p.account }).catch(() => '0x1') : Promise.resolve('0x1'))))
+    for (const [i, { item, p }] of perms.entries()) {
+      const key = keyOf(item.permission)
+      const revoked = reads[4 * i], period = reads[4 * i + 1], balance = reads[4 * i + 2], approved = reads[4 * i + 3]
+      if (p.end <= args.now || (revoked?.status === 'success' && revoked.result === true) || !codes[i] || codes[i] === '0x') { prune.push(key); continue }
+      if (p.start > args.now || period?.status !== 'success') continue
+      if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) continue // can't buy: no simulation
       const { spend: spent, start: periodStart } = period.result as { spend: bigint; start: number }
-      if (spent < p.allowance && args.paused?.has(p.account.toLowerCase())) {
-        report.skipped.push({ kind: 'permission', id: keyOf(item.permission), why: 'paused: a real buy from this wallet failed after its simulation passed' })
-      } else if (spent < p.allowance) {
-        jobs.push({
-          kind: 'permission', id: keyOf(item.permission), functionName: 'buyWithPermission', args: [p, item.signature, 0n],
-          log: { key: permissionKey(p), account: p.account, periodStart: Number(periodStart) },
-        })
+      if (spent >= p.allowance) continue
+      if (args.paused?.has(p.account.toLowerCase())) {
+        report.skipped.push({ kind: 'permission', id: key, why: 'paused: a real buy from this wallet failed after its simulation passed' }); continue
       }
-    })
-    if (report.pruned > 0) await args.store.write(PERMISSIONS_KEY, { items: keep } satisfies Doc)
+      // Not approved onchain yet: the stored signature is what approves it, so check it here rather than trust the row.
+      if (!(approved?.status === 'success' && approved.result === true)) {
+        const ok = await client.verifyTypedData({ address: p.account, ...spendPermissionTypedData(p, 8453), signature: item.signature }).catch(() => false)
+        if (!ok) { prune.push(key); report.skipped.push({ kind: 'permission', id: key, why: 'stored signature does not match' }); continue }
+      }
+      const extra = decodePlanExtra(p.extraData)
+      const log = { key: permissionKey(p), account: p.account, periodStart: Number(periodStart) }
+      const skip = notNow(log.key, log.periodStart, extra.index, extra.maxCostBps)
+      if (skip) { report.skipped.push({ kind: 'permission', id: key, why: skip }); continue }
+      jobs.push({ kind: 'permission', id: key, functionName: 'buyWithPermission', args: [p, item.signature, 0n], log })
+    }
+    report.pruned = prune.length
+    if (prune.length) await args.permissions.remove(prune) // deletes only these rows; concurrent saves are untouched
   }
 
   report.due = jobs.length

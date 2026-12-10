@@ -175,5 +175,6 @@ export const SPEND_PERMISSION_ABI = parseAbi([
   `function revoke(${PERMISSION} p)`,
   `function isValid(${PERMISSION} p) view returns (bool)`,
   `function isRevoked(${PERMISSION} p) view returns (bool)`,
+  `function isApproved(${PERMISSION} p) view returns (bool)`,
   `function getCurrentPeriod(${PERMISSION} p) view returns ((uint48 start, uint48 end, uint160 spend))`,
 ])

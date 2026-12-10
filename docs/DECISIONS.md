@@ -2198,3 +2198,25 @@ so sign-in can't tell a fake from a real one); **checking the wallet onchain (ch
 4. **API:** rate limits on `/api/recurring` (writes 20/min, reads 120/min per IP and instance); "record this buy" does
    one receipt lookup (and one retry after 3 s) instead of waiting 20 s, and opens the database only for a receipt with
    a `RecurringBought` event.
+
+**Update, 10 Dec (asked by Ramit): keeper hardening (QuillShield re-run M-1, M-2, M-3).**
+1. **Plans that can never fill are not simulated.** A cost cap below the index fee (e.g. 0%) fails every time; the
+   cron reads each index's fee from Bankr and skips such plans and permissions. A buy that has failed 4 times in its
+   period is then tried hourly instead of every 15 minutes (`rec_attempts`).
+2. **The plan scan is inside the time budget, and reads only what matters.** `rec_plans` keeps the active plan ids;
+   each run reads the active ones (rotated), the ids created since the last run (up to 2,000) and a rotating slice of
+   1,000 older ids, so the whole range is re-checked from the chain over time. Plans and `isDue` are read together, in
+   chunks, and the scan stops at the budget and continues next run. Without the database the run falls back to reading
+   every id, still under the budget.
+3. **Spend permissions moved from the Blob document to Postgres** (`rec_permissions`, one row each). Inserts and
+   deletes are single statements, with a per-wallet lock for the 5-per-wallet cap, so no save is lost to another save
+   or to pruning. Total cap 5,000; signatures at most 8,000 characters.
+**If the database were compromised (Ramit asked):** nothing in it can move money. Funds move only under the user's
+own signature, which Coinbase's Spend Permission Manager checks onchain, or an onchain plan, which RecurringBuy
+checks; the keeper's key is not in the database. The keeper treats every row as untrusted: it re-checks each stored
+permission's terms (spender, token, amounts, period, cap), verifies its signature off-chain while it isn't approved
+onchain yet, re-checks the wallet is a Coinbase Smart Wallet, and simulates before sending. A tampered row is dropped
+(test: a row whose amount was raised is pruned, never simulated). What an attacker could still do is deny service: hide
+plans (the sweep finds them again from the chain), delete permissions (users must sign again), pause wallets, or show
+false history rows. Recommended: a database role for the app that can't drop tables, and alerts on the keeper's run
+report.
