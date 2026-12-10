@@ -7,7 +7,7 @@
  * Pure string templates, no DOM: the build, the dev server (vite.config.ts) and the tests all call these.
  */
 import type { SitePage } from './content.js'
-import { fmtDate, LOCALE, pathOf, UI } from './i18n.js'
+import { fmtDate, HREFLANGS, LOCALE, pathOf, UI } from './i18n.js'
 import { ALL_PAGES, alternatesOf, guidesOf, pageOf } from './pages.js'
 
 /** Canonical origin: the host that answers 200 (the apex 308-redirects here), so search engines see one URL. */
@@ -89,7 +89,7 @@ function head(p: SitePage, assets: SiteAssets, alts: SitePage[]): string {
   const ui = UI[p.lang]
   const en = alts.find((a) => a.lang === 'en')
   const hreflang = [
-    ...alts.map((a) => `<link rel="alternate" hreflang="${LOCALE[a.lang].htmlLang}" href="${canonicalOf(a.path)}">`),
+    ...alts.flatMap((a) => HREFLANGS[a.lang].map((h) => `<link rel="alternate" hreflang="${h}" href="${canonicalOf(a.path)}">`)),
     ...(en ? [`<link rel="alternate" hreflang="x-default" href="${canonicalOf(en.path)}">`] : []),
   ].join('\n')
   return `<head>
@@ -235,7 +235,7 @@ export function sitemap(appPaths: string[] = ['/indexes', '/create', '/stocks', 
     const alts = alternatesOf(p)
     const en = pageOf('en', p.key)
     const links = [
-      ...alts.map((a) => `<xhtml:link rel="alternate" hreflang="${LOCALE[a.lang].htmlLang}" href="${canonicalOf(a.path)}"/>`),
+      ...alts.flatMap((a) => HREFLANGS[a.lang].map((h) => `<xhtml:link rel="alternate" hreflang="${h}" href="${canonicalOf(a.path)}"/>`)),
       ...(en ? [`<xhtml:link rel="alternate" hreflang="x-default" href="${canonicalOf(en.path)}"/>`] : []),
     ].join('')
     const priority = p.kind === 'landing' ? '1.0' : p.kind === 'hub' ? '0.8' : '0.7'

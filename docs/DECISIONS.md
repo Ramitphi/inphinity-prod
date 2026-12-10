@@ -2143,6 +2143,13 @@ it). Hindi: Indian visitors search crypto in English.
 **Follow-ups:** a native speaker reads each translation before we promote it on social; Search Console shows
 impressions per country and language after a few weeks; translate the app (D) if the translated pages bring buyers.
 
+**Update, 11 Dec (asked by Ramit: "the changes that actually affect ranking").**
+- **What ranks in other languages** is the translated pages and `hreflang`, both live since #90.
+- **The JSON-LD extras were left out:** `WebPage` blocks, `workTranslation`, `ineligibleRegion`, app language. They help understanding, not ranking.
+- **The one real `hreflang` gap is fixed.** Portuguese pages were tagged only `pt-BR`, so Portuguese speakers outside Brazil (Portugal, Angola, Mozambique) were more likely to be matched to English.
+  - Each Portuguese page now also answers for generic `pt` (`HREFLANGS` in `i18n.ts`), in every page's head and in both sitemaps.
+  - `es`, `id` and `en` were already generic.
+
 ## 53. A page per tokenized stock and per stock index, for search (10 Dec 2026; asked by Ramit)
 
 **Why.** People search for companies and baskets ("tokenized NVIDIA on Base", "Mag 7 index token"), not for our
