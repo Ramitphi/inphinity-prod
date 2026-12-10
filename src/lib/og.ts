@@ -9,6 +9,7 @@
  *
  * Pure (its one import, slugs.ts, has none): the middleware runs on Vercel's Edge runtime and imports this file directly.
  */
+import { APP_PAGES } from './app-pages.js'
 import { indexSlug } from './slugs.js'
 
 /** Where share links and preview images point (AGENTS.md: inphinity.trade in share links and metadata). */
@@ -78,8 +79,8 @@ export function previewHtml(p: { title: string; description: string; url: string
 export function pageTitle(path: string, symbol?: string): string {
   const base = 'Inphinity'
   if (symbol) return `${symbol} · ${base}`
-  if (path === '/indexes' || path === '/' || path === '' || path === '/indices') return `${base} · Build your own index of tokenized stocks`
-  const names: Record<string, string> = { '/feed': 'Feed', '/create': 'Create an index', '/portfolio': 'Portfolio', '/stocks': 'Stocks', '/disclosures': 'Disclosures', '/analytics': 'Analytics' }
-  const name = names[path] ?? (path.startsWith('/index/') ? 'Index' : undefined)
-  return name ? `${name} · ${base}` : base
+  // The same titles as each route's own copy of app.html (app-pages.ts, DECISIONS §55), so the page Google renders agrees.
+  const page = APP_PAGES[path === '/' || path === '' || path === '/indices' ? '/indexes' : path]
+  if (page) return page.title
+  return path.startsWith('/index/') ? `Index · ${base}` : base
 }

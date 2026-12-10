@@ -76,7 +76,9 @@ and `docs/research/BASE_DOCS_MAP.md`.
   pages (`/tokenized-stocks/...`, `/stock-indexes/...`, DECISIONS §53) are rendered on request by `api/market.ts` from
   `src/site/market.ts` and `market-text*.ts`; run `bun test src/site` after changing them, and never publish an
   index creator's own description. Never redirect visitors by country or browser language (DECISIONS §54): offer the language
-  with the suggestion bar (`src/site/suggest.ts`) so every visitor and crawler gets the same page. Keep the compliance
+  with the suggestion bar (`src/site/suggest.ts`) so every visitor and crawler gets the same page. A new app route gets
+  an entry in `src/lib/app-pages.ts` (title, description, canonical, indexable) and a matching `vercel.json` rewrite
+  (DECISIONS §55). Keep the compliance
   lines in site copy, keep titles under 60 characters and descriptions at 70–160, and run `bun test src/site` after
   changing it.
 - **Server code on Vercel (`middleware.ts`, `api/`, `server/`):** Vercel converts these files one by one and runs them on Node
