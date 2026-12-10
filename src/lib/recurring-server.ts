@@ -23,6 +23,8 @@ export const MAX_PER_ACCOUNT = 5
 export const MAX_TOTAL = 2_000
 /** Most buys one scheduler run sends; the rest wait for the next run. */
 export const MAX_SENDS_PER_RUN = 25
+/** RecurringBuy's EXECUTOR_WINDOW: the keeper's head start in each period. */
+export const EXECUTOR_WINDOW_S = 2 * 3600
 /** Most buys one run simulates (each is an RPC round trip), so spam can't use up the run. */
 export const MAX_SIMULATIONS_PER_RUN = 120
 /** Stop starting new simulations after this long: the cron function may run 120 s (vercel.json) and then waits up to 20 s for receipts. */
@@ -219,9 +221,15 @@ export async function runRecurring(args: {
   }
 
   report.due = jobs.length
-  // Start at a different job each run (every 15 minutes), so a long queue can't starve the same plans every time.
-  const offset = jobs.length ? Math.floor(args.now / 900) % jobs.length : 0
-  const queue = [...jobs.slice(offset), ...jobs.slice(0, offset)]
+  // Order: plans still inside their executor window first (after it, anyone may trigger them, so they matter most
+  // now), then the rest. Within each group, each 15-minute run starts where the last run's batch ended, so a long
+  // queue (or spam that is due but never fills) is walked through in full instead of one job per run.
+  const inWindow = (j: Job) => !!j.log && args.now - j.log.periodStart < EXECUTOR_WINDOW_S
+  const rotate = (list: Job[]) => {
+    const offset = list.length ? (Math.floor(args.now / 900) * MAX_SIMULATIONS_PER_RUN) % list.length : 0
+    return [...list.slice(offset), ...list.slice(0, offset)]
+  }
+  const queue = [...rotate(jobs.filter(inWindow)), ...rotate(jobs.filter((j) => !inWindow(j)))]
   let simulated = 0
   for (const job of queue) {
     if (report.sent.length >= MAX_SENDS_PER_RUN || simulated >= MAX_SIMULATIONS_PER_RUN || clock() > deadline) {

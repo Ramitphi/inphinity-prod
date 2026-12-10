@@ -162,7 +162,7 @@ describe('runRecurring', () => {
     expect(report.pruned).toBe(1) // the week-old undeployed wallet
     expect(report.due).toBe(5) // 4 plans and the funded permission; the empty wallet is never simulated
     expect(simulated).toHaveLength(3) // 40 s each against a 90 s budget
-    expect(simulated[0]).toBe(`plan ${BigInt(Math.floor((NOW + 900) / 900) % 5 + 1)}`) // rotated start
+    expect(simulated[0]).toBe('permission') // its period started 15 minutes ago: inside the executor window, so first
     expect(report.skipped.filter((x) => x.why === 'run limit; next run')).toHaveLength(2)
   })
 })
@@ -193,6 +193,34 @@ describe('history timeline', () => {
   test('friendly reasons', () => {
     expect(friendlyReason('ERC20: transfer amount exceeds balance')).toBe('not enough USDC or approval')
     expect(friendlyReason('something else')).toBe('the buy could not run')
+  })
+})
+
+describe('runRecurring order', () => {
+  test('plans inside their executor window go first, and each run starts a whole batch further on', async () => {
+    const NOWX = 1_800_000_000 - (1_800_000_000 % 900) // a run boundary
+    const order = async (now: number) => {
+      const seen: string[] = []
+      const c = client({
+        readContract: () => Promise.resolve(300n), // planCount
+        multicall: ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => Promise.resolve(contracts.map((x) => {
+          if (x.functionName === 'isDue') return { status: 'success', result: true }
+          // plan 300 started its period 10 minutes ago (inside the window); the others a day ago
+          const id = x.args[0] as bigint
+          return { status: 'success', result: [WALLET, id === 300n ? now - 600 : now - 86_400 - 1, now + 1e7, 300, MAG7, 604_800, 0, false, 5_000_000n, WALLET] }
+        })),
+        simulateContract: ({ args }: { args: unknown[] }) => { seen.push(String(args[0])); return Promise.reject(new Error('x')) },
+      })
+      await runRecurring({ client: c, wallet: null, store: null, spender: RB, now, clock: () => 0 })
+      return seen
+    }
+    const a = await order(NOWX)
+    expect(a[0]).toBe('300') // in its window: first
+    expect(a).toHaveLength(120)
+    const b = await order(NOWX + 900)
+    // the next run starts 120 jobs further on among the other 299
+    const idx = (s: string) => Number(s) - 1
+    expect((idx(b[1]) - idx(a[1]) + 299) % 299).toBe(120)
   })
 })
 
