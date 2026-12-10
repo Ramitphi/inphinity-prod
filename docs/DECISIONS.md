@@ -2038,6 +2038,19 @@ press a minute later does. The message now says "Bought just now? Wait a minute,
 a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
 wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
 
+**Update, 10 Dec (asked by Ramit): the second campaign leaves out the first one's winners.** Ramit is running the
+campaign again for 2 days, and wallets that already won a prize can't take part. Options weighed:
+- (a) only wallets whose first-ever Inphinity buy falls in the new campaign: automatic, but also shuts out earlier participants who didn't win;
+- (b) only past winners: needs Gifted Stock's winner list;
+- (c) both as settings.
+
+Ramit chose (b). As built:
+- The task URL takes `?exclude=<list>`, naming a list in `server/campaign-lists.ts` (`winners-2026-12`, lowercase addresses from Gifted Stock's results; public onchain, and the repo is private).
+- A wallet on the list gets 400 "This wallet won a prize in an earlier Inphinity campaign, so it can't take part in this one", answered before any database work.
+- Everyone else is checked as before.
+- A list name that doesn't exist is a 500 (a misconfigured task), never a failed task.
+- The new campaign's task URL also sets `?since=` to its start, so only buys made during it count.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
