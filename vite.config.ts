@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import { APP_PAGES, appShell, appShellFile } from './src/lib/app-pages'
 import { SITE_PATHS } from './src/site/i18n'
 import { routeOf } from './src/site/market'
 import { llmsFullTxt, llmsTxt } from './src/site/llms'
@@ -72,8 +73,27 @@ function siteRoutes(): Plugin {
   }
 }
 
+/**
+ * Each app page gets its own copy of the shell with its own title, description and canonical (DECISIONS §55). Runs
+ * last (`enforce: 'post'`), once Vite's HTML plugin has put app.html in the bundle.
+ */
+function appShells(): Plugin {
+  return {
+    name: 'inphinity-app-shells',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const shell = bundle['app.html']
+      if (!shell) return // not this build (e.g. a library or test build)
+      if (shell.type !== 'asset') this.error('app.html is not an asset')
+      for (const path of Object.keys(APP_PAGES)) {
+        this.emitFile({ type: 'asset', fileName: appShellFile(path), source: appShell(String(shell.source), path) })
+      }
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), nodePolyfills(), siteRoutes()],
+  plugins: [react(), nodePolyfills(), siteRoutes(), appShells()],
   build: {
     // The app (app.html) and the marketing site's script; siteRoutes() writes the static pages (DECISIONS §51).
     rollupOptions: {

@@ -2226,3 +2226,23 @@ could hurt search, but find a way that Google doesn't treat as bad behaviour.
 
 The app at `/indexes` is English only, so it shows no bar.
 
+## 55. The app's pages get their own title, description and canonical (11 Dec 2026; asked by Ramit)
+
+**Why.** The app is one shell (`app.html`) drawn in the browser. So `/indexes`, `/create`, `/feed`, `/stocks` and `/disclosures` all had the landing page's title, no description of their own and no canonical, yet were listed in the sitemap: to Google, six copies of one page, which Search Console reports as duplicates.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Let the app set titles in the browser only | No build change | Google renders JavaScript, but late and not always; the HTML it fetches first still has no description or canonical |
+| B. Take the app pages out of the sitemap and `noindex` them | Quick | Throws away `/indexes` and `/create`, the pages people search for by name |
+| **C. A copy of the shell per route, with its own head** | Every route has a correct title, description, canonical and share tags in the first HTML; the app is untouched | A few small extra files per build |
+
+**Chosen: C.** As built:
+1. `src/lib/app-pages.ts` lists each app route's title, description, canonical and whether it should be indexed.
+2. `vite build` writes `<route>/index.html` (a copy of `app.html` with that head; the body and scripts are byte for byte the same), and `vercel.json` serves it for the route.
+3. The app's `pageTitle` reads the same titles, so the title after the app loads matches the HTML.
+4. **`/stocks`** points its canonical at `/tokenized-stocks`, the readable list of the same stocks (DECISIONS §53), so the two don't compete.
+5. **`/portfolio`** (wallet-specific) and **`/analytics`** (internal numbers) are `noindex`.
+6. The sitemap lists only the indexable routes that are their own canonical: `/indexes`, `/create`, `/feed`, `/disclosures`.
+

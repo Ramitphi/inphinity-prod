@@ -39,8 +39,10 @@ describe('og', () => {
     expect(html).toContain(OG_IMAGE)
   })
   test('page titles', () => {
-    expect(pageTitle('/')).toBe('Inphinity · Build your own index of tokenized stocks')
-    expect(pageTitle('/feed')).toBe('Feed · Inphinity')
+    expect(pageTitle('/')).toBe('Inphinity app: buy, sell and redeem stock index tokens')
+    expect(pageTitle('/indexes')).toBe(pageTitle('/'))
+    expect(pageTitle('/feed')).toBe('Stock news for index ideas | Inphinity')
+    expect(pageTitle(`/index/${MAG7}`)).toBe('Index · Inphinity')
     expect(pageTitle(`/index/${MAG7}`, 'MAG7')).toBe('MAG7 · Inphinity')
     expect(pageTitle('/nope')).toBe('Inphinity')
   })

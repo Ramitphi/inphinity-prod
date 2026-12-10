@@ -36,6 +36,13 @@
     { "source": "/id/saham-tokenisasi/:slug", "destination": "/api/market?kind=stocks&lang=id&slug=:slug" },
     { "source": "/id/indeks-saham", "destination": "/api/market?kind=indexes&lang=id" },
     { "source": "/id/indeks-saham/:slug", "destination": "/api/market?kind=indexes&lang=id&slug=:slug" },
+    { "source": "/indexes", "destination": "/indexes/index.html" },
+    { "source": "/create", "destination": "/create/index.html" },
+    { "source": "/feed", "destination": "/feed/index.html" },
+    { "source": "/disclosures", "destination": "/disclosures/index.html" },
+    { "source": "/stocks", "destination": "/stocks/index.html" },
+    { "source": "/portfolio", "destination": "/portfolio/index.html" },
+    { "source": "/analytics", "destination": "/analytics/index.html" },
     { "source": "/((?!api/|ingest/).*)", "destination": "/app.html" }
   ],
   "crons": [

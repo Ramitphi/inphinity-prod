@@ -9,6 +9,7 @@
 import type { SitePage } from './content.js'
 import { fmtDate, HREFLANGS, LOCALE, pathOf, UI } from './i18n.js'
 import { ALL_PAGES, alternatesOf, guidesOf, pageOf } from './pages.js'
+import { SITEMAP_APP_PATHS } from '../lib/app-pages.js'
 
 /** Canonical origin: the host that answers 200 (the apex 308-redirects here), so search engines see one URL. */
 export const CANONICAL = 'https://www.inphinity.trade'
@@ -230,7 +231,7 @@ export const readMinutes = (p: SitePage) => Math.max(2, Math.round(stripTags(p.b
  * sitemap.xml: the site pages in every language, each listing its translations (hreflang, as in each page's head),
  * plus the app's public pages.
  */
-export function sitemap(appPaths: string[] = ['/indexes', '/create', '/stocks', '/feed', '/disclosures']): string {
+export function sitemap(appPaths: string[] = SITEMAP_APP_PATHS): string {
   const site = ALL_PAGES.map((p) => {
     const alts = alternatesOf(p)
     const en = pageOf('en', p.key)
