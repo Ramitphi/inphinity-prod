@@ -2050,6 +2050,10 @@ Ramit chose (b). As built:
 - Everyone else is checked as before.
 - A list name that doesn't exist is a 500 (a misconfigured task), never a failed task.
 - The new campaign's task URL also sets `?since=` to its start, so only buys made during it count.
+- **Round 2:** Ramit, 11 Dec IST.
+  - Same assets and tasks as round 1 (qgkl7: 3 Dec 15:51 to 10 Dec 15:11 UTC, 25 premium boxes by raffle, 30 joined, 25 won), for 2 days.
+  - The description says it's for everyone who missed round 1.
+  - Task URL: `?since=2026-12-10T18:30:00Z&exclude=winners-2026-12` (from midnight 11 Dec IST).
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
