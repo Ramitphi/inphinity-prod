@@ -149,7 +149,7 @@ export const RECURRING_BUY: Address | null = null
  * first two hours of each period only it or the owner can trigger the buy (DECISIONS §50). Null = no executor: anyone,
  * any time. The browser can override it with VITE_RECURRING_KEEPER.
  */
-export const RECURRING_KEEPER: Address | null = null
+export const RECURRING_KEEPER: Address | null = '0xde6e8C99A59d3D1eb031F780E88e38f843939Bb6' // set 10 Dec (Ramit); a plain EOA
 
 export const RECURRING_ABI = parseAbi([
   'function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps, address executor) returns (uint256 id)',
