@@ -7,13 +7,13 @@
  * Coinbase Smart Wallet permissions; POSTGRES_URL for the history Portfolio shows (optional); RPC_URL (optional). Without the key it does a dry run and reports what it would
  * buy. VITE_BUILDER_CODE, when set, attributes the buys to Inphinity onchain.
  */
-import { createPublicClient, createWalletClient, http, type Hex } from 'viem'
+import { createPublicClient, createWalletClient, http } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { base } from 'viem/chains'
 import { db, migrate } from '../../server/db.js'
 import { pausedAccounts, recordAttempts, recordRevert, recordTx, scanEvents } from '../../server/recurring-log.js'
 import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
-import { recurringAddress, runRecurring } from '../../src/lib/recurring-server.js'
+import { KEEPER_LOW_WEI, configuredKeeper, parseKeeperKey, recurringAddress, runRecurring } from '../../src/lib/recurring-server.js'
 import { pgPermissionStore } from '../../server/recurring-permissions.js'
 import { planCandidates, savePlanScan, type Candidates } from '../../server/recurring-plans.js'
 import { bankrApi } from '../../src/lib/bankr.js'
@@ -28,10 +28,23 @@ export async function GET(request: Request): Promise<Response> {
   if (!spender) return json({ ok: true, skipped: 'RecurringBuy is not deployed yet' })
   const transport = http(process.env.RPC_URL || undefined)
   const client = createPublicClient({ chain: base, transport })
-  const key = process.env.RECURRING_KEEPER_KEY?.trim()
-  const wallet = key && /^0x[0-9a-fA-F]{64}$/.test(key)
-    ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key as Hex) })
-    : null
+  const { key, problem } = parseKeeperKey(process.env.RECURRING_KEEPER_KEY)
+  if (problem) { console.error(`recurring: ${problem}`); return json({ ok: false, error: problem }, 500) }
+  const wallet = key ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key) }) : null
+  // The key must belong to the keeper that plans name as executor, or every buy waits out the 2-hour window and the
+  // window protects nothing. Checked every run; a mismatch is logged loudly and reported (the run still goes on).
+  const keeper = wallet?.account?.address
+  const configured = configuredKeeper(process.env)
+  const warnings: string[] = []
+  if (keeper && !configured) warnings.push('no keeper address configured (RECURRING_KEEPER / VITE_RECURRING_KEEPER): new plans get no executor window')
+  if (keeper && configured && keeper.toLowerCase() !== configured.toLowerCase()) {
+    warnings.push(`keeper key is for ${keeper} but plans name ${configured} as executor: fix RECURRING_KEEPER_KEY or the keeper address`)
+  }
+  if (keeper) {
+    const wei = await client.getBalance({ address: keeper }).catch(() => null)
+    if (wei !== null && wei < KEEPER_LOW_WEI) warnings.push(`keeper ${keeper} is low on ETH: ${Number(wei) / 1e18} ETH left; top it up`)
+  }
+  for (const w of warnings) console.error(`recurring: ${w}`)
   const hasDb = !!(process.env.POSTGRES_URL || process.env.DATABASE_URL)
   const now = Math.floor(Date.now() / 1000)
   // From the database (all optional; the run works without them, just less efficiently): wallets paused after a real
@@ -88,7 +101,7 @@ export async function GET(request: Request): Promise<Response> {
         history = `failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 120)}`
       }
     }
-    return json({ ok: true, dryRun: !wallet, report, history })
+    return json({ ok: true, dryRun: !wallet, keeper: keeper ?? null, warnings, report, history })
   } catch (e) {
     const msg = (e instanceof Error ? e.message : String(e)).split('\n')[0]
     const safe = (key ? msg.split(key).join('[key]') : msg).slice(0, 300)

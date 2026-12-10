@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { encodeAbiParameters, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
 import { BANKR } from './bankr'
 import { buildTimeline, decodePlanExtra, defaultMaxCostBps, encodePlanExtra, friendlyReason, newPermission, permissionFromJson, permissionToJson, type RecurringHistory } from './recurring'
-import { MAX_PER_ACCOUNT, SMART_WALLET_FACTORIES, memoryPermissionStore, SMART_WALLET_IMPLEMENTATIONS, SMART_WALLET_PROXY_CODE, UNDEPLOYED_TTL_S, checkPermission, erc6492Factory, runRecurring, savePermission, smartWalletProblem } from './recurring-server'
+import { MAX_PER_ACCOUNT, SMART_WALLET_FACTORIES, memoryPermissionStore, SMART_WALLET_IMPLEMENTATIONS, SMART_WALLET_PROXY_CODE, UNDEPLOYED_TTL_S, checkPermission, configuredKeeper, erc6492Factory, parseKeeperKey, runRecurring, savePermission, smartWalletProblem } from './recurring-server'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
 const MAG7 = '0x4a2f6e708868d503fd6401c24dd13bb44136591f' as Address
@@ -338,6 +338,22 @@ describe('runRecurring hardening', () => {
     expect(simulated).toEqual(['1'])
     expect(r.pruned).toBe(2)
     expect(store.rows.size).toBe(1)
+  })
+})
+
+describe('keeper settings', () => {
+  const hex = 'ab'.repeat(32)
+  test('the key is accepted with or without 0x, spaces or quotes; anything else is a loud problem, not a quiet dry run', () => {
+    for (const raw of [`0x${hex}`, hex, `  0x${hex}\n`, `"0x${hex}"`]) expect(parseKeeperKey(raw)).toEqual({ key: `0x${hex}`, problem: null })
+    expect(parseKeeperKey(undefined)).toEqual({ key: null, problem: null })
+    expect(parseKeeperKey('0x1234').problem).toContain('not a private key')
+    expect(parseKeeperKey(`0x${hex}00`).problem).toContain('not a private key')
+  })
+  test('the keeper address comes from RECURRING_KEEPER, then VITE_RECURRING_KEEPER', () => {
+    expect(configuredKeeper({ RECURRING_KEEPER: ' 0x000000000000000000000000000000000000b0b0 ', VITE_RECURRING_KEEPER: '0x000000000000000000000000000000000000c0c0' })?.toLowerCase())
+      .toBe('0x000000000000000000000000000000000000b0b0')
+    expect(configuredKeeper({ VITE_RECURRING_KEEPER: '0x000000000000000000000000000000000000c0c0' })?.toLowerCase()).toBe('0x000000000000000000000000000000000000c0c0')
+    expect(configuredKeeper({ RECURRING_KEEPER: 'nope' })).toBeNull()
   })
 })
 

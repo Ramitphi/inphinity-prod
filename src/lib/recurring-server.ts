@@ -12,7 +12,7 @@ import { BANKR } from './bankr.js'
 import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
 import {
-  MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
+  MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, RECURRING_KEEPER, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
   decodePlanExtra, frequencyOf, permissionFromJson, permissionKey, planKey, permissionToJson, spendPermissionTypedData, type SpendPermission,
 } from './recurring.js'
 
@@ -129,6 +129,27 @@ export function memoryPermissionStore(initial: StoredPermission[] = []): Permiss
     remove: (keys) => { for (const k of keys) rows.delete(k); return Promise.resolve() },
   }
 }
+
+/**
+ * The keeper's private key from RECURRING_KEEPER_KEY, accepted with or without `0x` and with stray spaces or quotes.
+ * A value that is set but isn't a key is a `problem` (the cron fails loudly instead of quietly running dry).
+ */
+export function parseKeeperKey(raw: string | undefined): { key: Hex | null; problem: string | null } {
+  let k = (raw ?? '').trim().replace(/^["']+|["']+$/g, '').trim()
+  if (!k) return { key: null, problem: null }
+  if (/^[0-9a-fA-F]{64}$/.test(k)) k = `0x${k}`
+  if (!/^0x[0-9a-fA-F]{64}$/.test(k)) return { key: null, problem: 'RECURRING_KEEPER_KEY is set but is not a private key (0x and 64 hex characters)' }
+  return { key: k as Hex, problem: null }
+}
+
+/** The keeper address new plans name as executor: RECURRING_KEEPER, else VITE_RECURRING_KEEPER, else the constant. */
+export function configuredKeeper(env: Record<string, string | undefined>): Address | null {
+  for (const v of [env.RECURRING_KEEPER, env.VITE_RECURRING_KEEPER]) if (v && isAddress(v.trim())) return getAddress(v.trim())
+  return RECURRING_KEEPER
+}
+
+/** Below this the cron warns that the keeper needs ETH: about 50 buys at today's Base fees. */
+export const KEEPER_LOW_WEI = 2_000_000_000_000_000n
 
 export function recurringAddress(env: Record<string, string | undefined>): Address | null {
   const v = env.RECURRING_ADDRESS?.trim()
