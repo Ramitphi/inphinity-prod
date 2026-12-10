@@ -15,7 +15,7 @@
     { "path": "/api/sync", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/recurring", "schedule": "*/15 * * * *" }
   ],
-  "functions": { "api/cron/ingest.ts": { "maxDuration": 300 }, "api/sync.ts": { "maxDuration": 60 }, "api/cron/recurring.ts": { "maxDuration": 120 }, "api/pnl.ts": { "maxDuration": 60 }, "api/stats.ts": { "maxDuration": 60 }, "api/analytics.ts": { "maxDuration": 60 }, "api/activity.ts": { "maxDuration": 30 }, "api/nav-history.ts": { "maxDuration": 30 }, "api/nav-change.ts": { "maxDuration": 30 } },
+  "functions": { "api/cron/ingest.ts": { "maxDuration": 300 }, "api/sync.ts": { "maxDuration": 60 }, "api/cron/recurring.ts": { "maxDuration": 120 }, "api/recurring.ts": { "maxDuration": 30 }, "api/pnl.ts": { "maxDuration": 60 }, "api/stats.ts": { "maxDuration": 60 }, "api/analytics.ts": { "maxDuration": 60 }, "api/activity.ts": { "maxDuration": 30 }, "api/nav-history.ts": { "maxDuration": 30 }, "api/nav-change.ts": { "maxDuration": 30 } },
   "headers": [
     {
       "source": "/(.*)",

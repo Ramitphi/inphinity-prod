@@ -10,6 +10,7 @@
  *   idx_state   when the last sync ran, and its lease
  *   app_activity  creates, redeems and fee claims sent through Inphinity, each checked onchain before it is stored
  *                 (`activity.ts`, DECISIONS §44); the swap feed above doesn't list them
+ *   rec_buys, rec_attempts  recurring buys done, and failed tries per period (`recurring-log.ts`, DECISIONS §50)
  */
 import postgres from 'postgres'
 
@@ -79,6 +80,29 @@ export function migrate(sql: Sql) {
       recorded_at timestamptz not null default now()
     );
     create index if not exists app_activity_kind on app_activity (kind, ts);
+    create table if not exists rec_buys (
+      tx_hash text not null,
+      log_index int not null,
+      plan_key text not null,
+      account text not null,
+      index_addr text not null,
+      usdc_raw numeric(78, 0) not null,
+      shares_raw numeric(78, 0) not null,
+      block bigint not null,
+      ts timestamptz not null,
+      primary key (tx_hash, log_index)
+    );
+    create index if not exists rec_buys_account on rec_buys (account, ts);
+    create table if not exists rec_attempts (
+      plan_key text not null,
+      period_start bigint not null,
+      account text not null,
+      tries int not null,
+      last_reason text not null,
+      last_at timestamptz not null,
+      primary key (plan_key, period_start)
+    );
+    create index if not exists rec_attempts_account on rec_attempts (account, period_start);
   `)
   return migrated
 }

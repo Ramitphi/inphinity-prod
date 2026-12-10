@@ -2148,3 +2148,19 @@ cancel in Portfolio or set the USDC approval to the contract to 0 (any revoke to
 wallet's settings or with Portfolio's Cancel; (4) after the executor window anyone can still trigger due
 buys, which stay bounded by each plan's amount, period and cost cap, so step 3 is what stops them; (5) fix, redeploy
 at a new address, set it, and have users set up again. Log each step in BUILD_LOG.
+
+**Update, 10 Dec (asked by Ramit): recurring-buy history in Portfolio.** Each recurring buy in Portfolio now shows
+"N bought · X USDC in" and a **history** list: each buy (amount, tokens, tx link, and how many tries failed before
+it), the current period while it is retrying (with the reason in plain words), and past periods that ended without a
+buy (**skipped**, with the last reason). A period is a full day, week or month and the keeper tries every 15 minutes,
+so "skipped" means every try in that period failed (for example prices stale all day).
+**Options weighed:** (a) read `RecurringBought` events from the chain in the browser: no reasons for skips, and the
+public RPC refuses or rate-limits `eth_getLogs`; (b) the Blob store: one shared document, already the weak spot for
+lost updates; (c) **chosen: the existing Postgres** (`server/db.ts`), two tables in `server/recurring-log.ts`:
+`rec_buys` (one row per `RecurringBought` event, read from a transaction **receipt** so a row can't be invented: the
+keeper's own sends, the app's "first buy now", posted as `{ buyTx }` to `/api/recurring`, and an `eth_getLogs` scan
+from a cursor when the RPC allows it, which also catches buys triggered by anyone else) and `rec_attempts` (one row per
+plan per period with a failed try: count and last reason). History keys are `plan:<id>` and `perm:<hash>`, the hash
+being the Spend Permission Manager's `getHash` (equal to the EIP-712 digest computed off-chain, checked onchain on
+10 Dec). The keeper's simulation budget drops to 80 s to leave 20 s for receipts. Without `POSTGRES_URL` everything
+still runs; history is just empty.

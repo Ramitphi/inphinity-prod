@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { encodeAbiParameters, type Address, type Hex, type PublicClient } from 'viem'
 import { BANKR } from './bankr'
-import { decodePlanExtra, defaultMaxCostBps, encodePlanExtra, newPermission, permissionFromJson, permissionToJson } from './recurring'
+import { buildTimeline, decodePlanExtra, defaultMaxCostBps, encodePlanExtra, friendlyReason, newPermission, permissionFromJson, permissionToJson, type RecurringHistory } from './recurring'
 import { MAX_PER_ACCOUNT, PERMISSIONS_KEY, SMART_WALLET_FACTORIES, UNDEPLOYED_TTL_S, checkPermission, erc6492Factory, runRecurring, savePermission } from './recurring-server'
 import { memoryStore } from './store'
 
@@ -107,6 +107,7 @@ describe('runRecurring', () => {
       readContract: () => Promise.resolve(2n), // planCount
       multicall: ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => Promise.resolve(contracts.map((x) => {
         if (x.functionName === 'isDue') return { status: 'success', result: x.args[0] === 1n }
+        if (x.functionName === 'plans') return { status: 'success', result: [WALLET, NOW - 100, NOW + 1e7, 300, MAG7, 604_800, 0, false, 25_000_000n, WALLET] }
         if (x.functionName === 'isRevoked') return { status: 'success', result: (x.args[0] as { salt: bigint }).salt === 2n }
         if (x.functionName === 'balanceOf') return { status: 'success', result: 1_000_000_000n }
         return { status: 'success', result: { start: NOW, end: NOW + 604_800, spend: 0n } }
@@ -123,6 +124,8 @@ describe('runRecurring', () => {
     expect(report.sent.map((x) => [x.kind, x.hash])).toEqual([['permission', '0xabc']])
     expect((sent[0] as { gas: bigint }).gas).toBe(1_350_000n) // our estimate + 35% (DECISIONS §40), not the wallet's
     expect(report.skipped).toEqual([{ kind: 'plan', id: '1', why: 'NavUnavailable' }])
+    // The failed try is filed for Portfolio's history under the plan and its current period.
+    expect(report.attempts).toEqual([{ key: 'plan:1', account: WALLET, periodStart: NOW - 100, reason: 'NavUnavailable' }])
     expect((store.data[PERMISSIONS_KEY] as { items: unknown[] }).items).toHaveLength(1)
   })
   test('a dry run sends nothing', async () => {
@@ -163,3 +166,33 @@ describe('runRecurring', () => {
     expect(report.skipped.filter((x) => x.why === 'run limit; next run')).toHaveLength(2)
   })
 })
+
+describe('history timeline', () => {
+  const DAY = 86_400
+  const T0 = 1_800_000_000 // period starts: T0, T0 + DAY, T0 + 2 DAY
+  const h: RecurringHistory = {
+    buys: [
+      { key: 'plan:1', txHash: '0xa', index: MAG7, usdcRaw: '25000000', sharesRaw: '12000000000000000000', at: T0 + 60 },
+      { key: 'plan:1', txHash: '0xb', index: MAG7, usdcRaw: '25000000', sharesRaw: '12100000000000000000', at: T0 + 2 * DAY + 3_600 },
+      { key: 'plan:2', txHash: '0xc', index: MAG7, usdcRaw: '5000000', sharesRaw: '1', at: T0 + 10 },
+    ],
+    attempts: [
+      { key: 'plan:1', periodStart: T0 + DAY, tries: 96, reason: 'NavUnavailable()', at: T0 + 2 * DAY - 300 },
+      { key: 'plan:1', periodStart: T0 + 2 * DAY, tries: 4, reason: 'NavUnavailable()', at: T0 + 2 * DAY + 2_700 },
+      { key: 'plan:1', periodStart: T0 + 3 * DAY, tries: 2, reason: 'TooLittleOut(1, 2)', at: T0 + 3 * DAY + 900 },
+    ],
+  }
+  test('buys, retries before a buy, a skipped period and the current retrying one, newest first', () => {
+    const t = buildTimeline('plan:1', DAY, h, T0 + 3 * DAY + 1_000)
+    expect(t.map((e) => e.kind)).toEqual(['retrying', 'bought', 'skipped', 'bought'])
+    expect(t[0]).toMatchObject({ tries: 2, reason: 'price above your cost cap' })
+    expect(t[1]).toMatchObject({ txHash: '0xb', retries: 4 })
+    expect(t[2]).toMatchObject({ at: T0 + DAY, tries: 96, reason: 'prices not fresh (market closed)' })
+    expect(t[3]).toMatchObject({ txHash: '0xa', retries: 0 })
+  })
+  test('friendly reasons', () => {
+    expect(friendlyReason('ERC20: transfer amount exceeds balance')).toBe('not enough USDC or approval')
+    expect(friendlyReason('something else')).toBe('the buy could not run')
+  })
+})
+

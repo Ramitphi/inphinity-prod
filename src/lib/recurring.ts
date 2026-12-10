@@ -8,7 +8,7 @@
  *   the signed permission (`extraData`).
  * - Any other wallet: a USDC **approval** to RecurringBuy plus `createPlan`; the contract enforces one buy per period.
  */
-import { encodeAbiParameters, decodeAbiParameters, parseAbi, type Address, type Hex } from 'viem'
+import { hashTypedData, encodeAbiParameters, decodeAbiParameters, parseAbi, type Address, type Hex } from 'viem'
 import { BANKR } from './bankr.js'
 
 export const SPEND_PERMISSION_MANAGER: Address = '0xf85210B21cC50302F477BA56686d2019dC9b67Ad'
@@ -75,6 +75,57 @@ export function newPermission(args: {
     period: FREQUENCIES[args.frequency].seconds, start, end: start + Math.round((args.years ?? 1) * 365 * 86_400),
     salt: args.salt ?? BigInt(start), extraData: encodePlanExtra(args.index, args.maxCostBps, args.executor),
   }
+}
+
+/**
+ * The key a recurring buy's history is filed under: `plan:<id>` for an approval plan, `perm:<hash>` for a spend
+ * permission, where the hash is the Spend Permission Manager's own `getHash` (the EIP-712 digest, checked equal onchain
+ * on 10 Dec), which RecurringBought also carries.
+ */
+export const planKey = (planId: bigint) => `plan:${planId}`
+export const permissionKey = (p: SpendPermission) => `perm:${hashTypedData(spendPermissionTypedData(p, 8453)).toLowerCase()}`
+
+/** A failed try's reason (a revert name from the simulation) in plain words, for Portfolio's history. */
+export function friendlyReason(raw: string): string {
+  const r = raw.toLowerCase()
+  if (r.includes('navunavailable') || r.includes('pricestale') || r.includes('stale')) return 'prices not fresh (market closed)'
+  if (r.includes('toolittleout')) return 'price above your cost cap'
+  if (r.includes('transfer amount exceeds') || r.includes('insufficient') || r.includes('allowance')) return 'not enough USDC or approval'
+  if (r.includes('wrappederror') || r.includes('paused')) return 'a token in the basket could not trade'
+  if (r.includes('executoronly')) return 'waiting for the keeper'
+  return 'the buy could not run'
+}
+
+/** What /api/recurring?history=1 returns (server/recurring-log.ts). */
+export type RecurringHistory = {
+  buys: { key: string; txHash: string; index: string; usdcRaw: string; sharesRaw: string; at: number }[]
+  attempts: { key: string; periodStart: number; tries: number; reason: string; at: number }[]
+}
+
+export type TimelineEntry =
+  | { kind: 'bought'; at: number; usdcRaw: bigint; sharesRaw: bigint; txHash: string; retries: number }
+  | { kind: 'retrying'; at: number; tries: number; reason: string }
+  | { kind: 'skipped'; at: number; tries: number; reason: string }
+
+/**
+ * One plan's history, newest first: each buy (with how many failed tries came before it in its period), the current
+ * period while it is still retrying, and past periods that ended with failed tries and no buy (skipped).
+ */
+export function buildTimeline(key: string, period: number, h: RecurringHistory, now: number): TimelineEntry[] {
+  const buys = h.buys.filter((b) => b.key === key)
+  const out: TimelineEntry[] = []
+  const inPeriod = (at: number, start: number) => at >= start && at < start + period
+  for (const a of h.attempts.filter((x) => x.key === key)) {
+    if (buys.some((b) => inPeriod(b.at, a.periodStart))) continue // bought in the end: shown on the buy
+    out.push(a.periodStart + period > now
+      ? { kind: 'retrying', at: a.at, tries: a.tries, reason: friendlyReason(a.reason) }
+      : { kind: 'skipped', at: a.periodStart, tries: a.tries, reason: friendlyReason(a.reason) })
+  }
+  for (const b of buys) {
+    const retries = h.attempts.find((a) => a.key === key && inPeriod(b.at, a.periodStart))?.tries ?? 0
+    out.push({ kind: 'bought', at: b.at, usdcRaw: BigInt(b.usdcRaw), sharesRaw: BigInt(b.sharesRaw), txHash: b.txHash, retries })
+  }
+  return out.sort((x, y) => y.at - x.at)
 }
 
 export const frequencyOf = (seconds: number): Frequency | null =>

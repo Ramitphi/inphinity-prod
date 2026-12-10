@@ -1,0 +1,110 @@
+/**
+ * History of recurring buys for Portfolio (DECISIONS §50): what was bought, and why a period is retrying or was
+ * skipped. Two tables:
+ *   rec_buys      one row per RecurringBought event, read from a transaction receipt (so a row can't be invented):
+ *                 the keeper's own sends, a "first buy now" the app reports, and an event scan when the RPC allows it
+ *   rec_attempts  one row per plan per period that had a failed try: how many tries and the last reason
+ * A plan is keyed `plan:<id>` (approval) or `perm:<hash>` (spend permission; the manager's getHash, which the event
+ * carries), as in src/lib/recurring.ts. Server-only.
+ */
+import { decodeEventLog, parseAbi, type Address, type Hex, type Log, type PublicClient } from 'viem'
+import type { Attempt } from '../src/lib/recurring-server.js'
+import type { Sql } from './db.js'
+
+const EVENTS = parseAbi([
+  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut)',
+])
+
+export type BoughtRow = {
+  txHash: string; logIndex: number; key: string; account: string; index: string; usdcRaw: bigint; sharesRaw: bigint; block: bigint
+}
+
+/** RecurringBought events emitted by `spender` in these logs. */
+export function parseBought(logs: readonly Pick<Log, 'address' | 'topics' | 'data' | 'transactionHash' | 'logIndex' | 'blockNumber'>[], spender: Address): BoughtRow[] {
+  const rows: BoughtRow[] = []
+  for (const l of logs) {
+    if (l.address.toLowerCase() !== spender.toLowerCase()) continue
+    try {
+      const e = decodeEventLog({ abi: EVENTS, topics: l.topics, data: l.data })
+      const a = e.args
+      rows.push({
+        txHash: (l.transactionHash ?? '').toLowerCase(), logIndex: l.logIndex ?? 0, account: a.account.toLowerCase(), index: a.index.toLowerCase(),
+        key: a.planId > 0n ? `plan:${a.planId}` : `perm:${a.permissionHash.toLowerCase()}`,
+        usdcRaw: a.usdcIn, sharesRaw: a.sharesOut, block: l.blockNumber ?? 0n,
+      })
+    } catch { /* another event */ }
+  }
+  return rows
+}
+
+async function insertBought(sql: Sql, client: PublicClient, rows: BoughtRow[]) {
+  if (!rows.length) return 0
+  const blocks = [...new Set(rows.map((r) => r.block))]
+  const times = new Map(await Promise.all(blocks.map(async (b) => [b, Number((await client.getBlock({ blockNumber: b })).timestamp)] as const)))
+  for (const r of rows) {
+    await sql`insert into rec_buys (tx_hash, log_index, plan_key, account, index_addr, usdc_raw, shares_raw, block, ts)
+      values (${r.txHash}, ${r.logIndex}, ${r.key}, ${r.account}, ${r.index}, ${r.usdcRaw.toString()}, ${r.sharesRaw.toString()},
+        ${r.block.toString()}, to_timestamp(${times.get(r.block)!}))
+      on conflict do nothing`
+  }
+  return rows.length
+}
+
+/** Records the recurring buys in one transaction, from its receipt. Returns how many it found (0 if none). */
+export async function recordTx(sql: Sql, client: PublicClient, spender: Address, hash: Hex): Promise<number> {
+  const receipt = await client.getTransactionReceipt({ hash })
+  if (receipt.status !== 'success') return 0
+  return insertBought(sql, client, parseBought(receipt.logs, spender))
+}
+
+const CURSOR = 'recurring_block'
+/**
+ * Catches buys the keeper didn't send (the owner's, or anyone's after the executor window) with eth_getLogs from the
+ * last block read. Best effort: some public RPCs refuse or rate-limit eth_getLogs; then this returns false and the
+ * receipts above still cover the keeper's buys and the app's first buys.
+ */
+export async function scanEvents(sql: Sql, client: PublicClient, spender: Address, maxBlocks = 5_000n): Promise<boolean> {
+  try {
+    const latest = await client.getBlockNumber()
+    const [row] = await sql<{ value: string }[]>`select value from idx_state where key = ${CURSOR}`
+    const from = row ? BigInt(row.value) + 1n : latest - 2_000n
+    if (from > latest) return true
+    const to = from + maxBlocks - 1n < latest ? from + maxBlocks - 1n : latest
+    const logs = await client.getLogs({ address: spender, event: EVENTS[0], fromBlock: from, toBlock: to })
+    await insertBought(sql, client, parseBought(logs, spender))
+    await sql`insert into idx_state (key, value) values (${CURSOR}, ${to.toString()}) on conflict (key) do update set value = excluded.value`
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** One more failed try per plan and period, with the latest reason. */
+export async function recordAttempts(sql: Sql, attempts: Attempt[], at: number) {
+  for (const a of attempts) {
+    await sql`insert into rec_attempts (plan_key, period_start, account, tries, last_reason, last_at)
+      values (${a.key}, ${a.periodStart}, ${a.account.toLowerCase()}, 1, ${a.reason.slice(0, 300)}, to_timestamp(${at}))
+      on conflict (plan_key, period_start) do update
+        set tries = rec_attempts.tries + 1, last_reason = excluded.last_reason, last_at = excluded.last_at`
+  }
+}
+
+export type History = {
+  buys: { key: string; txHash: string; index: string; usdcRaw: string; sharesRaw: string; at: number }[]
+  attempts: { key: string; periodStart: number; tries: number; reason: string; at: number }[]
+}
+
+/** One wallet's recurring-buy history, newest first (at most 200 of each). */
+export async function history(sql: Sql, account: string): Promise<History> {
+  const a = account.toLowerCase()
+  const buys = await sql<{ plan_key: string; tx_hash: string; index_addr: string; usdc_raw: string; shares_raw: string; at: number }[]>`
+    select plan_key, tx_hash, index_addr, usdc_raw::text, shares_raw::text, extract(epoch from ts)::float8 as at
+    from rec_buys where account = ${a} order by ts desc, log_index desc limit 200`
+  const attempts = await sql<{ plan_key: string; period_start: string; tries: number; last_reason: string; at: number }[]>`
+    select plan_key, period_start::text, tries, last_reason, extract(epoch from last_at)::float8 as at
+    from rec_attempts where account = ${a} order by period_start desc limit 200`
+  return {
+    buys: buys.map((r) => ({ key: r.plan_key, txHash: r.tx_hash, index: r.index_addr, usdcRaw: r.usdc_raw, sharesRaw: r.shares_raw, at: Math.round(r.at) })),
+    attempts: attempts.map((r) => ({ key: r.plan_key, periodStart: Number(r.period_start), tries: r.tries, reason: r.last_reason, at: Math.round(r.at) })),
+  }
+}

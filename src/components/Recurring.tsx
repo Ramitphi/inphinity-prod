@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAccount, useCapabilities, useReadContract, useSignTypedData } from 'wagmi'
 import { decodeEventLog, erc20Abi, formatUnits, isAddress, type Address, type Hex } from 'viem'
@@ -8,7 +8,7 @@ import { EligibilityBox, gateFor, useEligibility } from '../lib/compliance'
 import { EXPLORER, bps, parse, units } from '../lib/format'
 import {
   APPROVAL_PERIODS, MAX_PLANS_PER_WALLET, RECURRING_KEEPER, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
-  decodePlanExtra, defaultMaxCostBps, frequencyOf, newPermission, permissionFromJson, permissionToJson, spendPermissionTypedData,
+  buildTimeline, decodePlanExtra, defaultMaxCostBps, permissionKey, planKey, type RecurringHistory, frequencyOf, newPermission, permissionFromJson, permissionToJson, spendPermissionTypedData,
   type Frequency, type SpendPermission,
 } from '../lib/recurring'
 import { useFlow, useTx, type Done, type StepDef } from '../lib/tx'
@@ -140,7 +140,11 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
     const a = amt, fr = freq
     setDone(null)
     void flow.go(() => plan(a, fr), (r) => {
-      setDone({ firstBuy: r[r.length - 1]?.hash || undefined })
+      const firstBuy = r[r.length - 1]?.hash || undefined
+      setDone({ firstBuy })
+      // File the first buy in the history (the server reads it from the receipt; the keeper logs the rest).
+      if (firstBuy) void fetch('/api/recurring', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buyTx: firstBuy }) })
+        .then(() => qc.invalidateQueries({ queryKey: ['recurring-history'] })).catch(() => {})
       setAmount('')
       void qc.invalidateQueries({ queryKey: ['recurring'] })
       void open.refetch()
@@ -231,6 +235,8 @@ function planIdFrom(r: Done, rb: Address): bigint {
 // ── Portfolio: your recurring buys ───────────────────────────────────────────────────────────────────────────────
 
 type Row = {
+  /** The history key (src/lib/recurring.ts `planKey` / `permissionKey`). */
+  hkey: string
   key: string; kind: 'plan' | 'permission'; index: Address; amount: bigint; period: number; next: number | 'now'
   funded?: number; id?: bigint; permission?: SpendPermission; active: boolean
 }
@@ -261,7 +267,7 @@ function useRecurringRows() {
         // listed (inactive) with a Remove button instead of vanishing.
         const nextAt = start + nextWindow * period
         rows.push({
-          key: `plan-${ids[i]}`, kind: 'plan', id: ids[i], index, amount, period, next: nextAt <= now ? 'now' : nextAt,
+          hkey: planKey(ids[i]), key: `plan-${ids[i]}`, kind: 'plan', id: ids[i], index, amount, period, next: nextAt <= now ? 'now' : nextAt,
           funded: Number(allowance / amount), active: now < end,
         })
       })
@@ -283,7 +289,7 @@ function useRecurringRows() {
         const period = reads[2 * i + 1]
         const spent = period?.status === 'success' ? (period.result as { end: number; spend: bigint }) : undefined
         rows.push({
-          key: `perm-${p.salt}`, kind: 'permission', index: decodePlanExtra(p.extraData).index, amount: p.allowance, period: p.period,
+          hkey: permissionKey(p), key: `perm-${p.salt}`, kind: 'permission', index: decodePlanExtra(p.extraData).index, amount: p.allowance, period: p.period,
           next: spent && spent.spend >= p.allowance ? spent.end + 1 : 'now', permission: p, active: true,
         })
       })
@@ -292,8 +298,25 @@ function useRecurringRows() {
   })
 }
 
+/** The wallet's recurring-buy history: buys done and failed tries (/api/recurring?history=1). */
+function useRecurringHistory() {
+  const { address } = useAccount()
+  return useQuery({
+    queryKey: ['recurring-history', address],
+    enabled: !!RECURRING_ADDRESS && !!address,
+    staleTime: 60_000,
+    queryFn: (): Promise<RecurringHistory> => fetch(`/api/recurring?account=${address}&history=1`)
+      .then((x) => (x.ok ? (x.json() as Promise<RecurringHistory>) : { buys: [], attempts: [] }))
+      .catch(() => ({ buys: [], attempts: [] })),
+  })
+}
+
+const when = (t: number) => new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
 export function RecurringPlans({ symbolOf }: { symbolOf: (index: Address) => string }) {
   const rows = useRecurringRows()
+  const hist = useRecurringHistory()
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const tx = useTx()
   const flow = useFlow()
   const qc = useQueryClient()
@@ -352,9 +375,21 @@ export function RecurringPlans({ symbolOf }: { symbolOf: (index: Address) => str
             {rows.data?.length === 0 && <tr><td colSpan={6} className="muted">No recurring buys yet. Open an index and set one up under Buy.</td></tr>}
             {rows.data?.map((r) => {
               const f = frequencyOf(r.period)
+              const timeline = hist.data ? buildTimeline(r.hkey, r.period, hist.data, nowSec()) : []
+              const bought = timeline.filter((e) => e.kind === 'bought')
+              const spent = bought.reduce((sum, e) => sum + (e.kind === 'bought' ? e.usdcRaw : 0n), 0n)
+              const opened = openKey === r.key
               return (
-                <tr key={r.key} data-testid={`recurring-row-${r.kind}`} className={r.active ? undefined : 'muted'}>
-                  <td><Link to={`/index/${r.index}`} className="idx-sym">{symbolOf(r.index)}</Link></td>
+                <Fragment key={r.key}>
+                <tr data-testid={`recurring-row-${r.kind}`} className={r.active ? undefined : 'muted'}>
+                  <td>
+                    <Link to={`/index/${r.index}`} className="idx-sym">{symbolOf(r.index)}</Link>
+                    <div className="rec-sum">
+                      <button className="link" data-testid="recurring-history-toggle" onClick={() => setOpenKey(opened ? null : r.key)}>
+                        {bought.length} bought{bought.length ? ` · ${units(spent, 6)} USDC in` : ''} · {opened ? 'hide' : 'history'}
+                      </button>
+                    </div>
+                  </td>
                   <td className="r mono">{units(r.amount, 6)} USDC</td>
                   <td>{f ? FREQUENCIES[f].label : `${Math.round(r.period / 86_400)} days`}</td>
                   <td>{!r.active ? 'ended' : r.next === 'now' ? 'due now' : new Date(r.next * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
@@ -364,6 +399,24 @@ export function RecurringPlans({ symbolOf }: { symbolOf: (index: Address) => str
                     <button className="btn" disabled={flow.busy} data-testid="recurring-cancel" onClick={() => cancel(r)}>{r.active ? 'Cancel' : 'Remove'}</button>
                   </td>
                 </tr>
+                {opened && (
+                  <tr data-testid="recurring-history">
+                    <td colSpan={6} className="rec-hist">
+                      {timeline.length === 0 && <div className="muted">No buys yet. The first runs at the start of the next period, within 15 minutes.</div>}
+                      {timeline.map((e) => (
+                        <div key={`${e.kind}-${e.at}`}>
+                          <span className="mono">{when(e.at)}</span>{' '}
+                          {e.kind === 'bought' && <>✓ Bought {units(e.usdcRaw, 6)} USDC → {Number(formatUnits(e.sharesRaw, 18)).toFixed(4)} {symbolOf(r.index)}
+                            {e.retries > 0 && <span className="muted"> (after {e.retries} failed {e.retries === 1 ? 'try' : 'tries'})</span>}{' '}
+                            <a href={`${EXPLORER}/tx/${e.txHash}`} target="_blank" rel="noreferrer">tx ↗</a></>}
+                          {e.kind === 'retrying' && <span>… Retrying every 15 min: {e.reason} ({e.tries} {e.tries === 1 ? 'try' : 'tries'} so far)</span>}
+                          {e.kind === 'skipped' && <span className="skip">✗ Skipped this period: {e.reason}</span>}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               )
             })}
           </tbody>

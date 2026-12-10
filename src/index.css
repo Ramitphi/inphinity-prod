@@ -781,3 +781,10 @@ main.body:focus, main.body:focus-visible { outline: none; }
   .an-charts { grid-template-columns: minmax(0, 1fr); }
   .an-plot { height: 120px; }
 }
+
+/* Recurring buys: per-plan summary and history (Portfolio, DECISIONS §50) */
+.rec-sum { margin-top: 2px; font: 400 12px var(--mono); color: var(--muted); }
+.rec-hist { font: 400 13px var(--mono); }
+.rec-hist > div { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-top: var(--rule-dash); }
+.rec-hist > div:first-child { border-top: 0; }
+.rec-hist .skip { font-weight: 700; }

@@ -4,12 +4,14 @@
  *
  * Needs, server-only: CRON_SECRET; RECURRING_KEEPER_KEY (a key that only pays gas, kept as a Sensitive variable, with
  * a little ETH on Base); RECURRING_ADDRESS until the deployed address is in src/lib/recurring.ts; a Blob store for the
- * Coinbase Smart Wallet permissions; RPC_URL (optional). Without the key it does a dry run and reports what it would
+ * Coinbase Smart Wallet permissions; POSTGRES_URL for the history Portfolio shows (optional); RPC_URL (optional). Without the key it does a dry run and reports what it would
  * buy. VITE_BUILDER_CODE, when set, attributes the buys to Inphinity onchain.
  */
 import { createPublicClient, createWalletClient, http, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { base } from 'viem/chains'
+import { db, migrate } from '../../server/db.js'
+import { recordAttempts, recordTx, scanEvents } from '../../server/recurring-log.js'
 import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
 import { recurringAddress, runRecurring } from '../../src/lib/recurring-server.js'
 import { storeFromEnv } from '../../src/lib/store.js'
@@ -34,7 +36,24 @@ export async function GET(request: Request): Promise<Response> {
     })
     console.log(`recurring ${JSON.stringify({ dryRun: !wallet, plans: report.plans, permissions: report.permissions, due: report.due, sent: report.sent.length, skipped: report.skipped.length, pruned: report.pruned })}`)
     for (const s of report.skipped) console.warn(`recurring skip ${s.kind} ${s.id}: ${s.why}`)
-    return json({ ok: true, dryRun: !wallet, report })
+    // History for Portfolio (server/recurring-log.ts): failed tries, the buys just sent (from their receipts) and any
+    // others since the last run. Best effort: a database problem never fails the run.
+    let history: string = 'no database'
+    if (wallet && (process.env.POSTGRES_URL || process.env.DATABASE_URL)) {
+      try {
+        const sql = db()
+        await migrate(sql)
+        await recordAttempts(sql, report.attempts, Math.floor(Date.now() / 1000))
+        await Promise.all(report.sent.map(async (s) => {
+          const r = await client.waitForTransactionReceipt({ hash: s.hash, timeout: 20_000 }).catch(() => null)
+          if (r) await recordTx(sql, client as never, spender, s.hash)
+        }))
+        history = (await scanEvents(sql, client as never, spender)) ? 'logged' : 'logged (no event scan)'
+      } catch (e) {
+        history = `failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 120)}`
+      }
+    }
+    return json({ ok: true, dryRun: !wallet, report, history })
   } catch (e) {
     const msg = (e instanceof Error ? e.message : String(e)).split('\n')[0]
     const safe = (key ? msg.split(key).join('[key]') : msg).slice(0, 300)

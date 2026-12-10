@@ -13,7 +13,7 @@ import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
 import {
   MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
-  decodePlanExtra, frequencyOf, permissionFromJson, permissionToJson, spendPermissionTypedData, type SpendPermission,
+  decodePlanExtra, frequencyOf, permissionFromJson, permissionKey, planKey, permissionToJson, spendPermissionTypedData, type SpendPermission,
 } from './recurring.js'
 import type { Store } from './store.js'
 
@@ -25,8 +25,8 @@ export const MAX_TOTAL = 2_000
 export const MAX_SENDS_PER_RUN = 25
 /** Most buys one run simulates (each is an RPC round trip), so spam can't use up the run. */
 export const MAX_SIMULATIONS_PER_RUN = 120
-/** Stop starting new simulations after this long; the cron function may run 120 s (vercel.json). */
-export const RUN_BUDGET_MS = 90_000
+/** Stop starting new simulations after this long: the cron function may run 120 s (vercel.json) and then waits up to 20 s for receipts. */
+export const RUN_BUDGET_MS = 80_000
 /** A stored permission whose smart wallet still isn't deployed after this long is dropped (a real first buy deploys it). */
 export const UNDEPLOYED_TTL_S = 7 * 86_400
 /** ERC-6492 suffix: a signature from a smart wallet that isn't deployed yet. */
@@ -126,9 +126,14 @@ export async function listPermissions(store: Store, account: string): Promise<St
   return (doc?.items ?? []).filter((i) => same(i.permission.account, account))
 }
 
+/** One failed try at a period's buy, for the history log (`server/recurring-log.ts`). */
+export type Attempt = { key: string; account: Address; periodStart: number; reason: string }
+
 export type RunReport = {
   plans: number; permissions: number; due: number; sent: { kind: 'plan' | 'permission'; id: string; hash: Hex }[]
   skipped: { kind: 'plan' | 'permission'; id: string; why: string }[]; pruned: number
+  /** Simulations that failed (stale price, paused stock, cost above the cap…), one per due buy. */
+  attempts: Attempt[]
 }
 
 /** Short, key-free reason from a viem error. */
@@ -146,10 +151,10 @@ export async function runRecurring(args: {
   const { client, wallet, spender } = args
   const clock = args.clock ?? Date.now
   const deadline = clock() + (args.budgetMs ?? RUN_BUDGET_MS)
-  const report: RunReport = { plans: 0, permissions: 0, due: 0, sent: [], skipped: [], pruned: 0 }
+  const report: RunReport = { plans: 0, permissions: 0, due: 0, sent: [], skipped: [], pruned: 0, attempts: [] }
   const keeper = wallet?.account?.address ?? spender // a dry run simulates from the contract's own address
   const dataSuffix = args.builderCode ? Attribution.toDataSuffix({ codes: [args.builderCode] }) : undefined
-  type Job = { kind: 'plan' | 'permission'; id: string; functionName: 'buyPlan' | 'buyWithPermission'; args: readonly unknown[] }
+  type Job = { kind: 'plan' | 'permission'; id: string; functionName: 'buyPlan' | 'buyWithPermission'; args: readonly unknown[]; log?: Omit<Attempt, 'reason'> }
   const jobs: Job[] = []
 
   // Approval plans: every id, then isDue for each (multicalls of 500). isDue is false for a plan whose owner's USDC
@@ -159,7 +164,20 @@ export async function runRecurring(args: {
   for (let from = 1; from <= count; from += 500) {
     const ids = Array.from({ length: Math.min(500, count - from + 1) }, (_, i) => BigInt(from + i))
     const due = await client.multicall({ contracts: ids.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'isDue', args: [id] }) as const), allowFailure: true })
-    ids.forEach((id, i) => { if (due[i].status === 'success' && due[i].result) jobs.push({ kind: 'plan', id: String(id), functionName: 'buyPlan', args: [id, 0n] }) })
+    const dueIds = ids.filter((_, i) => due[i].status === 'success' && due[i].result)
+    // Owner and current period of each due plan, for the history log.
+    const info = dueIds.length ? await client.multicall({ contracts: dueIds.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] }) as const), allowFailure: true }) : []
+    dueIds.forEach((id, i) => {
+      const r = info[i]
+      let log: Job['log']
+      try {
+        if (r?.status === 'success') {
+          const [owner, start, , , , period] = r.result
+          log = { key: planKey(id), account: owner, periodStart: start + Math.floor((args.now - start) / period) * period }
+        }
+      } catch { /* no history for this one; the buy itself is unaffected */ }
+      jobs.push({ kind: 'plan', id: String(id), functionName: 'buyPlan', args: [id, 0n], log })
+    })
   }
 
   // Spend permissions: drop ended or revoked ones, then run those whose current period hasn't been spent.
@@ -189,8 +207,13 @@ export async function runRecurring(args: {
       const balance = reads[3 * i + 2]
       if (p.start > args.now || period?.status !== 'success') return
       if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) return // can't buy: no simulation
-      const spent = (period.result as { spend: bigint }).spend
-      if (spent < p.allowance) jobs.push({ kind: 'permission', id: keyOf(item.permission), functionName: 'buyWithPermission', args: [p, item.signature, 0n] })
+      const { spend: spent, start: periodStart } = period.result as { spend: bigint; start: number }
+      if (spent < p.allowance) {
+        jobs.push({
+          kind: 'permission', id: keyOf(item.permission), functionName: 'buyWithPermission', args: [p, item.signature, 0n],
+          log: { key: permissionKey(p), account: p.account, periodStart: Number(periodStart) },
+        })
+      }
     })
     if (report.pruned > 0) await args.store.write(PERMISSIONS_KEY, { items: keep } satisfies Doc)
   }
@@ -221,6 +244,7 @@ export async function runRecurring(args: {
       report.sent.push({ kind: job.kind, id: job.id, hash })
     } catch (e) {
       report.skipped.push({ kind: job.kind, id: job.id, why: why(e) })
+      if (job.log) report.attempts.push({ ...job.log, reason: why(e) })
     }
   }
   return report
