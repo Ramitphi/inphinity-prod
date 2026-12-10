@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {RecurringBuy, ISpendPermissionManager, IIndexLens} from "../RecurringBuy.sol";
 
@@ -104,7 +104,7 @@ contract RecurringBuyTest is Test {
     function _plan(uint256 amount, uint32 period, uint16 cap) internal returns (uint256 id) {
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        id = rb.createPlan(MAG7, amount, period, 0, uint40(block.timestamp + 365 days), cap);
+        id = rb.createPlan(MAG7, amount, period, 0, uint40(block.timestamp + 365 days), cap, address(0));
         vm.stopPrank();
     }
 
@@ -249,7 +249,7 @@ contract RecurringBuyTest is Test {
         assertEq(rb.openPlans(user), 5);
         vm.prank(user);
         vm.expectRevert(RecurringBuy.TooManyPlans.selector);
-        rb.createPlan(MAG7, 5e6, WEEK, 0, uint40(block.timestamp + 30 days), 300);
+        rb.createPlan(MAG7, 5e6, WEEK, 0, uint40(block.timestamp + 30 days), 300, address(0));
         vm.prank(user);
         rb.cancelPlan(first);
         assertEq(rb.openPlans(user), 4);
@@ -260,7 +260,7 @@ contract RecurringBuyTest is Test {
     function test_planEnds() public {
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp + 2 * WEEK), 300);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp + 2 * WEEK), 300, address(0));
         vm.stopPrank();
         rb.buyPlan(id, 0);
         vm.warp(block.timestamp + WEEK);
@@ -273,7 +273,7 @@ contract RecurringBuyTest is Test {
     function test_futureStart() public {
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, uint40(block.timestamp + 2 days), uint40(block.timestamp + 365 days), 300);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, uint40(block.timestamp + 2 days), uint40(block.timestamp + 365 days), 300, address(0));
         vm.stopPrank();
         vm.expectRevert(RecurringBuy.NotDue.selector);
         rb.buyPlan(id, 0);
@@ -285,15 +285,15 @@ contract RecurringBuyTest is Test {
         vm.startPrank(user);
         uint40 end = uint40(block.timestamp + 30 days);
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 4.99e6, WEEK, 0, end, 300); // under the 5 USDC minimum
+        rb.createPlan(MAG7, 4.99e6, WEEK, 0, end, 300, address(0)); // under the 5 USDC minimum
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 25e6, 1 hours, 0, end, 300); // shorter than a day
+        rb.createPlan(MAG7, 25e6, 1 hours, 0, end, 300, address(0)); // shorter than a day
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 25e6, WEEK, 0, end, 1_001); // cap above 10%
+        rb.createPlan(MAG7, 25e6, WEEK, 0, end, 1_001, address(0)); // cap above 10%
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp), 300); // ends before it starts
+        rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp), 300, address(0)); // ends before it starts
         vm.expectRevert();
-        rb.createPlan(USDC, 25e6, WEEK, 0, end, 300); // not a Bankr index
+        rb.createPlan(USDC, 25e6, WEEK, 0, end, 300, address(0)); // not a Bankr index
         vm.stopPrank();
     }
 
@@ -302,6 +302,56 @@ contract RecurringBuyTest is Test {
         router.setReenter(true);
         vm.expectRevert(RecurringBuy.Reentered.selector);
         rb.buyPlan(id, 0);
+    }
+
+    // ── Executor window and isDue (QuillShield review, DECISIONS §50) ───────────────────────────────────────────────
+
+    function test_executorWindow_onlyKeeperOrOwnerEarly_thenAnyone() public {
+        address stranger = makeAddr("stranger");
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp + 365 days), 300, keeper);
+        vm.stopPrank();
+
+        // Start of the period: a third party can't pick the moment.
+        vm.prank(stranger);
+        vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
+        rb.buyPlan(id, 0);
+        vm.prank(keeper);
+        rb.buyPlan(id, 0);
+
+        // Next period: the owner may always trigger its own buy.
+        vm.warp(block.timestamp + WEEK);
+        vm.prank(user);
+        rb.buyPlan(id, 0);
+
+        // A period the keeper missed: after the window anyone may run it, so buys don't depend on the keeper.
+        vm.warp(block.timestamp + WEEK + rb.EXECUTOR_WINDOW() - 1);
+        vm.prank(stranger);
+        vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
+        rb.buyPlan(id, 0);
+        vm.warp(block.timestamp + 1);
+        vm.prank(stranger);
+        rb.buyPlan(id, 0);
+        assertEq(IERC20(USDC).balanceOf(user), 925e6);
+    }
+
+    function test_isDue_needsBalanceAndApproval() public {
+        uint256 id = _plan(25e6, WEEK, 300);
+        assertTrue(rb.isDue(id));
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), 24e6);
+        assertFalse(rb.isDue(id)); // approval below one buy
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
+        vm.prank(user);
+        IERC20(USDC).transfer(keeper, 980e6);
+        assertFalse(rb.isDue(id)); // balance below one buy
+        // A plan created with no USDC and no approval (spam) is never due, so keepers don't spend time on it.
+        address spammer = makeAddr("spammer");
+        vm.prank(spammer);
+        uint256 empty = rb.createPlan(MAG7, 5e6, 1 days, 0, uint40(block.timestamp + 365 days), 300, address(0));
+        assertFalse(rb.isDue(empty));
     }
 
     // ── Spend permissions (real Coinbase Smart Wallet + real Spend Permission Manager on the fork) ───────────────
@@ -328,7 +378,7 @@ contract RecurringBuyTest is Test {
             start: uint48(block.timestamp),
             end: uint48(block.timestamp + 365 days),
             salt: 1,
-            extraData: abi.encode(index, cap)
+            extraData: abi.encode(index, cap, address(0))
         });
     }
 
@@ -426,5 +476,31 @@ contract RecurringBuyTest is Test {
         ISpendPermissionManager.SpendPermission memory looser = _permission(wallet, MAG7, 1_000);
         vm.expectRevert();
         rb.buyWithPermission(looser, sig, 0);
+    }
+
+    function test_permission_executorWindow_andManagerHash() public {
+        address wallet = _wallet();
+        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
+        p.extraData = abi.encode(MAG7, uint16(300), keeper);
+        vm.prank(wallet);
+        ISpendPermissionManagerFull(SPM).approve(p);
+
+        vm.prank(makeAddr("stranger"));
+        vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
+        rb.buyWithPermission(p, "", 0);
+
+        // The event carries the manager's own hash, so a buy can be matched to the wallet's approve and revoke.
+        vm.recordLogs();
+        vm.prank(keeper);
+        rb.buyWithPermission(p, "", 0);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool seen;
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter != address(rb) || logs[i].topics[0] != RecurringBuy.RecurringBought.selector) continue;
+            (bytes32 hash,,) = abi.decode(logs[i].data, (bytes32, uint256, uint256));
+            assertEq(hash, ISpendPermissionManagerFull(SPM).getHash(p));
+            seen = true;
+        }
+        assertTrue(seen);
     }
 }

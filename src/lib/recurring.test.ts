@@ -1,9 +1,9 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
-import type { Address, Hex, PublicClient } from 'viem'
+import { encodeAbiParameters, type Address, type Hex, type PublicClient } from 'viem'
 import { BANKR } from './bankr'
 import { decodePlanExtra, defaultMaxCostBps, encodePlanExtra, newPermission, permissionFromJson, permissionToJson } from './recurring'
-import { MAX_PER_ACCOUNT, PERMISSIONS_KEY, checkPermission, runRecurring, savePermission } from './recurring-server'
+import { MAX_PER_ACCOUNT, PERMISSIONS_KEY, SMART_WALLET_FACTORIES, UNDEPLOYED_TTL_S, checkPermission, erc6492Factory, runRecurring, savePermission } from './recurring-server'
 import { memoryStore } from './store'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
@@ -19,7 +19,7 @@ function client(over: Partial<Record<string, unknown>> = {}): PublicClient {
   return {
     getCode: () => Promise.resolve('0x6001'),
     verifyTypedData: () => Promise.resolve(true),
-    readContract: () => Promise.resolve(0n),
+    readContract: ({ functionName }: { functionName: string }) => Promise.resolve(functionName === 'balanceOf' ? 1_000_000_000n : 0n),
     multicall: () => Promise.resolve([]),
     simulateContract: () => Promise.resolve({ request: {} }),
     ...over,
@@ -27,9 +27,11 @@ function client(over: Partial<Record<string, unknown>> = {}): PublicClient {
 }
 
 describe('plan terms', () => {
-  test('extraData round-trips the index and the cap', () => {
+  test('extraData round-trips the index, the cap and the executor', () => {
     const x = decodePlanExtra(encodePlanExtra(MAG7, 300))
-    expect([x.index.toLowerCase(), x.maxCostBps]).toEqual([MAG7, 300])
+    expect([x.index.toLowerCase(), x.maxCostBps, x.executor]).toEqual([MAG7, 300, '0x0000000000000000000000000000000000000000'])
+    const keeper = '0x000000000000000000000000000000000000b0b0'
+    expect(decodePlanExtra(encodePlanExtra(MAG7, 250, keeper)).executor.toLowerCase()).toBe(keeper)
   })
   test('a new permission is USDC, one buy per period, for a year', () => {
     const p = perm({ frequency: 'daily' })
@@ -71,10 +73,22 @@ describe('savePermission', () => {
     expect(await savePermission({ store, client: client({ verifyTypedData: () => Promise.resolve(false) }), spender: RB, body: body(), now: NOW })).toMatchObject({ ok: false, status: 400 })
     expect(store.data[PERMISSIONS_KEY]).toBeUndefined()
   })
-  test('accepts an undeployed smart wallet with an ERC-6492 signature', async () => {
-    const sig = `0x00${'6492'.repeat(16)}` as Hex
+  const sig6492 = (factory: Address) =>
+    `${encodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], [factory, '0x1234', '0x5678'])}${'6492'.repeat(16)}` as Hex
+  test('accepts an undeployed Coinbase Smart Wallet with an ERC-6492 signature', async () => {
+    const sig = sig6492(SMART_WALLET_FACTORIES[0] as Address)
+    expect(erc6492Factory(sig)?.toLowerCase()).toBe(SMART_WALLET_FACTORIES[0].toLowerCase())
     const r = await savePermission({ store: memoryStore(), client: client({ getCode: () => Promise.resolve(undefined) }), spender: RB, body: { ...body(), signature: sig }, now: NOW })
     expect(r).toEqual({ ok: true })
+  })
+  test('refuses an undeployed wallet from any other factory (free spam wallets)', async () => {
+    const sig = sig6492('0x00000000000000000000000000000000deadbeef')
+    const r = await savePermission({ store: memoryStore(), client: client({ getCode: () => Promise.resolve(undefined) }), spender: RB, body: { ...body(), signature: sig }, now: NOW })
+    expect(r).toMatchObject({ ok: false, status: 400 })
+  })
+  test('refuses a wallet that cannot pay the first buy', async () => {
+    const r = await savePermission({ store: memoryStore(), client: client({ readContract: () => Promise.resolve(24_999_999n) }), spender: RB, body: body(), now: NOW })
+    expect(r).toMatchObject({ ok: false, status: 400 })
   })
   test('caps plans per wallet', async () => {
     const store = memoryStore()
@@ -94,6 +108,7 @@ describe('runRecurring', () => {
       multicall: ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => Promise.resolve(contracts.map((x) => {
         if (x.functionName === 'isDue') return { status: 'success', result: x.args[0] === 1n }
         if (x.functionName === 'isRevoked') return { status: 'success', result: (x.args[0] as { salt: bigint }).salt === 2n }
+        if (x.functionName === 'balanceOf') return { status: 'success', result: 1_000_000_000n }
         return { status: 'success', result: { start: NOW, end: NOW + 604_800, spend: 0n } }
       })),
       simulateContract: ({ functionName }: { functionName: string }) => functionName === 'buyPlan'
@@ -117,5 +132,34 @@ describe('runRecurring', () => {
     })
     expect(report.sent).toEqual([])
     expect(report.skipped).toEqual([{ kind: 'plan', id: '1', why: 'dry run: would buy' }])
+  })
+  test('skips unfunded permissions, prunes week-old undeployed wallets, keeps a time budget and rotates', async () => {
+    const funded = perm({ salt: 1n, account: '0x0000000000000000000000000000000000000001' })
+    const empty = perm({ salt: 2n, account: '0x0000000000000000000000000000000000000002' })
+    const ghost = perm({ salt: 3n, account: '0x0000000000000000000000000000000000000003' })
+    const at = (p: typeof funded, created: number) => ({ permission: permissionToJson(p), signature: '0x12', createdAt: new Date(created * 1000).toISOString() })
+    const store = memoryStore({ [PERMISSIONS_KEY]: { items: [at(funded, NOW), at(empty, NOW), at(ghost, NOW - UNDEPLOYED_TTL_S - 1)] } })
+    const simulated: string[] = []
+    let t = 0
+    const c = client({
+      readContract: () => Promise.resolve(4n), // planCount
+      getCode: ({ address }: { address: Address }) => Promise.resolve(address === ghost.account ? undefined : '0x6001'),
+      multicall: ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => Promise.resolve(contracts.map((x) => {
+        if (x.functionName === 'isDue') return { status: 'success', result: true }
+        if (x.functionName === 'isRevoked') return { status: 'success', result: false }
+        if (x.functionName === 'balanceOf') return { status: 'success', result: x.args[0] === empty.account ? 0n : 1_000_000_000n }
+        return { status: 'success', result: { start: NOW, end: NOW + 604_800, spend: 0n } }
+      })),
+      simulateContract: ({ functionName, args }: { functionName: string; args: unknown[] }) => {
+        simulated.push(functionName === 'buyPlan' ? `plan ${String(args[0])}` : 'permission'); t += 40_000
+        return Promise.reject(new Error('x'))
+      },
+    })
+    const report = await runRecurring({ client: c, wallet: null, store, spender: RB, now: NOW + 900, budgetMs: 90_000, clock: () => t })
+    expect(report.pruned).toBe(1) // the week-old undeployed wallet
+    expect(report.due).toBe(5) // 4 plans and the funded permission; the empty wallet is never simulated
+    expect(simulated).toHaveLength(3) // 40 s each against a 90 s budget
+    expect(simulated[0]).toBe(`plan ${BigInt(Math.floor((NOW + 900) / 900) % 5 + 1)}`) // rotated start
+    expect(report.skipped.filter((x) => x.why === 'run limit; next run')).toHaveLength(2)
   })
 })

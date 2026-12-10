@@ -35,12 +35,19 @@ export type SpendPermission = {
   salt: bigint; extraData: Hex
 }
 
-export const encodePlanExtra = (index: Address, maxCostBps: number): Hex =>
-  encodeAbiParameters([{ type: 'address' }, { type: 'uint16' }], [index, maxCostBps])
+const PLAN_EXTRA = [{ type: 'address' }, { type: 'uint16' }, { type: 'address' }] as const
+const NO_EXECUTOR = '0x0000000000000000000000000000000000000000' as Address
 
-export function decodePlanExtra(extra: Hex): { index: Address; maxCostBps: number } {
-  const [index, maxCostBps] = decodeAbiParameters([{ type: 'address' }, { type: 'uint16' }], extra)
-  return { index, maxCostBps }
+/**
+ * A spend permission's `extraData`: the index, the cost cap and the executor (the keeper that gets the first
+ * `EXECUTOR_WINDOW` of each period, or zero for anyone), all signed by the wallet. DECISIONS §50.
+ */
+export const encodePlanExtra = (index: Address, maxCostBps: number, executor: Address | null = null): Hex =>
+  encodeAbiParameters(PLAN_EXTRA, [index, maxCostBps, executor ?? NO_EXECUTOR])
+
+export function decodePlanExtra(extra: Hex): { index: Address; maxCostBps: number; executor: Address } {
+  const [index, maxCostBps, executor] = decodeAbiParameters(PLAN_EXTRA, extra)
+  return { index, maxCostBps, executor }
 }
 
 /** EIP-712 typed data the wallet signs for a spend permission (Coinbase's Spend Permission Manager, version 1). */
@@ -60,13 +67,13 @@ export const spendPermissionTypedData = (p: SpendPermission, chainId: number) =>
 /** A new spend permission for a plan. `spender` is the RecurringBuy deployment. */
 export function newPermission(args: {
   account: Address; spender: Address; index: Address; amount: bigint; frequency: Frequency; maxCostBps: number
-  now: number; years?: number; salt?: bigint
+  now: number; years?: number; salt?: bigint; executor?: Address | null
 }): SpendPermission {
   const start = Math.floor(args.now)
   return {
     account: args.account, spender: args.spender, token: BANKR.usdc, allowance: args.amount,
     period: FREQUENCIES[args.frequency].seconds, start, end: start + Math.round((args.years ?? 1) * 365 * 86_400),
-    salt: args.salt ?? BigInt(start), extraData: encodePlanExtra(args.index, args.maxCostBps),
+    salt: args.salt ?? BigInt(start), extraData: encodePlanExtra(args.index, args.maxCostBps, args.executor),
   }
 }
 
@@ -86,23 +93,31 @@ const PERMISSION = '(address account, address spender, address token, uint160 al
  */
 export const RECURRING_BUY: Address | null = null
 
+/**
+ * The keeper's address (the wallet of RECURRING_KEEPER_KEY, gas only). New plans name it as their executor, so for the
+ * first two hours of each period only it or the owner can trigger the buy (DECISIONS §50). Null = no executor: anyone,
+ * any time. The browser can override it with VITE_RECURRING_KEEPER.
+ */
+export const RECURRING_KEEPER: Address | null = null
+
 export const RECURRING_ABI = parseAbi([
-  'function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps) returns (uint256 id)',
+  'function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps, address executor) returns (uint256 id)',
   'function cancelPlan(uint256 id)',
   'function isDue(uint256 id) view returns (bool)',
   'function buyPlan(uint256 id, uint256 minShares) returns (uint256 shares)',
   `function buyWithPermission(${PERMISSION} p, bytes signature, uint256 minShares) returns (uint256 shares)`,
   'function navFloor(address index, uint256 usdcIn, uint16 maxCostBps) view returns (uint256)',
   'function planCount() view returns (uint256)',
-  'function plans(uint256) view returns (address owner, uint40 start, uint40 end, uint16 maxCostBps, address index, uint32 period, uint32 nextWindow, bool cancelled, uint256 amount)',
-  'event PlanCreated(uint256 indexed id, address indexed owner, address indexed index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps)',
+  'function plans(uint256) view returns (address owner, uint40 start, uint40 end, uint16 maxCostBps, address index, uint32 period, uint32 nextWindow, bool cancelled, uint256 amount, address executor)',
+  'event PlanCreated(uint256 indexed id, address indexed owner, address indexed index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps, address executor)',
   'event PlanCancelled(uint256 indexed id, address indexed owner)',
   'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut)',
   'error NotIndex()', 'error BadPlan()', 'error NotOwner()', 'error NotDue()', 'error PlanEnded()', 'error NavUnavailable()',
   'error TooLittleOut(uint256 got, uint256 floor)', 'error Reentered()', 'error TooManyPlans()',
   'error NotDelivered(uint256 received, uint256 floor)', 'error UsdcMismatch(uint256 spent, uint256 expected)',
-  'error Leftover(uint256 amount)',
+  'error Leftover(uint256 amount)', 'error ExecutorOnly()',
   'function openPlans(address) view returns (uint256)',
+  'function EXECUTOR_WINDOW() view returns (uint32)',
 ])
 
 export const SPEND_PERMISSION_ABI = parseAbi([

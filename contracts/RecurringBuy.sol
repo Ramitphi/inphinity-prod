@@ -21,6 +21,7 @@ interface ISpendPermissionManager {
     function approveWithSignature(SpendPermission calldata p, bytes calldata signature) external returns (bool);
     function spend(SpendPermission calldata p, uint160 value) external;
     function isApproved(SpendPermission calldata p) external view returns (bool);
+    function getHash(SpendPermission calldata p) external view returns (bytes32);
 }
 
 struct PoolKey {
@@ -55,14 +56,17 @@ interface IUniversalRouter {
 ///
 /// Two ways to fund a plan:
 /// - **Spend permission** (Coinbase Smart Wallet / Base Account): the user signs a spend permission whose spender is
-///   this contract, `allowance` USDC per `period`. `extraData` is `abi.encode(index, maxCostBps)`, so the index and the
-///   cost cap are part of what the user signed. The wallet's Spend Permission Manager enforces the amount, the period,
+///   this contract, `allowance` USDC per `period`. `extraData` is `abi.encode(index, maxCostBps, executor)`, so the
+///   index, the cost cap and the executor are part of what the user signed. The wallet's Spend Permission Manager enforces the amount, the period,
 ///   the end date and the user's revoke. This contract stores nothing for these plans.
 /// - **Approval** (any wallet): the user approves USDC to this contract and calls `createPlan`. This contract
 ///   enforces one buy per period, the end date and `cancelPlan`.
 ///
 /// Anyone may trigger a due buy: there is no owner, no admin, no upgrade and no fee. Whoever calls can only start a buy
-/// the user already set up, for the amount the user set, into the user's own wallet. The price floor comes from the
+/// the user already set up, for the amount the user set, into the user's own wallet. A plan may name an `executor` (the
+/// app's keeper): for the first `EXECUTOR_WINDOW` of each period only the executor or the owner may trigger, so a
+/// third party can't pick the moment of a buy that the keeper runs on time; after that anyone may, so buys still run if
+/// the keeper is down. A zero executor means anyone, any time. The price floor comes from the
 /// index's onchain NAV (Bankr's IndexLens) and the user's `maxCostBps`, so a caller can't make a buy fill badly. The
 /// contract holds USDC and index tokens only inside a single call.
 contract RecurringBuy {
@@ -85,6 +89,8 @@ contract RecurringBuy {
     uint256 public constant MIN_AMOUNT = 5e6;
     /// @notice Most open approval plans per wallet. Cancel one to free a slot (an ended plan counts until cancelled).
     uint256 public constant MAX_PLANS_PER_OWNER = 5;
+    /// @notice How long, from the start of each period, only the plan's executor or owner may trigger its buy.
+    uint32 public constant EXECUTOR_WINDOW = 2 hours;
 
     // Universal Router: V4_SWAP with SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL (same encoding as src/lib/bankr.ts).
     bytes private constant V4_SWAP = hex"10";
@@ -108,6 +114,7 @@ contract RecurringBuy {
         uint32 nextWindow; // the first period number that may still buy
         bool cancelled;
         uint256 amount;
+        address executor; // zero: anyone may trigger at any time
     }
 
     /// @notice Approval plans by id (ids start at 1).
@@ -124,10 +131,12 @@ contract RecurringBuy {
         uint32 period,
         uint40 start,
         uint40 end,
-        uint16 maxCostBps
+        uint16 maxCostBps,
+        address executor
     );
     event PlanCancelled(uint256 indexed id, address indexed owner);
-    /// @notice One recurring buy. `planId` is 0 for spend-permission plans; `permissionHash` is 0 for approval plans.
+    /// @notice One recurring buy. `planId` is 0 for spend-permission plans; `permissionHash` (the Spend Permission
+    /// Manager's own hash, `getHash`) is 0 for approval plans.
     event RecurringBought(
         address indexed account,
         address indexed index,
@@ -153,6 +162,8 @@ contract RecurringBuy {
     error Leftover(uint256 amount);
     error Reentered();
     error TooManyPlans();
+    /// @notice Early in a period only the plan's executor or owner may trigger its buy (`EXECUTOR_WINDOW`).
+    error ExecutorOnly();
 
     bool private transient locked;
 
@@ -166,11 +177,17 @@ contract RecurringBuy {
     // ── Approval plans ────────────────────────────────────────────────────────────────────────────────────────────
 
     /// @notice Buys `amount` USDC of `index` every `period` seconds from `start` until `end` (exclusive), pulling USDC
-    /// from the caller's approval to this contract. The first buy may happen from `start`.
-    function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps)
-        external
-        returns (uint256 id)
-    {
+    /// from the caller's approval to this contract. The first buy may happen from `start`. `executor` (usually the app's
+    /// keeper, or zero for anyone) gets the first `EXECUTOR_WINDOW` of each period to itself, shared with the owner.
+    function createPlan(
+        address index,
+        uint256 amount,
+        uint32 period,
+        uint40 start,
+        uint40 end,
+        uint16 maxCostBps,
+        address executor
+    ) external returns (uint256 id) {
         if (amount < MIN_AMOUNT || amount > type(uint128).max || period < MIN_PERIOD || maxCostBps > MAX_COST_BPS) {
             revert BadPlan();
         }
@@ -189,9 +206,10 @@ contract RecurringBuy {
             period: period,
             nextWindow: 0,
             cancelled: false,
-            amount: amount
+            amount: amount,
+            executor: executor
         });
-        emit PlanCreated(id, msg.sender, index, amount, period, start, end, maxCostBps);
+        emit PlanCreated(id, msg.sender, index, amount, period, start, end, maxCostBps, executor);
     }
 
     function cancelPlan(uint256 id) external {
@@ -203,11 +221,13 @@ contract RecurringBuy {
         emit PlanCancelled(id, msg.sender);
     }
 
-    /// @notice True when the plan can buy now (it may still fail on price, balance or a paused market).
+    /// @notice True when the plan can buy now: its period hasn't bought yet and the owner's USDC balance and approval
+    /// cover the buy (it may still fail on price or a paused market). Keepers use this to skip plans that can't buy.
     function isDue(uint256 id) public view returns (bool) {
         Plan storage p = plans[id];
         if (p.owner == address(0) || p.cancelled || block.timestamp < p.start || block.timestamp >= p.end) return false;
-        return (block.timestamp - p.start) / p.period >= p.nextWindow;
+        if ((block.timestamp - p.start) / p.period < p.nextWindow) return false;
+        return IERC20(USDC).balanceOf(p.owner) >= p.amount && IERC20(USDC).allowance(p.owner, address(this)) >= p.amount;
     }
 
     /// @notice Runs this period's buy for an approval plan. `minShares` is an extra floor on top of the NAV floor.
@@ -218,6 +238,7 @@ contract RecurringBuy {
         if (block.timestamp < p.start) revert NotDue();
         uint256 window = (block.timestamp - p.start) / p.period;
         if (window < p.nextWindow) revert NotDue();
+        _checkCaller(p.owner, p.executor, p.start, p.period);
         p.nextWindow = uint32(window + 1); // missed periods are skipped, never bought twice
 
         IERC20(USDC).safeTransferFrom(p.owner, address(this), p.amount);
@@ -237,14 +258,21 @@ contract RecurringBuy {
         if (p.spender != address(this) || p.token != USDC || p.allowance < MIN_AMOUNT || p.allowance > type(uint128).max) {
             revert BadPlan();
         }
-        (address index, uint16 maxCostBps) = abi.decode(p.extraData, (address, uint16));
+        (address index, uint16 maxCostBps, address executor) = abi.decode(p.extraData, (address, uint16, address));
         if (maxCostBps > MAX_COST_BPS || p.period < MIN_PERIOD) revert BadPlan();
+        if (block.timestamp >= p.start) _checkCaller(p.account, executor, p.start, p.period); // else the manager refuses
 
         if (!SPEND_PERMISSIONS.isApproved(p)) SPEND_PERMISSIONS.approveWithSignature(p, signature);
         // The manager enforces once per period, the end date and a revoke. The full allowance is one period's buy.
         SPEND_PERMISSIONS.spend(p, p.allowance);
         shares = _buyAndSend(p.account, index, p.allowance, maxCostBps, minShares);
-        emit RecurringBought(p.account, index, 0, keccak256(abi.encode(p)), p.allowance, shares);
+        emit RecurringBought(p.account, index, 0, SPEND_PERMISSIONS.getHash(p), p.allowance, shares);
+    }
+
+    /// @notice Early in each period (`EXECUTOR_WINDOW`), only the owner or the plan's executor may trigger the buy.
+    function _checkCaller(address owner, address executor, uint256 start, uint256 period) internal view {
+        if (executor == address(0) || msg.sender == executor || msg.sender == owner) return;
+        if ((block.timestamp - start) % period < EXECUTOR_WINDOW) revert ExecutorOnly();
     }
 
     // ── Buy ───────────────────────────────────────────────────────────────────────────────────────────────────────

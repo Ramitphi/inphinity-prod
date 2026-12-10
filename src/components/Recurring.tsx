@@ -7,7 +7,7 @@ import { BANKR, estimateMinBuy, type IndexDetail } from '../lib/bankr'
 import { EligibilityBox, gateFor, useEligibility } from '../lib/compliance'
 import { EXPLORER, bps, parse, units } from '../lib/format'
 import {
-  APPROVAL_PERIODS, MAX_PLANS_PER_WALLET, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
+  APPROVAL_PERIODS, MAX_PLANS_PER_WALLET, RECURRING_KEEPER, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
   decodePlanExtra, defaultMaxCostBps, frequencyOf, newPermission, permissionFromJson, permissionToJson, spendPermissionTypedData,
   type Frequency, type SpendPermission,
 } from '../lib/recurring'
@@ -21,6 +21,13 @@ export const RECURRING_ADDRESS: Address | null = (() => {
   const v = import.meta.env.VITE_RECURRING_ADDRESS?.trim()
   return v && isAddress(v) ? v : RECURRING_BUY
 })()
+
+/** The keeper new plans name as executor: VITE_RECURRING_KEEPER (staging) or RECURRING_KEEPER in src/lib/recurring.ts. */
+const KEEPER: Address | null = (() => {
+  const v = import.meta.env.VITE_RECURRING_KEEPER?.trim()
+  return v && isAddress(v) ? v : RECURRING_KEEPER
+})()
+const NO_EXECUTOR = '0x0000000000000000000000000000000000000000' as Address
 
 const ONE_YEAR = 365 * 86_400
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -78,7 +85,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   async function plan(a: bigint, fr: Frequency): Promise<StepDef[]> {
     const now = nowSec()
     if (smart) {
-      const p = newPermission({ account: address!, spender: rb!, index: d.address, amount: a, frequency: fr, maxCostBps: cap, now })
+      const p = newPermission({ account: address!, spender: rb!, index: d.address, amount: a, frequency: fr, maxCostBps: cap, now, executor: KEEPER })
       const signed = { signature: '0x' as Hex }
       return [
         {
@@ -108,7 +115,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
       id: 'create', title: `Set up ${units(a, 6)} USDC ${f.label.toLowerCase()}`, pending: 'Saving the plan',
       why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${d.symbol} ${f.label.toLowerCase()} for one year, at most ${bps(cap)} above NAV per buy. Cancel any time.`,
       run: async (phase) => {
-        const r = await tx.write({ address: rb!, abi: RECURRING_ABI, functionName: 'createPlan', args: [d.address, a, f.seconds, 0, now + ONE_YEAR, cap] }, phase)
+        const r = await tx.write({ address: rb!, abi: RECURRING_ABI, functionName: 'createPlan', args: [d.address, a, f.seconds, 0, now + ONE_YEAR, cap, KEEPER ?? NO_EXECUTOR] }, phase)
         saved.id = planIdFrom(r, rb!)
         return r
       },
@@ -249,11 +256,13 @@ function useRecurringRows() {
       plans.forEach((r, i) => {
         if (r.status !== 'success') return
         const [owner, start, end, , index, period, nextWindow, cancelled, amount] = r.result
-        if (owner.toLowerCase() !== me || cancelled || now >= end) return
+        if (owner.toLowerCase() !== me || cancelled) return
+        // An ended plan still holds one of the wallet's MAX_PLANS_PER_WALLET slots until it is cancelled, so it stays
+        // listed (inactive) with a Remove button instead of vanishing.
         const nextAt = start + nextWindow * period
         rows.push({
           key: `plan-${ids[i]}`, kind: 'plan', id: ids[i], index, amount, period, next: nextAt <= now ? 'now' : nextAt,
-          funded: Number(allowance / amount), active: true,
+          funded: Number(allowance / amount), active: now < end,
         })
       })
       type Stored = { items?: { permission: Parameters<typeof permissionFromJson>[0] }[] }
@@ -299,13 +308,15 @@ export function RecurringPlans({ symbolOf }: { symbolOf: (index: Address) => str
    */
   const cancel = (r: Row) => void flow.go(async () => {
     const steps: StepDef[] = [{
-      id: 'cancel', title: `Cancel ${symbolOf(r.index)} recurring buy`, pending: 'Cancelling',
-      why: r.kind === 'permission' ? 'Revokes the spend permission in your wallet. No more buys.' : 'Cancels the plan in the recurring-buy contract. No more buys.',
+      id: 'cancel', title: `${r.active ? 'Cancel' : 'Remove ended'} ${symbolOf(r.index)} recurring buy`, pending: r.active ? 'Cancelling' : 'Removing',
+      why: r.kind === 'permission' ? 'Revokes the spend permission in your wallet. No more buys.'
+        : r.active ? 'Cancels the plan in the recurring-buy contract. No more buys.'
+          : `This plan has ended. Removing it frees one of your ${MAX_PLANS_PER_WALLET} recurring-buy slots.`,
       run: (phase) => r.kind === 'permission'
         ? tx.write({ address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'revoke', args: [r.permission!] }, phase)
         : tx.write({ address: rb, abi: RECURRING_ABI, functionName: 'cancelPlan', args: [r.id!] }, phase),
     }]
-    const othersOpen = (rows.data ?? []).some((x) => x.kind === 'plan' && x.key !== r.key)
+    const othersOpen = (rows.data ?? []).some((x) => x.kind === 'plan' && x.active && x.key !== r.key)
     if (r.kind === 'plan' && !othersOpen) {
       const have = await tx.client!.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'allowance', args: [tx.address!, rb] })
       if (have > 0n) steps.push({
@@ -342,15 +353,15 @@ export function RecurringPlans({ symbolOf }: { symbolOf: (index: Address) => str
             {rows.data?.map((r) => {
               const f = frequencyOf(r.period)
               return (
-                <tr key={r.key} data-testid={`recurring-row-${r.kind}`}>
+                <tr key={r.key} data-testid={`recurring-row-${r.kind}`} className={r.active ? undefined : 'muted'}>
                   <td><Link to={`/index/${r.index}`} className="idx-sym">{symbolOf(r.index)}</Link></td>
                   <td className="r mono">{units(r.amount, 6)} USDC</td>
                   <td>{f ? FREQUENCIES[f].label : `${Math.round(r.period / 86_400)} days`}</td>
-                  <td>{r.next === 'now' ? 'due now' : new Date(r.next * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                  <td>{!r.active ? 'ended' : r.next === 'now' ? 'due now' : new Date(r.next * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                   <td className="hide-sm">{r.kind === 'permission' ? 'spend permission' : `approval · ${r.funded} buy${r.funded === 1 ? '' : 's'} left`}</td>
                   <td className="r">
-                    {r.kind === 'plan' && (r.funded ?? 0) < 3 && <button className="btn" disabled={flow.busy} onClick={() => topUp(r)}>Top up</button>}{' '}
-                    <button className="btn" disabled={flow.busy} data-testid="recurring-cancel" onClick={() => cancel(r)}>Cancel</button>
+                    {r.kind === 'plan' && r.active && (r.funded ?? 0) < 3 && <button className="btn" disabled={flow.busy} onClick={() => topUp(r)}>Top up</button>}{' '}
+                    <button className="btn" disabled={flow.busy} data-testid="recurring-cancel" onClick={() => cancel(r)}>{r.active ? 'Cancel' : 'Remove'}</button>
                   </td>
                 </tr>
               )

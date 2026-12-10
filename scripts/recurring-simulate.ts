@@ -71,10 +71,10 @@ try {
   check(false, 'an impossible minShares should revert')
 } catch { check(true, 'a minShares above what the pool gives reverts') }
 try {
-  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 0, now + 86_400, 300], stateOverride: [{ address: X, code }] })
+  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 0, now + 86_400, 300, keeper], stateOverride: [{ address: X, code }] })
   check(false, 'a fake index should be refused')
 } catch { check(true, 'createPlan refuses an address that is not a Bankr index') }
-const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, now + 86_400 * 30, 300], stateOverride: [{ address: X, code }] })
+const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, now + 86_400 * 30, 300, keeper], stateOverride: [{ address: X, code }] })
 check(real.result === 1n, 'createPlan accepts a real index (plan id 1)')
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed. Nothing was sent.')

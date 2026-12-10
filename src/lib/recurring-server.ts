@@ -7,7 +7,7 @@
  * that are due anyway, and spend the key's ETH.
  */
 import { Attribution } from 'ox/erc8021'
-import { getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
+import { decodeAbiParameters, erc20Abi, getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
 import { BANKR } from './bankr.js'
 import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
@@ -23,8 +23,28 @@ export const MAX_PER_ACCOUNT = 5
 export const MAX_TOTAL = 2_000
 /** Most buys one scheduler run sends; the rest wait for the next run. */
 export const MAX_SENDS_PER_RUN = 25
+/** Most buys one run simulates (each is an RPC round trip), so spam can't use up the run. */
+export const MAX_SIMULATIONS_PER_RUN = 120
+/** Stop starting new simulations after this long; the cron function may run 120 s (vercel.json). */
+export const RUN_BUDGET_MS = 90_000
+/** A stored permission whose smart wallet still isn't deployed after this long is dropped (a real first buy deploys it). */
+export const UNDEPLOYED_TTL_S = 7 * 86_400
 /** ERC-6492 suffix: a signature from a smart wallet that isn't deployed yet. */
 const ERC6492_MAGIC = '6492649264926492649264926492649264926492649264926492649264926492'
+/**
+ * Coinbase Smart Wallet factories (v1.1 and v1), the only ones accepted for a wallet that isn't deployed yet: any other
+ * factory lets anyone make unlimited free "wallets" to fill the store (QuillShield review, DECISIONS §50).
+ */
+export const SMART_WALLET_FACTORIES = ['0xBA5ED110eFDBa3D005bfC882d75358ACBbB85842', '0x0BA5ED0c6AA8c49038F819E587E2633c4A9F428a']
+
+/** The factory an ERC-6492 signature deploys the wallet with, or null if the signature isn't ERC-6492. */
+export function erc6492Factory(signature: Hex): Address | null {
+  if (!signature.toLowerCase().endsWith(ERC6492_MAGIC)) return null
+  try {
+    const [factory] = decodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], `0x${signature.slice(2, -64)}`)
+    return factory
+  } catch { return null }
+}
 
 export type PermissionJson = ReturnType<typeof permissionToJson>
 export type StoredPermission = { permission: PermissionJson; signature: Hex; createdAt: string }
@@ -76,9 +96,15 @@ export async function savePermission(args: {
   if (bad) return { ok: false, status: 400, error: `Bad permission: ${bad}.` }
 
   const code = await args.client.getCode({ address: p.account })
-  if ((!code || code === '0x') && !b.signature.toLowerCase().endsWith(ERC6492_MAGIC)) {
-    return { ok: false, status: 400, error: 'Spend permissions need a Coinbase Smart Wallet; other wallets use an approval plan.' }
+  if (!code || code === '0x') {
+    const factory = erc6492Factory(b.signature)
+    if (!factory || !SMART_WALLET_FACTORIES.some((f) => same(f, factory))) {
+      return { ok: false, status: 400, error: 'Spend permissions need a Coinbase Smart Wallet; other wallets use an approval plan.' }
+    }
   }
+  // The wallet must hold the first buy now: an empty wallet can't buy, and free empty wallets would fill the store.
+  const balance = await args.client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] })
+  if (balance < p.allowance) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
   const valid = await args.client.verifyTypedData({ address: p.account, ...spendPermissionTypedData(p, 8453), signature: b.signature })
     .catch(() => false)
   if (!valid) return { ok: false, status: 400, error: 'The signature does not match this permission.' }
@@ -115,19 +141,23 @@ const why = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string 
  */
 export async function runRecurring(args: {
   client: PublicClient; wallet: WalletClient | null; store: Store | null; spender: Address; now: number; builderCode?: string
+  budgetMs?: number; clock?: () => number
 }): Promise<RunReport> {
   const { client, wallet, spender } = args
+  const clock = args.clock ?? Date.now
+  const deadline = clock() + (args.budgetMs ?? RUN_BUDGET_MS)
   const report: RunReport = { plans: 0, permissions: 0, due: 0, sent: [], skipped: [], pruned: 0 }
   const keeper = wallet?.account?.address ?? spender // a dry run simulates from the contract's own address
   const dataSuffix = args.builderCode ? Attribution.toDataSuffix({ codes: [args.builderCode] }) : undefined
   type Job = { kind: 'plan' | 'permission'; id: string; functionName: 'buyPlan' | 'buyWithPermission'; args: readonly unknown[] }
   const jobs: Job[] = []
 
-  // Approval plans: every id, then isDue for each (one multicall).
+  // Approval plans: every id, then isDue for each (multicalls of 500). isDue is false for a plan whose owner's USDC
+  // balance or approval can't cover the buy, so empty spam plans never reach a simulation.
   const count = Number(await client.readContract({ address: spender, abi: RECURRING_ABI, functionName: 'planCount' }))
   report.plans = count
-  if (count > 0) {
-    const ids = Array.from({ length: count }, (_, i) => BigInt(i + 1))
+  for (let from = 1; from <= count; from += 500) {
+    const ids = Array.from({ length: Math.min(500, count - from + 1) }, (_, i) => BigInt(from + i))
     const due = await client.multicall({ contracts: ids.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'isDue', args: [id] }) as const), allowFailure: true })
     ids.forEach((id, i) => { if (due[i].status === 'success' && due[i].result) jobs.push({ kind: 'plan', id: String(id), functionName: 'buyPlan', args: [id, 0n] }) })
   }
@@ -141,17 +171,24 @@ export async function runRecurring(args: {
       contracts: perms.flatMap((p) => [
         { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isRevoked', args: [p] },
         { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'getCurrentPeriod', args: [p] },
+        { address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] },
       ] as const),
       allowFailure: true,
     }) : []
+    // Wallets that are still not deployed a week after saving: a real user's first buy deploys the wallet.
+    const old = perms.map((_, i) => args.now - Date.parse(doc.items[i].createdAt) / 1000 > UNDEPLOYED_TTL_S)
+    const codes = await Promise.all(perms.map((p, i) => (old[i] ? client.getCode({ address: p.account }).catch(() => '0x1') : Promise.resolve('0x1'))))
     const keep: StoredPermission[] = []
     doc.items.forEach((item, i) => {
       const p = perms[i]
-      const revoked = reads[2 * i]
-      if (p.end <= args.now || (revoked?.status === 'success' && revoked.result === true)) { report.pruned++; return }
+      const revoked = reads[3 * i]
+      const undeployed = !codes[i] || codes[i] === '0x'
+      if (p.end <= args.now || (revoked?.status === 'success' && revoked.result === true) || undeployed) { report.pruned++; return }
       keep.push(item)
-      const period = reads[2 * i + 1]
+      const period = reads[3 * i + 1]
+      const balance = reads[3 * i + 2]
       if (p.start > args.now || period?.status !== 'success') return
+      if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) return // can't buy: no simulation
       const spent = (period.result as { spend: bigint }).spend
       if (spent < p.allowance) jobs.push({ kind: 'permission', id: keyOf(item.permission), functionName: 'buyWithPermission', args: [p, item.signature, 0n] })
     })
@@ -159,8 +196,15 @@ export async function runRecurring(args: {
   }
 
   report.due = jobs.length
-  for (const job of jobs) {
-    if (report.sent.length >= MAX_SENDS_PER_RUN) { report.skipped.push({ kind: job.kind, id: job.id, why: 'run limit; next run' }); continue }
+  // Start at a different job each run (every 15 minutes), so a long queue can't starve the same plans every time.
+  const offset = jobs.length ? Math.floor(args.now / 900) % jobs.length : 0
+  const queue = [...jobs.slice(offset), ...jobs.slice(0, offset)]
+  let simulated = 0
+  for (const job of queue) {
+    if (report.sent.length >= MAX_SENDS_PER_RUN || simulated >= MAX_SIMULATIONS_PER_RUN || clock() > deadline) {
+      report.skipped.push({ kind: job.kind, id: job.id, why: 'run limit; next run' }); continue
+    }
+    simulated++
     try {
       // Free check first: a paused stock, a stale price, a missing approval or a cost above the cap all revert here.
       const { request } = await client.simulateContract({

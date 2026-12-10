@@ -2097,3 +2097,54 @@ keeper pay gas for $1 buys. (3) **At most 5 open approval plans per wallet**, en
 (`MAX_PLANS_PER_OWNER`, `openPlans`, `TooManyPlans`; cancelling frees a slot, cancelling twice is refused); stored
 spend permissions are capped at 5 per wallet too, and the scheduler keeps its 25-sends-per-run limit. A third-party
 review with QuillShield runs in a separate session.
+
+**Update, 10 Dec (asked by Ramit): fixes from the QuillShield review.** Ramit chose QuillAudits' free, open-source
+QuillShield skills (github.com/quillai-network/quillshield_skills) over the paid hosted scan (~$50). The 11 methods
+were applied by five reviewers to commit 8928bcc, then 91d0d27; every finding was checked against the code.
+No critical or high findings. What we measured and changed:
+
+1. **Sandwich by whoever triggers the buy (review #1): measured, then closed.** `scripts/recurring-sandwich.ts` runs,
+   in one eth_call on live Base, a large buy of the index, the victim's `buyPlan`, then a sell back
+   (`contracts/test/SandwichProbe.sol`, never deployed). Results (10 Dec, victim $100 and $1,000, cap 10%):
+
+   | Index | Push $1k | Push $10k | Push $50k | Attacker, $10k push |
+   |---|---|---|---|---|
+   | MAG7 (stocks) | −0.03% | −0.04% | −0.09% | −$105 |
+   | CHIP (tokens) | −0.02% | −0.01% | −0.28% | −$204 |
+   | AI12 (mixed) | −0.01% | −0.33% | −1.89% | −$153 |
+   | HEAT / BBULL / BNKRMAX / 3LON (tokens, mixed) | ≈ −0.2% | −1.6 to −2.2% | reverts | −$164 to −$401 |
+
+   The hook fills stock indexes at about NAV whatever the size, so there is nothing to take. On thin token indexes a
+   $10k push costs the victim about 2% but costs the attacker 1.6–4% in fees, so one sandwich loses money; it could
+   pay only by batching many large due buys behind one push. BASE7 reverted even untouched (the hook refused AERO's
+   price, 2.8% off its reference) and was not measured. **Options weighed:** (a) leave it (the cap bounds it);
+   (b) lower the default cap (rejected: token indexes cost 1.7–2.0% untouched, so fee + 0.5% would make their buys
+   fail); (c) **chosen: an executor window.** A plan names an `executor` (the app's keeper; `createPlan`'s new last
+   argument, and the third field of a spend permission's `extraData`). For the first `EXECUTOR_WINDOW` (2 h) of each
+   period only the executor or the owner may trigger (`ExecutorOnly`), so a third party can't choose the moment of a
+   buy the keeper runs on time; after that anyone may, so buys still run if the keeper is down. Zero = anyone, any
+   time. This also covers back-to-back buys at a period boundary (review #5): the new period opens in the window.
+2. **Keeper starvation by free spam plans (#2).** `isDue` now also needs the owner's USDC balance and approval to
+   cover the buy, so empty plans are never simulated. The scheduler reads `isDue` in multicalls of 500, starts at a
+   different job each run, and stops after 120 simulations or 90 s (the function may run 120 s).
+3. **Free fill-up of stored permissions (#3).** An undeployed wallet is accepted only with an ERC-6492 signature from
+   Coinbase's Smart Wallet factory (v1.1 `0xBA5E…5842`, v1 `0x0BA5…428a`); the wallet must hold the first buy's USDC
+   when saving; a permission whose wallet is still undeployed 7 days later is dropped (a real first buy deploys it);
+   permissions whose wallet can't cover the buy are not simulated. To check with a real Base Account on staging:
+   that its undeployed signature uses one of these factories.
+4. **Locked out after plans end (found in 91d0d27).** Ended plans hold a slot until cancelled but were hidden;
+   Portfolio now lists them as "ended" with **Remove** (`cancelPlan`, which accepts an ended plan).
+5. **Small:** the event's `permissionHash` is now the manager's own `getHash`, so a buy can be matched to the wallet's
+   approve and revoke.
+
+**Not changed, on purpose:** no minimum gap between buys (the window covers it without changing the plan's storage);
+a cap below the index fee is still accepted (the app always sets fee + 1.5%); no pause (by design, runbook below).
+The hosted QuillShield scan was not run.
+
+**If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: unset
+`RECURRING_KEEPER_KEY` in Vercel (the cron then only does dry runs); (2) hide the feature: unset
+`VITE_RECURRING_ADDRESS` / clear `RECURRING_BUY` and redeploy the app; (3) tell users, with steps: approval plans,
+cancel in Portfolio or set the USDC approval to the contract to 0 (any revoke tool); spend permissions, revoke in the
+wallet's settings or with Portfolio's Cancel; (4) after the executor window anyone can still trigger due
+buys, which stay bounded by each plan's amount, period and cost cap, so step 3 is what stops them; (5) fix, redeploy
+at a new address, set it, and have users set up again. Log each step in BUILD_LOG.
