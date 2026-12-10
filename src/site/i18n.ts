@@ -22,6 +22,12 @@ export const LOCALE: Record<Lang, { home: string; learn: string; stocks: string;
   id: { home: '/id', learn: '/id/belajar', stocks: '/id/saham-tokenisasi', indexes: '/id/indeks-saham', htmlLang: 'id', og: 'id_ID', name: 'Bahasa Indonesia', dates: 'id' },
 }
 
+/**
+ * The hreflang codes each language's pages answer for (DECISIONS §52). Brazilian Portuguese also stands for Portuguese
+ * in general (`pt`), so speakers in Portugal, Angola and Mozambique are matched to it rather than to English.
+ */
+export const HREFLANGS: Record<Lang, string[]> = { en: ['en'], es: ['es'], 'pt-BR': ['pt-BR', 'pt'], id: ['id'] }
+
 /** Each guide's slug, per language: lowercase ASCII words joined by hyphens. */
 const SLUGS: Record<Exclude<PageKey, 'landing' | 'learn'>, Record<Lang, string>> = {
   'what-is': { en: 'what-is-a-stock-index-token', es: 'que-es-un-token-de-indice-bursatil', 'pt-BR': 'o-que-e-um-token-de-indice-de-acoes', id: 'apa-itu-token-indeks-saham' },

@@ -65,6 +65,8 @@ describe('every page', () => {
         expect(h).toContain(`href="${pathOf(l, p.key as PageKey)}?lang=${l}" hreflang="${LOCALE[l].htmlLang}"`)
       }
       expect(h).toContain(`<link rel="alternate" hreflang="x-default" href="${canonicalOf(pathOf('en', p.key as PageKey))}">`)
+      // Portuguese speakers anywhere (Portugal, Angola, Mozambique) are matched to the Brazilian Portuguese page.
+      expect(h).toContain(`<link rel="alternate" hreflang="pt" href="${canonicalOf(pathOf('pt-BR', p.key as PageKey))}">`)
     })
     test(`${p.path}: the compliance line in its language`, () => {
       expect(h).toContain(UI[p.lang].legal)

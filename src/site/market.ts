@@ -7,7 +7,7 @@
  * index page links to.
  */
 import { basketBar, type SitePage } from './content.js'
-import { fmtDate, LANGS, LOCALE, pathOf, UI, type Lang } from './i18n.js'
+import { fmtDate, HREFLANGS, LANGS, LOCALE, pathOf, UI, type Lang } from './i18n.js'
 import type { Market, MarketIndex, MarketStock } from './market-data.js'
 import { MARKET_ES } from './market-text.es.js'
 import { MARKET_ID } from './market-text.id.js'
@@ -258,7 +258,7 @@ export function marketSitemap(market: Market): string {
   const lastmod = day(market.asOf)
   const urls = marketUrls(market).map((u) => {
     const links = [
-      ...u.alternates.map((a) => `<xhtml:link rel="alternate" hreflang="${LOCALE[a.lang].htmlLang}" href="${canonicalOf(a.path)}"/>`),
+      ...u.alternates.flatMap((a) => HREFLANGS[a.lang].map((h) => `<xhtml:link rel="alternate" hreflang="${h}" href="${canonicalOf(a.path)}"/>`)),
       `<xhtml:link rel="alternate" hreflang="x-default" href="${canonicalOf(u.alternates[0].path)}"/>`,
     ].join('')
     return `  <url><loc>${canonicalOf(u.path)}</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.6</priority>${links}</url>`

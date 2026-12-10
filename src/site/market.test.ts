@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { handle, MARKET_CACHE, resetMarketForTests, SITE_ASSETS } from '../../api/market'
 import type { EligibleComponent, IndexDetail, IndexSummary } from '../lib/bankr'
-import { LANGS, LOCALE, UI } from './i18n'
+import { HREFLANGS, LANGS, LOCALE, UI } from './i18n'
 import { list, MARKET_TEXT, marketPage, marketSitemap, marketUrls, renderMarket, routeOf, type MarketRoute } from './market'
 import { loadMarket, shortName, type Market } from './market-data'
 import { ALL_PAGES } from './pages'
@@ -98,7 +98,8 @@ describe('every page, every language', () => {
       expect(html.match(/<h1[\s>]/g)?.length).toBe(1)
       expect(html).toContain(`<html lang="${LOCALE[r.lang].htmlLang}">`)
       expect(html).toContain(`<link rel="canonical" href="https://www.inphinity.trade${p.path}">`)
-      expect(html.match(/<link rel="alternate" hreflang=/g)?.length).toBe(LANGS.length + 1)
+      expect(html.match(/<link rel="alternate" hreflang=/g)?.length).toBe(Object.values(HREFLANGS).flat().length + 1)
+      expect(html).toContain(`<link rel="alternate" hreflang="pt" href="https://www.inphinity.trade${LOCALE['pt-BR'][r.kind]}${r.slug ? `/${r.slug}` : ''}">`)
       expect(html).toContain(UI[r.lang].legal)
       expect(html).not.toMatch(/undefined|NaN|<script>alert|<img\b|<b>"X"/) // a hostile index name only ever appears escaped
       if (html.includes('Evil')) expect(html).toContain('Evil &lt;img src=x onerror=alert(1)&gt;')
