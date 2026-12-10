@@ -788,3 +788,13 @@ main.body:focus, main.body:focus-visible { outline: none; }
 .rec-hist > div { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-top: var(--rule-dash); }
 .rec-hist > div:first-child { border-top: 0; }
 .rec-hist .skip { font-weight: 700; }
+.rec-gone { margin-top: 12px; }
+.rec-gone summary { cursor: pointer; font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rec-card { padding: 10px 0; border-top: var(--rule); }
+.rec-card + .rec-card { border-top: var(--rule-dash); }
+.rec-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; font: 400 13px var(--mono); }
+.rec-line + .rec-line { margin-top: 6px; }
+.rec-card .rec-hist { margin-top: 8px; }
+
+.rec-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.rec-actions .btn { min-height: 36px; padding: 0 12px; }

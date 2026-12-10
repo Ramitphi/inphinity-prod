@@ -2164,3 +2164,13 @@ plan per period with a failed try: count and last reason). History keys are `pla
 being the Spend Permission Manager's `getHash` (equal to the EIP-712 digest computed off-chain, checked onchain on
 10 Dec). The keeper's simulation budget drops to 80 s to leave 20 s for receipts. Without `POSTGRES_URL` everything
 still runs; history is just empty.
+
+**Update, 10 Dec (asked by Ramit): managing recurring buys.** (1) **Cancel on the index page too:** the Recurring buy
+box lists the wallet's plans for that index (compact cards) with Cancel, Edit, Top up, Remove and history, above "Add
+another". (2) **Cancelled plans stay visible** in Portfolio under a folded "Cancelled (n)", with their history.
+(3) **Cancel says what stays:** "The tokens it already bought stay in your wallet." (4) **Edit:** amount and frequency
+in place. Options weighed: a contract `updatePlan` (rejected: a contract change for a UI convenience, and spend
+permissions can't be edited anyway, only revoked and re-signed) vs **stop + set up again in one flow** (chosen).
+Edit cancels first, so the 5-plan limit never blocks it, then sets up the new plan with the same index and price
+guard, starting at the old plan's next buy time, so a period that already bought isn't bought twice. Pause/skip was
+not built (it needs a contract change; decide before deploy).
