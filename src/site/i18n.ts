@@ -11,11 +11,15 @@ export const LANGS: Lang[] = ['en', 'es', 'pt-BR', 'id']
 /** Pages that exist in every language. */
 export type PageKey = 'landing' | 'learn' | 'what-is' | 'tokenized' | 'buy' | 'create' | 'redeem' | 'vs-etfs' | 'mag7'
 
-export const LOCALE: Record<Lang, { home: string; learn: string; htmlLang: string; og: string; name: string; dates: string }> = {
-  en: { home: '/', learn: '/learn', htmlLang: 'en', og: 'en_US', name: 'English', dates: 'en-GB' },
-  es: { home: '/es', learn: '/es/aprende', htmlLang: 'es', og: 'es_LA', name: 'Español', dates: 'es' },
-  'pt-BR': { home: '/pt-br', learn: '/pt-br/aprenda', htmlLang: 'pt-BR', og: 'pt_BR', name: 'Português', dates: 'pt-BR' },
-  id: { home: '/id', learn: '/id/belajar', htmlLang: 'id', og: 'id_ID', name: 'Bahasa Indonesia', dates: 'id' },
+/**
+ * Per language: where its pages live, and its codes. `stocks` and `indexes` are the server-rendered pages for each
+ * tokenized stock and each stock index (DECISIONS §53), kept apart from the app's own /stocks, /indexes and /index/0x….
+ */
+export const LOCALE: Record<Lang, { home: string; learn: string; stocks: string; indexes: string; htmlLang: string; og: string; name: string; dates: string }> = {
+  en: { home: '/', learn: '/learn', stocks: '/tokenized-stocks', indexes: '/stock-indexes', htmlLang: 'en', og: 'en_US', name: 'English', dates: 'en-GB' },
+  es: { home: '/es', learn: '/es/aprende', stocks: '/es/acciones-tokenizadas', indexes: '/es/indices-bursatiles', htmlLang: 'es', og: 'es_LA', name: 'Español', dates: 'es' },
+  'pt-BR': { home: '/pt-br', learn: '/pt-br/aprenda', stocks: '/pt-br/acoes-tokenizadas', indexes: '/pt-br/indices-de-acoes', htmlLang: 'pt-BR', og: 'pt_BR', name: 'Português', dates: 'pt-BR' },
+  id: { home: '/id', learn: '/id/belajar', stocks: '/id/saham-tokenisasi', indexes: '/id/indeks-saham', htmlLang: 'id', og: 'id_ID', name: 'Bahasa Indonesia', dates: 'id' },
 }
 
 /** Each guide's slug, per language: lowercase ASCII words joined by hyphens. */
@@ -66,6 +70,9 @@ export type UiText = {
   tryText: string
   browse: string
   build: string
+  /** Footer links to the stock and index lists (DECISIONS §53). */
+  allStocks: string
+  allIndexes: string
   /** Under calls to action that open the app, on pages not in English. */
   appNote?: string
   updated: string
@@ -79,7 +86,7 @@ export const UI: Record<Lang, UiText> = {
     skip: 'Skip to content', homeAria: 'Inphinity, home', how: 'How it works', learn: 'Learn', openApp: 'Open app',
     about: 'Build, buy and redeem index tokens of tokenized stocks on Base, from your own wallet.',
     product: 'Product', productLinks: ['Indexes', 'Create an index', 'Portfolio', 'Stocks', 'Analytics'],
-    allGuides: 'All guides', company: 'Inphinity', building: 'What we are building', faq: 'FAQ', disclosures: 'Disclosures',
+    allGuides: 'All guides', allStocks: 'Tokenized stocks', allIndexes: 'Stock indexes', company: 'Inphinity', building: 'What we are building', faq: 'FAQ', disclosures: 'Disclosures',
     legal: 'Not available to US persons · Not an offer or advice · Index tokens give no rights in the listed companies · Not affiliated with or endorsed by Coinbase, Base, Bankr or the companies · Tokenized stocks and index tokens can lose value.',
     languages: 'Language', keepReading: 'Keep reading', tryIt: 'Try it',
     tryText: 'Browse live stock indexes on Base, or build your own in one transaction.',
@@ -90,7 +97,7 @@ export const UI: Record<Lang, UiText> = {
     skip: 'Ir al contenido', homeAria: 'Inphinity, inicio', how: 'Cómo funciona', learn: 'Aprende', openApp: 'Abrir app',
     about: 'Crea, compra y canjea tokens de índice de acciones tokenizadas en Base, desde tu propia billetera.',
     product: 'Producto', productLinks: ['Índices', 'Crear un índice', 'Portafolio', 'Acciones', 'Analítica'],
-    allGuides: 'Todas las guías', company: 'Inphinity', building: 'Qué estamos construyendo', faq: 'Preguntas frecuentes', disclosures: 'Avisos legales',
+    allGuides: 'Todas las guías', allStocks: 'Acciones tokenizadas', allIndexes: 'Índices bursátiles', company: 'Inphinity', building: 'Qué estamos construyendo', faq: 'Preguntas frecuentes', disclosures: 'Avisos legales',
     legal: 'No disponible para personas estadounidenses · No es una oferta ni asesoramiento · Los tokens de índice no otorgan derechos sobre las empresas listadas · Sin afiliación ni respaldo de Coinbase, Base, Bankr ni las empresas · Las acciones tokenizadas y los tokens de índice pueden perder valor.',
     languages: 'Idioma', keepReading: 'Sigue leyendo', tryIt: 'Pruébalo',
     tryText: 'Explora índices bursátiles en vivo en Base, o crea el tuyo en una sola transacción.',
@@ -102,7 +109,7 @@ export const UI: Record<Lang, UiText> = {
     skip: 'Pular para o conteúdo', homeAria: 'Inphinity, início', how: 'Como funciona', learn: 'Aprenda', openApp: 'Abrir app',
     about: 'Crie, compre e resgate tokens de índice de ações tokenizadas na Base, direto da sua carteira.',
     product: 'Produto', productLinks: ['Índices', 'Criar um índice', 'Portfólio', 'Ações', 'Análises'],
-    allGuides: 'Todos os guias', company: 'Inphinity', building: 'O que estamos construindo', faq: 'Perguntas frequentes', disclosures: 'Avisos legais',
+    allGuides: 'Todos os guias', allStocks: 'Ações tokenizadas', allIndexes: 'Índices de ações', company: 'Inphinity', building: 'O que estamos construindo', faq: 'Perguntas frequentes', disclosures: 'Avisos legais',
     legal: 'Não disponível para pessoas dos EUA · Não é oferta nem recomendação · Tokens de índice não dão direitos sobre as empresas listadas · Sem afiliação nem endosso da Coinbase, Base, Bankr ou das empresas · Ações tokenizadas e tokens de índice podem perder valor.',
     languages: 'Idioma', keepReading: 'Continue lendo', tryIt: 'Experimente',
     tryText: 'Veja índices de ações ao vivo na Base, ou crie o seu em uma única transação.',
@@ -114,7 +121,7 @@ export const UI: Record<Lang, UiText> = {
     skip: 'Langsung ke konten', homeAria: 'Inphinity, beranda', how: 'Cara kerja', learn: 'Belajar', openApp: 'Buka aplikasi',
     about: 'Buat, beli, dan tukarkan token indeks dari saham tokenisasi di Base, langsung dari dompet Anda sendiri.',
     product: 'Produk', productLinks: ['Indeks', 'Buat indeks', 'Portofolio', 'Saham', 'Analitik'],
-    allGuides: 'Semua panduan', company: 'Inphinity', building: 'Apa yang kami bangun', faq: 'Tanya jawab', disclosures: 'Pengungkapan',
+    allGuides: 'Semua panduan', allStocks: 'Saham tokenisasi', allIndexes: 'Indeks saham', company: 'Inphinity', building: 'Apa yang kami bangun', faq: 'Tanya jawab', disclosures: 'Pengungkapan',
     legal: 'Tidak tersedia untuk US person (warga atau penduduk AS) · Bukan penawaran atau nasihat · Token indeks tidak memberi hak apa pun atas perusahaan yang tercantum · Tidak berafiliasi dengan atau didukung oleh Coinbase, Base, Bankr, maupun perusahaan-perusahaan tersebut · Saham tokenisasi dan token indeks dapat kehilangan nilai.',
     languages: 'Bahasa', keepReading: 'Baca juga', tryIt: 'Coba sekarang',
     tryText: 'Jelajahi indeks saham yang aktif di Base, atau buat indeks Anda sendiri dalam satu transaksi.',

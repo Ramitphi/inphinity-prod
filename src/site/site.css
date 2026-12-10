@@ -167,3 +167,25 @@ p { margin: 0 0 1em; }
 .s-langs { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 24px 0 0; color: var(--muted); }
 .s-langs a { color: var(--muted); }
 .s-langs a[aria-current] { color: var(--ink); font-weight: 500; text-decoration: none; }
+
+/* Stock and index pages (DECISIONS §53): facts on paper, compact data tables, chip links. */
+.s-read article ul.s-facts { padding-left: 0; margin: 8px 0 24px; border-top-color: var(--ink); }
+.s-read .s-facts li { border-bottom-color: #d6d6d6; margin: 0; }
+.s-read .s-facts span { color: var(--muted); }
+.s-read .s-facts b { color: var(--ink); overflow-wrap: anywhere; }
+.s-table-data { min-width: 0; }
+.s-table-data td.s-num, .s-table-data th.s-num { text-align: right; font-family: var(--mono); font-size: 14px; white-space: nowrap; }
+.s-table-data tbody th { width: auto; font-family: inherit; font-size: inherit; background: none; }
+.s-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0 !important; margin: 8px 0 24px; }
+.s-chips li { margin: 0 !important; }
+.s-chips a { display: inline-block; border: 1px solid var(--ink); padding: 6px 10px; font-family: var(--mono); font-size: 13px; text-decoration: none; color: var(--ink) !important; }
+.s-chips a:hover { background: var(--ink); color: var(--paper) !important; }
+.s-up { color: #0a7d32; } .s-down { color: #b3261e; }
+.s-muted { color: var(--muted); font-size: 13px; }
+/* Buttons inside reading pages keep their own colours (article links are blue). */
+.s-read article a.s-btn { color: var(--ink); text-decoration: none; }
+.s-read article a.s-btn-signal { color: var(--on-signal); }
+.s-read article a.s-btn-signal:hover { color: var(--paper); }
+/* A value inside a fact row is not a label: keep its own type and colour. */
+.s-facts b > span { font-family: inherit; font-size: inherit; text-transform: none; letter-spacing: 0; }
+.s-facts .s-up { color: #0a7d32; } .s-facts .s-down { color: #b3261e; }

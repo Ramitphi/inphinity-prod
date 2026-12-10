@@ -5,11 +5,11 @@
  * Coinbase, Base, Bankr or any company; no rights in the companies; not for US persons; not advice.
  */
 
-import type { Lang, PageKey } from './i18n'
+import type { Lang, PageKey } from './i18n.js'
 
 export type SitePage = {
-  /** Which page this is; its translations share the key (i18n.ts). */
-  key: PageKey
+  /** Which page this is; its translations share the key (i18n.ts). Stock and index pages are 'market' (market.ts). */
+  key: PageKey | 'market'
   lang: Lang
   /** URL path, no trailing slash ('/' for the landing page). */
   path: string
@@ -20,7 +20,12 @@ export type SitePage = {
   h1: string
   /** Short name for breadcrumbs and the footer. */
   short?: string
-  kind: 'landing' | 'hub' | 'article'
+  /** 'data': a stock or index page built from live data (DECISIONS §53). */
+  kind: 'landing' | 'hub' | 'article' | 'data'
+  /** Shown but kept out of search results (a thin index page). */
+  noindex?: boolean
+  /** Breadcrumbs after the home link, when they aren't Learn (market pages). */
+  crumbs?: { name: string; path: string }[]
   eyebrow?: string
   /** One or two sentences under the h1 (HTML). */
   lead?: string

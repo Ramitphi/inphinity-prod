@@ -3,9 +3,10 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { SITE_PATHS } from './src/site/i18n'
+import { routeOf } from './src/site/market'
 import { llmsFullTxt, llmsTxt } from './src/site/llms'
 import { ALL_PAGES } from './src/site/pages'
-import { outFile, renderPage, sitemap } from './src/site/render'
+import { outFile, renderPage, sitemap, sitemapIndex } from './src/site/render'
 
 /**
  * Dev server routing for the split site (DECISIONS §51, §52): `/`, `/learn/...` and their translations (`/es`, `/pt-br`,
@@ -23,6 +24,17 @@ function siteRoutes(): Plugin {
         const accept = req.headers.accept ?? ''
         if (req.method !== 'GET' || !accept.includes('text/html')) return next()
         const p = url.pathname.replace(/\/+$/, '') || '/'
+        if (routeOf(p)) {
+          // Stock and index pages (DECISIONS §53): the same handler Vercel runs, with live Bankr data.
+          const api = await server.ssrLoadModule('/api/market.ts') as typeof import('./api/market')
+          const r = routeOf(p)!
+          const q = new URLSearchParams({ kind: r.kind, lang: r.lang, ...(r.slug ? { slug: r.slug } : {}) })
+          const out = await api.GET(new Request(`http://localhost/api/market?${q}`))
+          const body = out.headers.get('content-type')?.includes('html') ? (await out.text()).replace(/<link rel="stylesheet" href="\/site\/site\.css">/, '').replace('/site/site.js', '/src/site/main.ts') : await out.text()
+          res.statusCode = out.status
+          res.setHeader('content-type', out.headers.get('content-type') ?? 'text/html')
+          return res.end(await server.transformIndexHtml(req.url ?? '/', body))
+        }
         if (SITE_PATHS.includes(p)) {
           // Loaded through Vite on each request, so edits to the copy show without a restart.
           const pages = await server.ssrLoadModule('/src/site/pages.ts') as typeof import('./src/site/pages')
@@ -47,7 +59,13 @@ function siteRoutes(): Plugin {
       for (const page of ALL_PAGES) {
         this.emitFile({ type: 'asset', fileName: outFile(page.path), source: renderPage(page, { js: `/${entry.fileName}`, css }) })
       }
-      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap() })
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemapIndex() })
+      this.emitFile({ type: 'asset', fileName: 'sitemap-pages.xml', source: sitemap() })
+      // Stable names for the server-rendered stock and index pages (api/market.ts), which can't know the hashed ones.
+      const cssSource = css.map((f) => { const a = bundle[f.slice(1)]; return a?.type === 'asset' ? String(a.source) : '' }).join('\n')
+      if (!cssSource) this.error('could not read the site stylesheet for site/site.css')
+      this.emitFile({ type: 'asset', fileName: 'site/site.css', source: cssSource })
+      this.emitFile({ type: 'asset', fileName: 'site/site.js', source: `import '/${entry.fileName}'\n` })
       this.emitFile({ type: 'asset', fileName: 'llms.txt', source: llmsTxt() })
       this.emitFile({ type: 'asset', fileName: 'llms-full.txt', source: llmsFullTxt() })
     },

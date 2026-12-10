@@ -57,7 +57,7 @@ and `docs/research/BASE_DOCS_MAP.md`.
     app. Use `inphinity.trade` in product copy, share links, metadata and posts.
   - **Staging: https://base.inphinity.trade.** Ship and check changes here first.
 - **Production check (standing rule from Ramit, 17 Nov 2026; hosts updated 23 Nov).** Always check both hosts: after a
-  merge to `main`, after a promotion, and when asked whether something works. Fetch `/` (the static landing page), `/indexes`, `/feed` and `/api/feed` on
+  merge to `main`, after a promotion, and when asked whether something works. Fetch `/` (the static landing page), `/indexes`, `/stock-indexes`, `/feed` and `/api/feed` on
   `https://www.inphinity.trade` and on `https://base.inphinity.trade`. Expect 200, and for the API, JSON with
   `"tagger"`. Also check that `https://inphinity.trade` answers 308 to www.
   - All three hosts are on the session's network allowlist. Vercel preview URLs (`*.vercel.app`) are not reachable
@@ -72,7 +72,10 @@ and `docs/research/BASE_DOCS_MAP.md`.
   `content.ts`, HTML in `render.ts`), written by `vite build`; the app's shell is `app.html` and its home is
   `/indexes`. Every page also exists in Spanish, Brazilian Portuguese and Indonesian (`content.es.ts`,
   `content.pt-br.ts`, `content.id.ts`; paths and interface words in `i18n.ts`): a change to the English copy goes into
-  every language in the same PR. `llms.txt` and `sitemap.xml` are generated from the same pages. Keep the compliance
+  every language in the same PR. `llms.txt` and `sitemap.xml` are generated from the same pages. The stock and index
+  pages (`/tokenized-stocks/...`, `/stock-indexes/...`, DECISIONS §53) are rendered on request by `api/market.ts` from
+  `src/site/market.ts` and `market-text*.ts`; run `bun test src/site` after changing them, and never publish an
+  index creator's own description. Keep the compliance
   lines in site copy, keep titles under 60 characters and descriptions at 70–160, and run `bun test src/site` after
   changing it.
 - **Server code on Vercel (`middleware.ts`, `api/`, `server/`):** Vercel converts these files one by one and runs them on Node

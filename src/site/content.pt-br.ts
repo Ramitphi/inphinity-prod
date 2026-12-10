@@ -4,8 +4,8 @@
  * endorsement by Coinbase, Base, Bankr or any company; no rights in the companies; not for US persons; not advice.
  */
 
-import { basketBar, learnHubBody, MAG7_PARTS, type SitePage } from './content'
-import { pathOf, UI } from './i18n'
+import { basketBar, learnHubBody, MAG7_PARTS, type SitePage } from './content.js'
+import { pathOf, UI } from './i18n.js'
 
 const UPDATED = '2026-12-10'
 

@@ -4,8 +4,8 @@
  * "saham tokenisasi", "token indeks", "dompet", and English words such as onchain, swap, redeem and rebalancing.
  */
 
-import { basketBar, learnHubBody, MAG7_PARTS, type SitePage } from './content'
-import { pathOf, UI } from './i18n'
+import { basketBar, learnHubBody, MAG7_PARTS, type SitePage } from './content.js'
+import { pathOf, UI } from './i18n.js'
 
 const UPDATED = '2026-12-10'
 

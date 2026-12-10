@@ -6,9 +6,9 @@
  *
  * Pure string templates, no DOM: the build, the dev server (vite.config.ts) and the tests all call these.
  */
-import type { SitePage } from './content'
-import { fmtDate, LOCALE, pathOf, UI } from './i18n'
-import { ALL_PAGES, alternatesOf, guidesOf, pageOf } from './pages'
+import type { SitePage } from './content.js'
+import { fmtDate, LOCALE, pathOf, UI } from './i18n.js'
+import { ALL_PAGES, alternatesOf, guidesOf, pageOf } from './pages.js'
 
 /** Canonical origin: the host that answers 200 (the apex 308-redirects here), so search engines see one URL. */
 export const CANONICAL = 'https://www.inphinity.trade'
@@ -27,6 +27,13 @@ export const esc = (s: string) =>
 const ld = (data: unknown) => JSON.stringify(data).replace(/</g, '\\u003c')
 
 export const canonicalOf = (path: string) => `${CANONICAL}${path === '/' ? '/' : path}`
+
+/** The trail under the home link: Learn (and the guide), or a market page's own. */
+function trail(p: SitePage): { name: string; path: string }[] {
+  if (p.crumbs) return p.crumbs
+  const learn = { name: UI[p.lang].learn, path: pathOf(p.lang, 'learn') }
+  return p.kind === 'article' ? [learn, { name: p.short ?? p.h1, path: p.path }] : [learn]
+}
 
 function structuredData(p: SitePage): unknown[] {
   const out: unknown[] = []
@@ -49,8 +56,7 @@ function structuredData(p: SitePage): unknown[] {
     })
   }
   if (p.kind !== 'landing') {
-    const crumbs = [{ name: 'Inphinity', path: pathOf(p.lang, 'landing') }, { name: UI[p.lang].learn, path: pathOf(p.lang, 'learn') }]
-    if (p.kind === 'article') crumbs.push({ name: p.h1, path: p.path })
+    const crumbs = [{ name: 'Inphinity', path: pathOf(p.lang, 'landing') }, ...trail(p)]
     out.push({
       '@context': 'https://schema.org', '@type': 'BreadcrumbList',
       itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: canonicalOf(c.path) })),
@@ -75,13 +81,12 @@ function structuredData(p: SitePage): unknown[] {
 
 export const stripTags = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
 
-function head(p: SitePage, assets: SiteAssets): string {
+function head(p: SitePage, assets: SiteAssets, alts: SitePage[]): string {
   const url = canonicalOf(p.path)
   const share = `${SHARE_ORIGIN}${p.path === '/' ? '/' : p.path}`
   const t = esc(p.title)
   const d = esc(p.description)
   const ui = UI[p.lang]
-  const alts = alternatesOf(p)
   const en = alts.find((a) => a.lang === 'en')
   const hreflang = [
     ...alts.map((a) => `<link rel="alternate" hreflang="${LOCALE[a.lang].htmlLang}" href="${canonicalOf(a.path)}">`),
@@ -94,7 +99,7 @@ function head(p: SitePage, assets: SiteAssets): string {
 <meta name="description" content="${d}">
 <link rel="canonical" href="${url}">
 ${hreflang}
-<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="robots" content="${p.noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'}">
 <meta property="og:type" content="${p.kind === 'article' ? 'article' : 'website'}">
 <meta property="og:site_name" content="Inphinity">
 <meta property="og:locale" content="${LOCALE[p.lang].og}">
@@ -143,13 +148,13 @@ function header(p: SitePage): string {
  * The footer: the internal links live here (Ramit, 10 Dec: in the footer, not cluttering the page). Three short
  * columns, the language links (this page in each language), then the compliance line every page carries.
  */
-export function footer(p: SitePage): string {
+export function footer(p: SitePage, alts: SitePage[] = alternatesOf(p)): string {
   const ui = UI[p.lang]
   const home = pathOf(p.lang, 'landing')
   const [indexes, create, portfolio, stocks, analytics] = ui.productLinks
   const col = (title: string, links: [string, string][]) =>
     `<div class="s-fcol"><div class="s-fh">${esc(title)}</div><ul>${links.map(([href, label]) => `<li><a href="${esc(href)}">${esc(label)}</a></li>`).join('')}</ul></div>`
-  const langs = alternatesOf(p).map((a) => {
+  const langs = alts.map((a) => {
     const l = LOCALE[a.lang]
     return a.lang === p.lang
       ? `<a href="${a.path}" hreflang="${l.htmlLang}" lang="${l.htmlLang}" aria-current="true">${esc(l.name)}</a>`
@@ -159,7 +164,7 @@ export function footer(p: SitePage): string {
 <div class="s-fgrid">
 <div class="s-fcol s-fabout"><a class="s-brand" href="${home}">Inphinity<i aria-hidden="true"></i></a><p>${esc(ui.about)}</p></div>
 ${col(ui.product, [['/indexes', indexes], ['/create', create], ['/portfolio', portfolio], ['/stocks', stocks], ['/analytics', analytics]])}
-${col(ui.learn, [[pathOf(p.lang, 'learn'), ui.allGuides], ...guidesOf(p.lang).map((l) => [l.path, l.short ?? l.h1] as [string, string])])}
+${col(ui.learn, [[pathOf(p.lang, 'learn'), ui.allGuides], [LOCALE[p.lang].stocks, ui.allStocks], [LOCALE[p.lang].indexes, ui.allIndexes], ...guidesOf(p.lang).map((l) => [l.path, l.short ?? l.h1] as [string, string])])}
 ${col(ui.company, [[`${home}#building`, ui.building], [`${home}#faq`, ui.faq], [X_URL, 'X / @inphinitytrade'], ['/disclosures', ui.disclosures]])}
 </div>
 <nav class="s-langs" aria-label="${esc(ui.languages)}">${langs.join('')}</nav>
@@ -168,7 +173,7 @@ ${col(ui.company, [[`${home}#building`, ui.building], [`${home}#faq`, ui.faq], [
 }
 
 function learnNav(p: SitePage): string {
-  if (p.kind !== 'article') return ''
+  if (p.kind !== 'article' && p.kind !== 'data') return ''
   const related = (p.related ?? []).map((path) => ALL_PAGES.find((x) => x.path === path)).filter((x): x is SitePage => !!x)
   if (!related.length) return ''
   return `<aside class="s-related" aria-label="${esc(UI[p.lang].keepReading)}"><div class="s-k">${esc(UI[p.lang].keepReading)}</div><ul>${related.map((r) => `<li><a href="${r.path}">${esc(r.h1)}</a></li>`).join('')}</ul></aside>`
@@ -176,8 +181,9 @@ function learnNav(p: SitePage): string {
 
 function crumbs(p: SitePage): string {
   if (p.kind === 'landing') return ''
-  const learn = UI[p.lang].learn
-  return `<nav class="s-crumbs" aria-label="Breadcrumb"><a href="${pathOf(p.lang, 'landing')}">Inphinity</a> / ${p.kind === 'article' ? `<a href="${pathOf(p.lang, 'learn')}">${esc(learn)}</a> / ` : ''}<span aria-current="page">${esc(p.kind === 'article' ? (p.short ?? p.h1) : learn)}</span></nav>`
+  const t = trail(p)
+  const links = t.slice(0, -1).map((c) => `<a href="${c.path}">${esc(c.name)}</a> / `).join('')
+  return `<nav class="s-crumbs" aria-label="Breadcrumb"><a href="${pathOf(p.lang, 'landing')}">Inphinity</a> / ${links}<span aria-current="page">${esc(t[t.length - 1].name)}</span></nav>`
 }
 
 function faqBlock(p: SitePage): string {
@@ -190,7 +196,7 @@ export function faqHtml(faq: NonNullable<SitePage['faq']>): string {
 }
 
 /** One whole page. */
-export function renderPage(p: SitePage, assets: SiteAssets): string {
+export function renderPage(p: SitePage, assets: SiteAssets, alts: SitePage[] = alternatesOf(p)): string {
   const ui = UI[p.lang]
   const article = p.kind === 'landing'
     ? p.body.replace('FAQ_PLACEHOLDER', p.faq ? faqHtml(p.faq) : '')
@@ -206,12 +212,12 @@ ${learnNav(p)}
 </main>`
   return `<!DOCTYPE html>
 <html lang="${LOCALE[p.lang].htmlLang}">
-${head(p, assets)}
+${head(p, assets, alts)}
 <body class="s-body">
 <a class="s-skip" href="#main">${esc(ui.skip)}</a>
 ${header(p)}
 ${article}
-${footer(p)}
+${footer(p, alts)}
 </body>
 </html>
 `
@@ -239,6 +245,19 @@ export function sitemap(appPaths: string[] = ['/indexes', '/create', '/stocks', 
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${[...site, ...app].join('\n')}
 </urlset>
+`
+}
+
+/**
+ * sitemap.xml: an index of the two sitemaps, the static pages (sitemap-pages.xml, written at build time) and the stock
+ * and index pages (sitemap-markets.xml, built from live data by api/market.ts; DECISIONS §53).
+ */
+export function sitemapIndex(): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>${CANONICAL}/sitemap-pages.xml</loc></sitemap>
+  <sitemap><loc>${CANONICAL}/sitemap-markets.xml</loc></sitemap>
+</sitemapindex>
 `
 }
 

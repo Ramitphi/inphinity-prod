@@ -19,13 +19,30 @@
     { "source": "/id", "destination": "/id/index.html" },
     { "source": "/id/belajar", "destination": "/id/belajar/index.html" },
     { "source": "/id/belajar/:slug", "destination": "/id/belajar/:slug/index.html" },
+    { "source": "/sitemap-markets.xml", "destination": "/api/market?kind=sitemap" },
+    { "source": "/tokenized-stocks", "destination": "/api/market?kind=stocks&lang=en" },
+    { "source": "/tokenized-stocks/:slug", "destination": "/api/market?kind=stocks&lang=en&slug=:slug" },
+    { "source": "/stock-indexes", "destination": "/api/market?kind=indexes&lang=en" },
+    { "source": "/stock-indexes/:slug", "destination": "/api/market?kind=indexes&lang=en&slug=:slug" },
+    { "source": "/es/acciones-tokenizadas", "destination": "/api/market?kind=stocks&lang=es" },
+    { "source": "/es/acciones-tokenizadas/:slug", "destination": "/api/market?kind=stocks&lang=es&slug=:slug" },
+    { "source": "/es/indices-bursatiles", "destination": "/api/market?kind=indexes&lang=es" },
+    { "source": "/es/indices-bursatiles/:slug", "destination": "/api/market?kind=indexes&lang=es&slug=:slug" },
+    { "source": "/pt-br/acoes-tokenizadas", "destination": "/api/market?kind=stocks&lang=pt-BR" },
+    { "source": "/pt-br/acoes-tokenizadas/:slug", "destination": "/api/market?kind=stocks&lang=pt-BR&slug=:slug" },
+    { "source": "/pt-br/indices-de-acoes", "destination": "/api/market?kind=indexes&lang=pt-BR" },
+    { "source": "/pt-br/indices-de-acoes/:slug", "destination": "/api/market?kind=indexes&lang=pt-BR&slug=:slug" },
+    { "source": "/id/saham-tokenisasi", "destination": "/api/market?kind=stocks&lang=id" },
+    { "source": "/id/saham-tokenisasi/:slug", "destination": "/api/market?kind=stocks&lang=id&slug=:slug" },
+    { "source": "/id/indeks-saham", "destination": "/api/market?kind=indexes&lang=id" },
+    { "source": "/id/indeks-saham/:slug", "destination": "/api/market?kind=indexes&lang=id&slug=:slug" },
     { "source": "/((?!api/|ingest/).*)", "destination": "/app.html" }
   ],
   "crons": [
     { "path": "/api/cron/ingest", "schedule": "*/15 * * * *" },
     { "path": "/api/sync", "schedule": "*/15 * * * *" }
   ],
-  "functions": { "api/cron/ingest.ts": { "maxDuration": 300 }, "api/sync.ts": { "maxDuration": 60 }, "api/pnl.ts": { "maxDuration": 60 }, "api/stats.ts": { "maxDuration": 60 }, "api/analytics.ts": { "maxDuration": 60 }, "api/activity.ts": { "maxDuration": 30 }, "api/nav-history.ts": { "maxDuration": 30 }, "api/nav-change.ts": { "maxDuration": 30 } },
+  "functions": { "api/cron/ingest.ts": { "maxDuration": 300 }, "api/sync.ts": { "maxDuration": 60 }, "api/pnl.ts": { "maxDuration": 60 }, "api/stats.ts": { "maxDuration": 60 }, "api/analytics.ts": { "maxDuration": 60 }, "api/activity.ts": { "maxDuration": 30 }, "api/nav-history.ts": { "maxDuration": 30 }, "api/nav-change.ts": { "maxDuration": 30 }, "api/market.ts": { "maxDuration": 30 } },
   "headers": [
     {
       "source": "/(.*)",

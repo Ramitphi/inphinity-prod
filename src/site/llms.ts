@@ -3,10 +3,10 @@
  * (https://llmstxt.org). Generated from the same page data as the HTML, so it never says something the site doesn't.
  * llms.txt lists the pages; llms-full.txt is the English pages' full text as Markdown.
  */
-import type { SitePage } from './content'
-import { LANGS, LOCALE, pathOf } from './i18n'
-import { BY_LANG } from './pages'
-import { CANONICAL, canonicalOf, esc, faqHtml, stripTags, X_URL } from './render'
+import type { SitePage } from './content.js'
+import { LANGS, LOCALE, pathOf } from './i18n.js'
+import { BY_LANG } from './pages.js'
+import { CANONICAL, canonicalOf, esc, faqHtml, stripTags, X_URL } from './render.js'
 
 const abs = (href: string) => (href.startsWith('/') ? `${CANONICAL}${href}` : href)
 
@@ -78,6 +78,8 @@ ${[en.LEARN_HUB, ...en.LEARN_PAGES].map(link).join('\n')}
 - [Indexes](${CANONICAL}/indexes): every live index, with its basket, price and 24-hour change
 - [Create an index](${CANONICAL}/create): build a stock index token in one transaction
 - [Stocks](${CANONICAL}/stocks): the tokenized stocks an index can hold, with price source and pool depth
+- [Tokenized stocks on Base](${CANONICAL}/tokenized-stocks): a page per tokenized stock: price source, pool depth and the indexes that hold it
+- [Stock index tokens on Base](${CANONICAL}/stock-indexes): a page per live index: basket, weights, fee, rebalancing and price
 - [Disclosures](${CANONICAL}/disclosures): eligibility, risks and terms
 - [X / @inphinitytrade](${X_URL})
 

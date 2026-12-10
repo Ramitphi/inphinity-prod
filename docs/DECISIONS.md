@@ -2126,3 +2126,49 @@ it). Hindi: Indian visitors search crypto in English.
 **Follow-ups:** a native speaker reads each translation before we promote it on social; Search Console shows
 impressions per country and language after a few weeks; translate the app (D) if the translated pages bring buyers.
 
+## 53. A page per tokenized stock and per stock index, for search (10 Dec 2026; asked by Ramit)
+
+**Why.** People search for companies and baskets ("tokenized NVIDIA on Base", "Mag 7 index token"), not for our
+guides. Before this, the app's index page (`/index/0x…`) gave search engines a title and two lines (the crawler
+preview), with no weights, fee or price and an address for a URL, and no stock had a page at all (`/stocks` is one
+list drawn in the browser). Ramit: build these pages separately; in the app, an index stays `/index/0x…`.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Server-render the app's own index page | One URL per index | The app is a browser-only React bundle; rendering it on the server is a rewrite |
+| B. Static pages written at build time from Bankr's data | No function; plain files | Stale until the next deploy; a new index waits for a rebuild (needs a deploy hook and a cron); the build depends on Bankr |
+| **C. Pages built on request by a function and cached at Vercel's edge** | Always current; a new index has a page at once; Bankr sees a few calls an hour | One more function; the pages need stable asset names |
+
+**Chosen: C.** As built:
+1. **URLs**, readable and apart from the app's routes:
+   - stocks: `/tokenized-stocks` (list) and `/tokenized-stocks/nvda`;
+   - indexes: `/stock-indexes` (list) and `/stock-indexes/csuite`;
+   - translated paths: `/es/acciones-tokenizadas`, `/es/indices-bursatiles`, `/pt-br/acoes-tokenizadas`, `/pt-br/indices-de-acoes`, `/id/saham-tokenisasi`, `/id/indeks-saham`.
+
+   Slugs are the ticker or the index's symbol, lower-cased (`src/lib/slugs.ts`). Buying, selling and redeeming stay in the app: every index page's main button opens `/index/0x…`.
+2. **Data** (`src/site/market-data.ts`): Bankr's stock indexes, each index's detail, and the eligible stocks, joined so each stock knows which indexes hold it and at what weight. Short names people use: NVIDIA, Meta, SpaceX, Google. If one index fails to load, the others still show.
+3. **Pages** (`src/site/market.ts`, words in `market-text*.ts` for all four languages):
+   - **stock page:** token, price source, last price, pool depth, trading hours, contract, the indexes that hold it (weight, price, 24h), how to get it on Inphinity, the other stocks;
+   - **index page:** the basket (bar and table, target and current weights), price per token, 24h change, trade size at 2% impact, volume, fee split, rebalancing, trading state, created, creator, contract, how to buy or redeem, other indexes;
+   - **the two lists.**
+
+   Titles and descriptions come from candidate templates, so long names still fit 60 and 70–160 characters. The creator's own description is never published, because it is unreviewed text. Every page says the companies don't endorse it and give no rights; index pages also say the index comes from an independent creator that Inphinity doesn't review or recommend.
+4. **`api/market.ts`:**
+   - serves the pages through `vercel.json` rewrites;
+   - caching: CDN `s-maxage=3600, stale-while-revalidate=86400`, plus 5 minutes in each instance;
+   - an unknown slug gets its list as a `noindex` 404;
+   - if Bankr is down: a `no-store` 503 asking to retry.
+
+   The build writes `site/site.css` and `site/site.js` (stable names that load the hashed files), because the function can't know the hashes.
+5. **Search:**
+   - each page has hreflang for all four languages and JSON-LD breadcrumbs;
+   - `sitemap.xml` is now an index of `sitemap-pages.xml` (static pages) and `sitemap-markets.xml` (these pages, built live);
+   - indexes with under $50 in the vault are `noindex` and left out of the sitemap, so thin or test indexes don't become search results;
+   - the crawler preview of `/index/0x…` now names `/stock-indexes/<symbol>` as its canonical, so the two URLs count as one (link previews keep the app URL);
+   - the footer's Learn column links the two lists, and `llms.txt` lists them.
+
+**Follow-ups:** a share image per index (its basket bar); Search Console coverage for the live sitemap; if an index
+is renamed or delisted its page becomes a 404 with the list.
+

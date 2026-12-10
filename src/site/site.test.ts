@@ -6,16 +6,18 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LANGS, langOfPath, LOCALE, pathOf, SITE_PATHS, UI, type PageKey } from './i18n'
-import { llmsFullTxt, llmsTxt } from './llms'
-import { ALL_PAGES, BY_LANG, guidesOf, pageOf } from './pages'
-import { canonicalOf, CANONICAL, outFile, renderPage, sitemap, stripTags } from './render'
+import { LANGS, langOfPath, LOCALE, pathOf, SITE_PATHS, UI, type PageKey } from './i18n.js'
+import { llmsFullTxt, llmsTxt } from './llms.js'
+import { ALL_PAGES, BY_LANG, guidesOf, pageOf } from './pages.js'
+import { canonicalOf, CANONICAL, outFile, renderPage, sitemap, stripTags } from './render.js'
 
 const ASSETS = { js: '/assets/site.js', css: ['/assets/site.css'] }
 const html = new Map(ALL_PAGES.map((p) => [p.path, renderPage(p, ASSETS)]))
 /** App routes the site links to (src/App.tsx). */
 const APP_ROUTES = new Set(['/indexes', '/create', '/portfolio', '/stocks', '/feed', '/analytics', '/disclosures'])
 const SECTIONS = new Set(['how', 'building', 'faq', 'main'])
+/** The stock and index lists, rendered by api/market.ts (market.test.ts covers them). */
+const MARKET_HUBS = new Set(LANGS.flatMap((l) => [LOCALE[l].stocks, LOCALE[l].indexes]))
 const HOMES = new Set(LANGS.map((l) => pathOf(l, 'landing')))
 const KEYS: PageKey[] = ['landing', 'learn', 'what-is', 'tokenized', 'buy', 'create', 'redeem', 'vs-etfs', 'mag7']
 const root = join(import.meta.dir, '..', '..')
@@ -58,11 +60,11 @@ describe('every page', () => {
     })
     test(`${p.path}: hreflang to every translation and x-default, matching the footer language links`, () => {
       for (const l of LANGS) {
-        const alt = canonicalOf(pathOf(l, p.key))
+        const alt = canonicalOf(pathOf(l, p.key as PageKey))
         expect(h).toContain(`<link rel="alternate" hreflang="${LOCALE[l].htmlLang}" href="${alt}">`)
-        expect(h).toContain(`href="${pathOf(l, p.key)}" hreflang="${LOCALE[l].htmlLang}"`)
+        expect(h).toContain(`href="${pathOf(l, p.key as PageKey)}" hreflang="${LOCALE[l].htmlLang}"`)
       }
-      expect(h).toContain(`<link rel="alternate" hreflang="x-default" href="${canonicalOf(pathOf('en', p.key))}">`)
+      expect(h).toContain(`<link rel="alternate" hreflang="x-default" href="${canonicalOf(pathOf('en', p.key as PageKey))}">`)
     })
     test(`${p.path}: the compliance line in its language`, () => {
       expect(h).toContain(UI[p.lang].legal)
@@ -101,7 +103,7 @@ describe('links', () => {
         const href = m[1]
         if (href.startsWith('/assets/') || /\.(ico|png|css|js)$/.test(href)) continue
         const [path, hash] = href.split('#')
-        const ok = (paths.has(path || '/') && (!hash || (HOMES.has(path || '/') && SECTIONS.has(hash)))) || APP_ROUTES.has(path)
+        const ok = (paths.has(path || '/') && (!hash || (HOMES.has(path || '/') && SECTIONS.has(hash)))) || APP_ROUTES.has(path) || MARKET_HUBS.has(path)
         expect({ from, href, ok }).toEqual({ from, href, ok: true })
       }
     }
