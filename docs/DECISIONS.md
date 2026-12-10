@@ -2174,3 +2174,27 @@ permissions can't be edited anyway, only revoked and re-signed) vs **stop + set 
 Edit cancels first, so the 5-plan limit never blocks it, then sets up the new plan with the same index and price
 guard, starting at the old plan's next buy time, so a period that already bought isn't bought twice. Pause/skip was
 not built (it needs a contract change; decide before deploy).
+
+**Update, 10 Dec (asked by Ramit): keeper gas-griefing fix (QuillShield re-run, H-1).** A spend-permission buy runs
+the wallet's own code (the Spend Permission Manager calls the wallet's `execute` to move the USDC). A look-alike
+contract "wallet" could act normally in the keeper's free simulation and fail in the real transaction, so the keeper
+would pay gas every run for nothing and run dry. Approval plans (MetaMask, Rabby…) are not affected: their USDC moves
+through USDC's own `transferFrom`, never the user's code. **Options weighed:** "only signed-in users" or a private route
+(rejected: the browser calls the API, so it is public by nature, and a contract wallet can produce a valid signature,
+so sign-in can't tell a fake from a real one); **checking the wallet onchain (chosen)**, plus a quarantine as backstop:
+1. **Gate at save and before each buy:** a deployed account must have the Coinbase Smart Wallet proxy code and point at
+   one of Coinbase's two wallet implementations (`implementation()` of the v1.1 and v1 factories, read on Base); an
+   undeployed one must come with an ERC-6492 signature whose `createAccount(owners, nonce)` on a Coinbase factory gives
+   exactly this address. Not required: the manager as an owner, because real Coinbase wallets on Base today don't have
+   it until their first buy adds it (checked on 5 wallets created that day). The keeper re-checks before each buy, since
+   an owner can upgrade the wallet. Checked live: a real Coinbase wallet is accepted; USDC, Bankr's hook and an empty
+   address are refused.
+2. **Quarantine:** when a buy the keeper sent reverts although its simulation passed, the wallet is paused for 7 days,
+   at once if the buy used ≥ 90% of its gas, or on a second such revert within a day (one ordinary revert, e.g. the price
+   moving past the cap in the seconds before the block, is forgiven). Table `rec_quarantine`; Portfolio says "paused
+   until …" with the reason.
+3. **Simulate at the real gas price** (not 0), and **skip any buy estimated above 12M gas.** Real buys measured on Base
+   (100 USDC, every index): 1.0M (CHIP) to 7.1M (LPRX).
+4. **API:** rate limits on `/api/recurring` (writes 20/min, reads 120/min per IP and instance); "record this buy" does
+   one receipt lookup (and one retry after 3 s) instead of waiting 20 s, and opens the database only for a receipt with
+   a `RecurringBought` event.

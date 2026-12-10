@@ -57,6 +57,13 @@ export async function recordTx(sql: Sql, client: PublicClient, spender: Address,
   return insertBought(sql, client, parseBought(receipt.logs, spender))
 }
 
+/** The recurring buys in an already-fetched successful receipt (none for a failed one). */
+export const boughtIn = (receipt: { status: string; logs: Parameters<typeof parseBought>[0] }, spender: Address) =>
+  receipt.status === 'success' ? parseBought(receipt.logs, spender) : []
+
+/** Stores rows already parsed from a receipt. */
+export const storeBought = (sql: Sql, client: PublicClient, rows: BoughtRow[]) => insertBought(sql, client, rows)
+
 const CURSOR = 'recurring_block'
 /**
  * Catches buys the keeper didn't send (the owner's, or anyone's after the executor window) with eth_getLogs from the
@@ -108,3 +115,43 @@ export async function history(sql: Sql, account: string): Promise<History> {
     attempts: attempts.map((r) => ({ key: r.plan_key, periodStart: Number(r.period_start), tries: r.tries, reason: r.last_reason, at: Math.round(r.at) })),
   }
 }
+
+// ── Quarantine (QuillShield re-run, H-1) ──────────────────────────────────────────────────────────────────────────
+// A spend-permission buy runs the wallet's own code. If a buy the keeper sent reverts although its simulation passed,
+// the wallet may be telling simulations from real sends, which makes the keeper pay gas every run for nothing. Such a
+// wallet is paused for a week: at once when the buy burned (almost) all its gas, or on a second revert within a day
+// (a single ordinary revert, e.g. the price moving past the cap in the seconds before the block, is forgiven).
+
+export const PAUSE_SECONDS = 7 * 86_400
+const STRIKE_WINDOW_SECONDS = 86_400
+
+/** Records one reverted keeper buy; returns true when the wallet is now paused. */
+export async function recordRevert(sql: Sql, r: { account: string; txHash: string; gasUsed: bigint; gasLimit: bigint; at: number }): Promise<boolean> {
+  const burned = r.gasLimit > 0n && r.gasUsed * 10n >= r.gasLimit * 9n
+  const a = r.account.toLowerCase()
+  const [row] = await sql<{ strikes: number; last_at: number }[]>`
+    select strikes, extract(epoch from last_at)::float8 as last_at from rec_quarantine where account = ${a}`
+  const strikes = row && r.at - row.last_at < STRIKE_WINDOW_SECONDS ? row.strikes + 1 : 1
+  const pause = burned || strikes >= 2
+  const reason = burned ? 'a buy used all its gas and failed' : pause ? 'two buys failed after passing simulation' : 'a buy failed after passing simulation'
+  await sql`insert into rec_quarantine (account, strikes, last_at, paused_until, reason, tx_hash)
+    values (${a}, ${strikes}, to_timestamp(${r.at}), ${pause ? sql`to_timestamp(${r.at + PAUSE_SECONDS})` : null}, ${reason}, ${r.txHash.toLowerCase()})
+    on conflict (account) do update set strikes = excluded.strikes, last_at = excluded.last_at,
+      paused_until = coalesce(excluded.paused_until, rec_quarantine.paused_until), reason = excluded.reason, tx_hash = excluded.tx_hash`
+  return pause
+}
+
+/** Wallets paused right now (lowercase). */
+export async function pausedAccounts(sql: Sql, now: number): Promise<Set<string>> {
+  const rows = await sql<{ account: string }[]>`select account from rec_quarantine where paused_until > to_timestamp(${now})`
+  return new Set(rows.map((r) => r.account))
+}
+
+/** When one wallet's pause ends (unix seconds), or null. */
+export async function pausedUntil(sql: Sql, account: string, now: number): Promise<{ until: number; reason: string } | null> {
+  const [row] = await sql<{ until: number; reason: string }[]>`
+    select extract(epoch from paused_until)::float8 as until, reason from rec_quarantine
+    where account = ${account.toLowerCase()} and paused_until > to_timestamp(${now})`
+  return row ? { until: Math.round(row.until), reason: row.reason } : null
+}
+

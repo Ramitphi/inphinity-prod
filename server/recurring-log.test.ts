@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import postgres from 'postgres'
 import { encodeAbiParameters, encodeEventTopics, pad, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
 import { migrate } from './db'
-import { history, parseBought, recordAttempts, recordTx } from './recurring-log'
+import { history, parseBought, pausedAccounts, pausedUntil, recordAttempts, recordRevert, recordTx } from './recurring-log'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
 const WALLET = '0x00000000000000000000000000000000000a11ce' as Address
@@ -48,3 +48,23 @@ describe.skipIf(!url)('history against Postgres (TEST_DATABASE_URL)', () => {
     await sql.end()
   })
 })
+
+describe.skipIf(!url)('quarantine against Postgres (TEST_DATABASE_URL)', () => {
+  test('pauses at once when a buy burned its gas, on a second revert within a day, and forgives one ordinary revert', async () => {
+    const sql = postgres(url!, { prepare: false, max: 1, onnotice: () => {} })
+    await migrate(sql)
+    await sql.unsafe('truncate rec_quarantine')
+    const T = 1_800_000_000
+    const A = '0x00000000000000000000000000000000000000a1', B = '0x00000000000000000000000000000000000000b2', C = '0x00000000000000000000000000000000000000c3'
+    expect(await recordRevert(sql, { account: A, txHash: '0x01', gasUsed: 2_900_000n, gasLimit: 3_000_000n, at: T })).toBe(true) // burned
+    expect(await recordRevert(sql, { account: B, txHash: '0x02', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T })).toBe(false) // forgiven once
+    expect(await recordRevert(sql, { account: B, txHash: '0x03', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T + 3_600 })).toBe(true) // twice in a day
+    expect(await recordRevert(sql, { account: C, txHash: '0x04', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T })).toBe(false)
+    expect(await recordRevert(sql, { account: C, txHash: '0x05', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T + 2 * 86_400 })).toBe(false) // a day apart
+    expect([...(await pausedAccounts(sql, T + 3_700))].sort()).toEqual([A, B])
+    expect(await pausedAccounts(sql, T + 8 * 86_400)).toEqual(new Set()) // a week later: running again
+    expect(await pausedUntil(sql, A, T + 10)).toMatchObject({ until: T + 7 * 86_400, reason: 'a buy used all its gas and failed' })
+    await sql.end()
+  })
+})
+

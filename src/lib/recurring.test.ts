@@ -1,9 +1,9 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
-import { encodeAbiParameters, type Address, type Hex, type PublicClient } from 'viem'
+import { encodeAbiParameters, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
 import { BANKR } from './bankr'
 import { buildTimeline, decodePlanExtra, defaultMaxCostBps, encodePlanExtra, friendlyReason, newPermission, permissionFromJson, permissionToJson, type RecurringHistory } from './recurring'
-import { MAX_PER_ACCOUNT, PERMISSIONS_KEY, SMART_WALLET_FACTORIES, UNDEPLOYED_TTL_S, checkPermission, erc6492Factory, runRecurring, savePermission } from './recurring-server'
+import { MAX_PER_ACCOUNT, PERMISSIONS_KEY, SMART_WALLET_FACTORIES, SMART_WALLET_IMPLEMENTATIONS, SMART_WALLET_PROXY_CODE, UNDEPLOYED_TTL_S, checkPermission, erc6492Factory, runRecurring, savePermission, smartWalletProblem } from './recurring-server'
 import { memoryStore } from './store'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
@@ -17,7 +17,8 @@ const perm = (over: Partial<Parameters<typeof newPermission>[0]> = {}) =>
 /** A client stub: smart-wallet code, a signature check and the reads the scheduler makes. */
 function client(over: Partial<Record<string, unknown>> = {}): PublicClient {
   return {
-    getCode: () => Promise.resolve('0x6001'),
+    getCode: () => Promise.resolve(SMART_WALLET_PROXY_CODE), // a deployed Coinbase Smart Wallet
+    getStorageAt: () => Promise.resolve(`0x${'0'.repeat(24)}${SMART_WALLET_IMPLEMENTATIONS[0].slice(2).toLowerCase()}`),
     verifyTypedData: () => Promise.resolve(true),
     readContract: ({ functionName }: { functionName: string }) => Promise.resolve(functionName === 'balanceOf' ? 1_000_000_000n : 0n),
     multicall: () => Promise.resolve([]),
@@ -73,17 +74,34 @@ describe('savePermission', () => {
     expect(await savePermission({ store, client: client({ verifyTypedData: () => Promise.resolve(false) }), spender: RB, body: body(), now: NOW })).toMatchObject({ ok: false, status: 400 })
     expect(store.data[PERMISSIONS_KEY]).toBeUndefined()
   })
+  const createCall = encodeFunctionData({ abi: parseAbi(['function createAccount(bytes[] owners, uint256 nonce)']), args: [['0x1234'], 0n] })
   const sig6492 = (factory: Address) =>
-    `${encodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], [factory, '0x1234', '0x5678'])}${'6492'.repeat(16)}` as Hex
+    `${encodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], [factory, createCall, '0x5678'])}${'6492'.repeat(16)}` as Hex
+  // getAddress(owners, nonce) on the factory gives this wallet; balanceOf gives 1,000 USDC.
+  const undeployed = (predicted: Address = WALLET) => client({
+    getCode: () => Promise.resolve(undefined),
+    readContract: ({ functionName }: { functionName: string }) => Promise.resolve(functionName === 'getAddress' ? predicted : 1_000_000_000n),
+  })
   test('accepts an undeployed Coinbase Smart Wallet with an ERC-6492 signature', async () => {
     const sig = sig6492(SMART_WALLET_FACTORIES[0] as Address)
     expect(erc6492Factory(sig)?.toLowerCase()).toBe(SMART_WALLET_FACTORIES[0].toLowerCase())
-    const r = await savePermission({ store: memoryStore(), client: client({ getCode: () => Promise.resolve(undefined) }), spender: RB, body: { ...body(), signature: sig }, now: NOW })
+    const r = await savePermission({ store: memoryStore(), client: undeployed(), spender: RB, body: { ...body(), signature: sig }, now: NOW })
     expect(r).toEqual({ ok: true })
+  })
+  test('refuses an undeployed wallet whose factory call gives another address', async () => {
+    const r = await savePermission({ store: memoryStore(), client: undeployed('0x0000000000000000000000000000000000000bad'), spender: RB, body: { ...body(), signature: sig6492(SMART_WALLET_FACTORIES[0] as Address) }, now: NOW })
+    expect(r).toMatchObject({ ok: false, status: 400 })
+  })
+  test('refuses a deployed contract that is not a Coinbase Smart Wallet, or an unknown version of one', async () => {
+    expect(await smartWalletProblem(client({ getCode: () => Promise.resolve('0x6001') }), WALLET, null)).toBe('not a Coinbase Smart Wallet')
+    expect(await smartWalletProblem(client({ getStorageAt: () => Promise.resolve(`0x${'0'.repeat(63)}1`) }), WALLET, null)).toBe('an unknown Coinbase Smart Wallet version')
+    expect(await smartWalletProblem(client(), WALLET, null)).toBeNull()
+    const r = await savePermission({ store: memoryStore(), client: client({ getCode: () => Promise.resolve('0x6001') }), spender: RB, body: body(), now: NOW })
+    expect(r).toMatchObject({ ok: false, status: 400 })
   })
   test('refuses an undeployed wallet from any other factory (free spam wallets)', async () => {
     const sig = sig6492('0x00000000000000000000000000000000deadbeef')
-    const r = await savePermission({ store: memoryStore(), client: client({ getCode: () => Promise.resolve(undefined) }), spender: RB, body: { ...body(), signature: sig }, now: NOW })
+    const r = await savePermission({ store: memoryStore(), client: undeployed(), spender: RB, body: { ...body(), signature: sig }, now: NOW })
     expect(r).toMatchObject({ ok: false, status: 400 })
   })
   test('refuses a wallet that cannot pay the first buy', async () => {
@@ -146,7 +164,7 @@ describe('runRecurring', () => {
     let t = 0
     const c = client({
       readContract: () => Promise.resolve(4n), // planCount
-      getCode: ({ address }: { address: Address }) => Promise.resolve(address === ghost.account ? undefined : '0x6001'),
+      getCode: ({ address }: { address: Address }) => Promise.resolve(address === ghost.account ? undefined : SMART_WALLET_PROXY_CODE),
       multicall: ({ contracts }: { contracts: { functionName: string; args: unknown[] }[] }) => Promise.resolve(contracts.map((x) => {
         if (x.functionName === 'isDue') return { status: 'success', result: true }
         if (x.functionName === 'isRevoked') return { status: 'success', result: false }
@@ -221,6 +239,31 @@ describe('runRecurring order', () => {
     // the next run starts 120 jobs further on among the other 299
     const idx = (s: string) => Number(s) - 1
     expect((idx(b[1]) - idx(a[1]) + 299) % 299).toBe(120)
+  })
+})
+
+describe('runRecurring safety', () => {
+  test('skips paused wallets, and permissions whose wallet is no longer a Coinbase Smart Wallet', async () => {
+    const ok = perm({ salt: 1n, account: '0x0000000000000000000000000000000000000001' })
+    const paused = perm({ salt: 2n, account: '0x0000000000000000000000000000000000000002' })
+    const upgraded = perm({ salt: 3n, account: '0x0000000000000000000000000000000000000003' })
+    const store = memoryStore({ [PERMISSIONS_KEY]: { items: [ok, paused, upgraded].map((p) => ({ permission: permissionToJson(p), signature: '0x12', createdAt: '' })) } })
+    const simulated: string[] = []
+    const c = client({
+      readContract: () => Promise.resolve(0n), // no approval plans
+      getStorageAt: ({ address }: { address: Address }) => Promise.resolve(address === upgraded.account ? `0x${'0'.repeat(63)}9` : `0x${'0'.repeat(24)}${SMART_WALLET_IMPLEMENTATIONS[0].slice(2).toLowerCase()}`),
+      multicall: ({ contracts }: { contracts: { functionName: string }[] }) => Promise.resolve(contracts.map((x) => {
+        if (x.functionName === 'isRevoked') return { status: 'success', result: false }
+        if (x.functionName === 'balanceOf') return { status: 'success', result: 1_000_000_000n }
+        return { status: 'success', result: { start: NOW, end: NOW + 604_800, spend: 0n } }
+      })),
+      simulateContract: ({ args }: { args: unknown[] }) => { simulated.push((args[0] as { account: string }).account); return Promise.resolve({ request: {} }) },
+    })
+    const report = await runRecurring({ client: c, wallet: null, store, spender: RB, now: NOW + 10, paused: new Set([paused.account.toLowerCase()]) })
+    expect(simulated).toEqual([ok.account])
+    const whys = report.skipped.map((x) => x.why)
+    expect(whys).toContain('paused: a real buy from this wallet failed after its simulation passed')
+    expect(whys).toContain('an unknown Coinbase Smart Wallet version')
   })
 })
 

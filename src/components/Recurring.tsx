@@ -313,6 +313,8 @@ type Row = {
   /** active: buying; ended: past its end date (an approval plan still holds a slot until removed); cancelled. */
   status: 'active' | 'ended' | 'cancelled'
   funded?: number; id?: bigint; permission?: SpendPermission
+  /** The keeper paused this wallet's spend-permission buys (a real buy failed after its simulation passed). */
+  paused?: { until: number; reason: string }
 }
 
 /** Every recurring buy of the connected wallet: approval plans from the contract, permissions from /api/recurring. */
@@ -344,7 +346,7 @@ function useRecurringRows() {
           status: cancelled ? 'cancelled' : now < end ? 'active' : 'ended',
         })
       })
-      type Stored = { items?: { permission: Parameters<typeof permissionFromJson>[0] }[] }
+      type Stored = { items?: { permission: Parameters<typeof permissionFromJson>[0] }[]; paused?: { until: number; reason: string } | null }
       const res: Stored = await fetch(`/api/recurring?account=${address}`)
         .then((x) => (x.ok ? (x.json() as Promise<Stored>) : { items: [] }))
         .catch(() => ({ items: [] }))
@@ -366,7 +368,7 @@ function useRecurringRows() {
         rows.push({
           hkey: permissionKey(p), key: `perm-${p.salt}`, kind: 'permission', index: extra.index, amount: p.allowance, period: p.period,
           maxCostBps: extra.maxCostBps, next: spent && spent.spend >= p.allowance ? spent.end + 1 : p.start > now ? p.start : 'now',
-          permission: p, status: revoked ? 'cancelled' : 'active',
+          permission: p, status: revoked ? 'cancelled' : 'active', paused: res.paused ?? undefined,
         })
       })
       return rows
@@ -450,7 +452,14 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
         {bought.length} bought{bought.length ? ` · ${units(spent, 6)} USDC in` : ''} · {opened ? 'hide' : 'history'}
       </button>
     )
-    const next = r.status === 'cancelled' ? 'cancelled' : r.status === 'ended' ? 'ended' : r.next === 'now' ? 'due now' : when(r.next)
+    const next = r.status === 'cancelled' ? 'cancelled' : r.status === 'ended' ? 'ended' : r.paused ? `paused until ${when(r.paused.until)}`
+      : r.next === 'now' ? 'due now' : when(r.next)
+    const pausedNote = r.status === 'active' && r.paused && (
+      <div className="hint bad" data-testid="recurring-paused">
+        Inphinity paused buys from this wallet until {when(r.paused.until)}: {r.paused.reason}. Cancel and set it up again from
+        a Coinbase Smart Wallet to resume sooner.
+      </div>
+    )
     const actions = (
       <>
         {r.status === 'active' && r.kind === 'plan' && (r.funded ?? 0) < 3 && <button className="btn" disabled={flow.busy} onClick={() => topUp(r)}>Top up</button>}{' '}
@@ -502,8 +511,9 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     // The index page's box is narrow: one card per plan instead of the table.
     if (onlyIndex) return (
       <div key={r.key} className={`rec-card ${r.status === 'active' ? '' : 'muted'}`} data-testid={`recurring-row-${r.kind}`}>
-        <div className="rec-line"><b>{units(r.amount, 6)} USDC {f ? FREQUENCIES[f].label.toLowerCase() : `every ${Math.round(r.period / 86_400)} days`}</b><span>{next === 'due now' || next === 'ended' ? next : `next ${next}`}</span></div>
+        <div className="rec-line"><b>{units(r.amount, 6)} USDC {f ? FREQUENCIES[f].label.toLowerCase() : `every ${Math.round(r.period / 86_400)} days`}</b><span>{next === 'due now' || next === 'ended' || next.startsWith('paused') ? next : `next ${next}`}</span></div>
         <div className="rec-line"><span className="rec-sum">{summary}</span><span className="rec-actions">{actions}</span></div>
+        {pausedNote}
         {editor}
         {history}
       </div>
@@ -521,6 +531,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
           <td className="hide-sm">{r.kind === 'permission' ? 'spend permission' : r.status === 'active' ? `approval · ${r.funded} buy${r.funded === 1 ? '' : 's'} left` : 'approval'}</td>
           <td className="r">{actions}</td>
         </tr>
+        {pausedNote && <tr><td colSpan={6}>{pausedNote}</td></tr>}
         {editor && <tr><td colSpan={6}>{editor}</td></tr>}
         {history && <tr><td colSpan={6}>{history}</td></tr>}
       </Fragment>

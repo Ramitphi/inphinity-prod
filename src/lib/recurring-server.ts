@@ -7,7 +7,7 @@
  * that are due anyway, and spend the key's ETH.
  */
 import { Attribution } from 'ox/erc8021'
-import { decodeAbiParameters, erc20Abi, getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
+import { decodeAbiParameters, decodeFunctionData, erc20Abi, parseAbi, getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
 import { BANKR } from './bankr.js'
 import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
@@ -23,6 +23,11 @@ export const MAX_PER_ACCOUNT = 5
 export const MAX_TOTAL = 2_000
 /** Most buys one scheduler run sends; the rest wait for the next run. */
 export const MAX_SENDS_PER_RUN = 25
+/**
+ * Most gas one buy may take (estimate before the 35% buffer); a bigger estimate is skipped, so one bad buy costs a
+ * bounded amount. Real buys measured on Base, 10 Dec 2026 (100 USDC, every index): 1.0M (CHIP) to 7.1M (LPRX).
+ */
+export const MAX_BUY_GAS = 12_000_000n
 /** RecurringBuy's EXECUTOR_WINDOW: the keeper's head start in each period. */
 export const EXECUTOR_WINDOW_S = 2 * 3600
 /** Most buys one run simulates (each is an RPC round trip), so spam can't use up the run. */
@@ -39,13 +44,52 @@ const ERC6492_MAGIC = '649264926492649264926492649264926492649264926492649264926
  */
 export const SMART_WALLET_FACTORIES = ['0xBA5ED110eFDBa3D005bfC882d75358ACBbB85842', '0x0BA5ED0c6AA8c49038F819E587E2633c4A9F428a']
 
-/** The factory an ERC-6492 signature deploys the wallet with, or null if the signature isn't ERC-6492. */
-export function erc6492Factory(signature: Hex): Address | null {
+/** The factory and factory call an ERC-6492 signature deploys the wallet with, or null if it isn't ERC-6492. */
+export function erc6492Parts(signature: Hex): { factory: Address; calldata: Hex } | null {
   if (!signature.toLowerCase().endsWith(ERC6492_MAGIC)) return null
   try {
-    const [factory] = decodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], `0x${signature.slice(2, -64)}`)
-    return factory
+    const [factory, calldata] = decodeAbiParameters([{ type: 'address' }, { type: 'bytes' }, { type: 'bytes' }], `0x${signature.slice(2, -64)}`)
+    return { factory, calldata }
   } catch { return null }
+}
+export const erc6492Factory = (signature: Hex): Address | null => erc6492Parts(signature)?.factory ?? null
+
+/**
+ * A deployed Coinbase Smart Wallet: the factories' ERC-1967 proxy (the same 61 bytes for every wallet), pointing at one
+ * of Coinbase's wallet implementations (`implementation()` of the v1.1 and v1 factories, read on Base 10 Dec 2026).
+ * Checked because during a buy the Spend Permission Manager runs the wallet's own `execute`: a look-alike contract could
+ * pass the keeper's simulation and then fail for real, so the keeper pays gas for nothing (QuillShield re-run, H-1).
+ * The keeper re-checks before each buy, since a wallet's owner can upgrade it.
+ */
+export const SMART_WALLET_PROXY_CODE = '0x363d3d373d3d363d7f360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc545af43d6000803e6038573d6000fd5b3d6000f3'
+export const SMART_WALLET_IMPLEMENTATIONS = ['0x00000110dCdEdC9581cb5eCB8467282f2926534d', '0x000100abaad02f1cfC8Bbe32bD5a564817339E72']
+const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
+const FACTORY_ABI = parseAbi([
+  'function createAccount(bytes[] owners, uint256 nonce) payable returns (address)',
+  'function getAddress(bytes[] owners, uint256 nonce) view returns (address)',
+])
+
+/** Why `account` is not a Coinbase Smart Wallet (deployed: by its code; not yet: by the ERC-6492 signature), or null. */
+export async function smartWalletProblem(client: PublicClient, account: Address, signature: Hex | null): Promise<string | null> {
+  const code = await client.getCode({ address: account })
+  if (code && code !== '0x') {
+    if (code.toLowerCase() !== SMART_WALLET_PROXY_CODE) return 'not a Coinbase Smart Wallet'
+    const slot = await client.getStorageAt({ address: account, slot: IMPLEMENTATION_SLOT })
+    const impl = `0x${(slot ?? '0x').slice(-40)}`
+    return SMART_WALLET_IMPLEMENTATIONS.some((x) => same(x, impl)) ? null : 'an unknown Coinbase Smart Wallet version'
+  }
+  // Not deployed: the signature must deploy it through Coinbase's factory, and that call must give this address.
+  const parts = signature ? erc6492Parts(signature) : null
+  if (!parts || !SMART_WALLET_FACTORIES.some((f) => same(f, parts.factory))) return 'not a Coinbase Smart Wallet'
+  try {
+    const call = decodeFunctionData({ abi: FACTORY_ABI, data: parts.calldata })
+    if (call.functionName !== 'createAccount') return 'not a Coinbase Smart Wallet'
+    const [owners, nonce] = call.args
+    const predicted = await client.readContract({ address: parts.factory, abi: FACTORY_ABI, functionName: 'getAddress', args: [owners, nonce] })
+    return same(predicted, account) ? null : 'the wallet does not match its signature'
+  } catch {
+    return 'not a Coinbase Smart Wallet'
+  }
 }
 
 export type PermissionJson = ReturnType<typeof permissionToJson>
@@ -97,12 +141,8 @@ export async function savePermission(args: {
   const bad = checkPermission(p, args.spender, args.now)
   if (bad) return { ok: false, status: 400, error: `Bad permission: ${bad}.` }
 
-  const code = await args.client.getCode({ address: p.account })
-  if (!code || code === '0x') {
-    const factory = erc6492Factory(b.signature)
-    if (!factory || !SMART_WALLET_FACTORIES.some((f) => same(f, factory))) {
-      return { ok: false, status: 400, error: 'Spend permissions need a Coinbase Smart Wallet; other wallets use an approval plan.' }
-    }
+  if (await smartWalletProblem(args.client, p.account, b.signature)) {
+    return { ok: false, status: 400, error: 'Spend permissions need a Coinbase Smart Wallet; other wallets use an approval plan.' }
   }
   // The wallet must hold the first buy now: an empty wallet can't buy, and free empty wallets would fill the store.
   const balance = await args.client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] })
@@ -132,7 +172,7 @@ export async function listPermissions(store: Store, account: string): Promise<St
 export type Attempt = { key: string; account: Address; periodStart: number; reason: string }
 
 export type RunReport = {
-  plans: number; permissions: number; due: number; sent: { kind: 'plan' | 'permission'; id: string; hash: Hex }[]
+  plans: number; permissions: number; due: number; sent: { kind: 'plan' | 'permission'; id: string; hash: Hex; account?: Address }[]
   skipped: { kind: 'plan' | 'permission'; id: string; why: string }[]; pruned: number
   /** Simulations that failed (stale price, paused stock, cost above the cap…), one per due buy. */
   attempts: Attempt[]
@@ -149,6 +189,8 @@ const why = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string 
 export async function runRecurring(args: {
   client: PublicClient; wallet: WalletClient | null; store: Store | null; spender: Address; now: number; builderCode?: string
   budgetMs?: number; clock?: () => number
+  /** Wallets the keeper has paused (lowercase): a real buy failed after its simulation passed (server/recurring-log.ts). */
+  paused?: ReadonlySet<string>
 }): Promise<RunReport> {
   const { client, wallet, spender } = args
   const clock = args.clock ?? Date.now
@@ -210,7 +252,9 @@ export async function runRecurring(args: {
       if (p.start > args.now || period?.status !== 'success') return
       if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) return // can't buy: no simulation
       const { spend: spent, start: periodStart } = period.result as { spend: bigint; start: number }
-      if (spent < p.allowance) {
+      if (spent < p.allowance && args.paused?.has(p.account.toLowerCase())) {
+        report.skipped.push({ kind: 'permission', id: keyOf(item.permission), why: 'paused: a real buy from this wallet failed after its simulation passed' })
+      } else if (spent < p.allowance) {
         jobs.push({
           kind: 'permission', id: keyOf(item.permission), functionName: 'buyWithPermission', args: [p, item.signature, 0n],
           log: { key: permissionKey(p), account: p.account, periodStart: Number(periodStart) },
@@ -230,6 +274,9 @@ export async function runRecurring(args: {
     return [...list.slice(offset), ...list.slice(0, offset)]
   }
   const queue = [...rotate(jobs.filter(inWindow)), ...rotate(jobs.filter((j) => !inWindow(j)))]
+  // Simulate at the real gas price, not 0, so a wallet can't tell the simulation from the real send that way.
+  const fees = wallet ? await Promise.resolve().then(() => client.estimateFeesPerGas()).catch(() => undefined) : undefined
+  const feeArgs = fees?.maxFeePerGas ? { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas } : {}
   let simulated = 0
   for (const job of queue) {
     if (report.sent.length >= MAX_SENDS_PER_RUN || simulated >= MAX_SIMULATIONS_PER_RUN || clock() > deadline) {
@@ -238,18 +285,25 @@ export async function runRecurring(args: {
     simulated++
     try {
       // Free check first: a paused stock, a stale price, a missing approval or a cost above the cap all revert here.
+      if (job.kind === 'permission') {
+        // A spend-permission buy runs the wallet's own code: check it is still a Coinbase Smart Wallet (owners can upgrade).
+        const [p, signature] = job.args as [SpendPermission, Hex]
+        const problem = await smartWalletProblem(client, p.account, signature)
+        if (problem) { report.skipped.push({ kind: job.kind, id: job.id, why: problem }); continue }
+      }
       const { request } = await client.simulateContract({
-        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never,
+        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never, ...feeArgs,
       })
       if (!wallet) { report.skipped.push({ kind: job.kind, id: job.id, why: 'dry run: would buy' }); continue }
       // Our own limit, as for every app transaction (DECISIONS §40): the estimate with the Builder Code + 35%. A buy is
       // several calls deep (RecurringBuy → router → pool manager → Bankr's hook → each stock) and each passes on only
       // 63/64 of its gas, so a tight limit can revert deep inside.
       const estimate = await client.estimateContractGas({
-        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never, dataSuffix,
+        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never, dataSuffix, ...feeArgs,
       })
+      if (estimate > MAX_BUY_GAS) { report.skipped.push({ kind: job.kind, id: job.id, why: `gas ${estimate} above the cap` }); continue }
       const hash = await wallet.writeContract({ ...(request as object), account: wallet.account!, chain: wallet.chain, dataSuffix, gas: withGasBuffer(estimate) } as never)
-      report.sent.push({ kind: job.kind, id: job.id, hash })
+      report.sent.push({ kind: job.kind, id: job.id, hash, account: job.log?.account ?? (job.kind === 'permission' ? (job.args[0] as SpendPermission).account : undefined) })
     } catch (e) {
       report.skipped.push({ kind: job.kind, id: job.id, why: why(e) })
       if (job.log) report.attempts.push({ ...job.log, reason: why(e) })
