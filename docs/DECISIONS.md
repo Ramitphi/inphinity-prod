@@ -2039,7 +2039,7 @@ a shorter cron (every minute: more RPC load all day, still a gap) vs reading the
 wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
 
 **Update, 10 Dec (asked by Ramit): the second campaign leaves out the first one's winners.** Ramit is running the
-campaign again for 2 days, and wallets that already won a prize can't take part. Options weighed:
+campaign again (10 days, 50 winners), and wallets that already won a prize can't take part. Options weighed:
 - (a) only wallets whose first-ever Inphinity buy falls in the new campaign: automatic, but also shuts out earlier participants who didn't win;
 - (b) only past winners: needs Gifted Stock's winner list;
 - (c) both as settings.
@@ -2051,9 +2051,9 @@ Ramit chose (b). As built:
 - A list name that doesn't exist is a 500 (a misconfigured task), never a failed task.
 - The new campaign's task URL also sets `?since=` to its start, so only buys made during it count.
 - **Round 2:** Ramit, 11 Dec IST.
-  - Same assets and tasks as round 1 (qgkl7: 3 Dec 15:51 to 10 Dec 15:11 UTC, 25 premium boxes by raffle, 30 joined, 25 won), for 2 days.
+  - Same assets and tasks as round 1 (qgkl7: 3 Dec 15:51 to 10 Dec 15:11 UTC, 25 premium boxes by raffle, 30 joined, 25 won), but **100 normal boxes ($0.10 each, $10 in all), 50 winners with 2 each, over 10 days** (11 Dec 00:00 to 21 Dec 00:00 IST). Ramit first set 10 premium boxes, then switched to more winners for the same spend.
   - The description says it's for everyone who missed round 1.
-  - Task URL: `?since=2026-12-10T18:30:00Z&exclude=winners-2026-12` (from midnight 11 Dec IST).
+  - Task URL: `?since=2026-12-10&exclude=winners-2026-12`, as saved in Gifted Stock, so buys count from 10 Dec 00:00 UTC.
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
@@ -2093,3 +2093,129 @@ as long as they sit in the footer and don't clutter the page.
 
 **Follow-ups:** submit the sitemap in Google Search Console once the TXT verification is done; per-index pages in
 the sitemap (they render in the browser today); more guides as questions come in.
+
+## 52. The site in Spanish, Brazilian Portuguese and Indonesian; llms.txt; AI crawlers welcome (10 Dec 2026; asked by Ramit)
+
+**Why.** Ramit asked for more ways to win search: language versions (he asked whether browsers' built-in translation
+already covers it) and `llms.txt` plus `robots.txt` for AI search. He chose Spanish and Brazilian Portuguese; his
+OneDollarStats country view (India 40%, Indonesia 30%, US 17%, Germany 10%, Canada 3% of 30 visits) made
+Indonesian the obvious third. India reads the English pages.
+
+**Browser translation is not enough.** Chrome, Edge, Safari and Yandex translate a page for someone who is already
+on it. Search engines index the language a URL serves, so a person searching in Spanish never meets an English page.
+Ranking in a language needs pages written in it, at their own URLs, tied together with `hreflang`.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Rely on browser translation | Free | Invisible to search in those languages |
+| B. One URL, language picked from `Accept-Language` or geo | One page per topic | Google crawls from the US in English and never sees the others; Google advises against it |
+| **C. A URL per language (`/es/...`), translated slugs, `hreflang` both ways** | Each version ranks in its own search; what Google recommends | Copy to keep in sync across 4 languages |
+| D. Translate the app too | Whole product in the language | Large (every string in React); later, once the pages show demand |
+
+**Chosen: C, for the marketing pages only** (the landing page, the Learn hub and the 7 guides). The app stays in
+English for now, and every translated page says so under its buttons.
+
+As built:
+1. `src/site/i18n.ts`: the languages (`en` at `/`, `es` at `/es`, `pt-BR` at `/pt-br`, `id` at `/id`), translated
+   slugs (`pathOf(lang, key)`), the interface words (header, footer, breadcrumbs, the compliance line) and dates.
+   Every page has a `key` shared by its translations.
+2. `content.es.ts`, `content.pt-br.ts`, `content.id.ts`: the same pages, translated for search in each language
+   (neutral Latin American Spanish with "tú"; Brazilian Portuguese with "você"; Indonesian with "Anda"), same facts
+   and numbers, the compliance lines translated faithfully. `pages.ts` collects every language.
+3. Each page's head lists every translation and `x-default` (English) with `<link rel="alternate" hreflang>`, sets
+   `<html lang>`, `og:locale` and `og:locale:alternate`; JSON-LD carries `inLanguage`. `sitemap.xml` lists all 36
+   pages with the same alternates (`xhtml:link`). The footer has a small language row that links to the same page in
+   each language; the rest of the page links only within its language.
+4. `vercel.json` routes `/es`, `/es/aprende`, `/es/aprende/:slug` (and the same for `/pt-br/aprenda` and
+   `/id/belajar`) to the static files; a test checks every site path against the rewrites.
+5. `llms.txt` (https://llmstxt.org): what Inphinity is, the key facts, links to every guide, the app's public pages
+   and the other languages. `llms-full.txt`: the English pages' full text as Markdown. Both are generated from the
+   same content at build time.
+6. `robots.txt` names the AI search and assistant crawlers (OpenAI, Anthropic, Perplexity, Google-Extended,
+   Applebot-Extended, Meta, Amazon, DuckDuckGo, Mistral) as allowed, each group keeping `/api/` and `/ingest/` out.
+
+**Not chosen for now.** Mandarin (mainland China bans crypto trading and blocks Google; Traditional Chinese for
+Taiwan and Hong Kong is the right form if we add it) and Russian (a sanctions question for counsel before we target
+it). Hindi: Indian visitors search crypto in English.
+
+**Follow-ups:** a native speaker reads each translation before we promote it on social; Search Console shows
+impressions per country and language after a few weeks; translate the app (D) if the translated pages bring buyers.
+
+## 53. A page per tokenized stock and per stock index, for search (10 Dec 2026; asked by Ramit)
+
+**Why.** People search for companies and baskets ("tokenized NVIDIA on Base", "Mag 7 index token"), not for our
+guides. Before this, the app's index page (`/index/0x…`) gave search engines a title and two lines (the crawler
+preview), with no weights, fee or price and an address for a URL, and no stock had a page at all (`/stocks` is one
+list drawn in the browser). Ramit: build these pages separately; in the app, an index stays `/index/0x…`.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Server-render the app's own index page | One URL per index | The app is a browser-only React bundle; rendering it on the server is a rewrite |
+| B. Static pages written at build time from Bankr's data | No function; plain files | Stale until the next deploy; a new index waits for a rebuild (needs a deploy hook and a cron); the build depends on Bankr |
+| **C. Pages built on request by a function and cached at Vercel's edge** | Always current; a new index has a page at once; Bankr sees a few calls an hour | One more function; the pages need stable asset names |
+
+**Chosen: C.** As built:
+1. **URLs**, readable and apart from the app's routes:
+   - stocks: `/tokenized-stocks` (list) and `/tokenized-stocks/nvda`;
+   - indexes: `/stock-indexes` (list) and `/stock-indexes/csuite`;
+   - translated paths: `/es/acciones-tokenizadas`, `/es/indices-bursatiles`, `/pt-br/acoes-tokenizadas`, `/pt-br/indices-de-acoes`, `/id/saham-tokenisasi`, `/id/indeks-saham`.
+
+   Slugs are the ticker or the index's symbol, lower-cased (`src/lib/slugs.ts`). Buying, selling and redeeming stay in the app: every index page's main button opens `/index/0x…`.
+2. **Data** (`src/site/market-data.ts`): Bankr's stock indexes, each index's detail, and the eligible stocks, joined so each stock knows which indexes hold it and at what weight. Short names people use: NVIDIA, Meta, SpaceX, Google. If one index fails to load, the others still show.
+3. **Pages** (`src/site/market.ts`, words in `market-text*.ts` for all four languages):
+   - **stock page:** token, price source, last price, pool depth, trading hours, contract, the indexes that hold it (weight, price, 24h), how to get it on Inphinity, the other stocks;
+   - **index page:** the basket (bar and table, target and current weights), price per token, 24h change, trade size at 2% impact, volume, fee split, rebalancing, trading state, created, creator, contract, how to buy or redeem, other indexes;
+   - **the two lists.**
+
+   Titles and descriptions come from candidate templates, so long names still fit 60 and 70–160 characters. The creator's own description is never published, because it is unreviewed text. Every page says the companies don't endorse it and give no rights; index pages also say the index comes from an independent creator that Inphinity doesn't review or recommend.
+4. **`api/market.ts`:**
+   - serves the pages through `vercel.json` rewrites;
+   - caching: CDN `s-maxage=3600, stale-while-revalidate=86400`, plus 5 minutes in each instance;
+   - an unknown slug gets its list as a `noindex` 404;
+   - if Bankr is down: a `no-store` 503 asking to retry.
+
+   The build writes `site/site.css` and `site/site.js` (stable names that load the hashed files), because the function can't know the hashes.
+5. **Search:**
+   - each page has hreflang for all four languages and JSON-LD breadcrumbs;
+   - `sitemap.xml` is now an index of `sitemap-pages.xml` (static pages) and `sitemap-markets.xml` (these pages, built live);
+   - indexes with under $50 in the vault are `noindex` and left out of the sitemap, so thin or test indexes don't become search results;
+   - the crawler preview of `/index/0x…` now names `/stock-indexes/<symbol>` as its canonical, so the two URLs count as one (link previews keep the app URL);
+   - the footer's Learn column links the two lists, and `llms.txt` lists them.
+
+**Follow-ups:** a share image per index (its basket bar); Search Console coverage for the live sitemap; if an index
+is renamed or delisted its page becomes a 404 with the list.
+
+## 54. Offer the visitor's language, never redirect (10 Dec 2026; asked by Ramit)
+
+**Why.** We already know each visitor's country from Vercel's IP geolocation (the geo gate, DECISIONS §21). Ramit
+asked whether a visitor from Indonesia could get the Indonesian pages automatically. He added: not if a redirect
+could hurt search, but find a way that Google doesn't treat as bad behaviour.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Redirect by country (307) | Instant | Google asks sites not to redirect by IP or browser language: its crawler comes from the US and can lose the other versions. Redirecting people but not bots serves bots something different, which looks like cloaking. Built and tested, then dropped. |
+| B. Redirect only the first visit to `/` | Smaller | Same problem for the most important URL |
+| **C. A suggestion bar: "This page is also in Bahasa Indonesia", one button, a close button** | The pattern Google recommends; every visitor and crawler gets the same HTML; the visitor decides | One tap instead of none |
+
+**Chosen: C.** As built:
+1. **The bar.** `src/site/suggest.ts`, loaded by the site script once the page is idle (about 2 KB, after the 0.5 KB entry), reads:
+   - the page's `hreflang` links;
+   - the visitor's picked language (`inphinity_lang` cookie);
+   - the browser's languages;
+   - the country (`inphinity_geo` cookie).
+
+   Order: a picked language, then the browser's if the site has it (an English browser in Jakarta stays in English), then the country (`COUNTRY_LANG` in `i18n.ts`: Indonesia → Indonesian; Brazil, Portugal, Angola and Mozambique → Portuguese; Spain and Spanish-speaking Latin America → Spanish).
+
+   If that language differs from the page's and the page exists in it, the bar appears fixed at the bottom, so nothing moves (no layout shift), written in the offered language. It works on the landing page, Learn, and the stock and index pages, in every direction: someone reading English on `/id` is offered English.
+2. **Choices are remembered.** The bar's button and the footer's language links carry `?lang=`, and the middleware stores that choice for a year. Closing the bar stores the page's language. Either way the bar stops appearing.
+3. **Nobody is redirected:** a test sends the middleware a visitor from Indonesia and Googlebot, and both get the page they asked for.
+4. **Analytics:** the bar's buttons use `data-cta` (`lang-suggest-<lang>`, `lang-suggest-close`), so they arrive as `site_cta_clicked`.
+
+The app at `/indexes` is English only, so it shows no bar.
+

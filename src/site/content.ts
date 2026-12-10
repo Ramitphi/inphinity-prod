@@ -5,7 +5,12 @@
  * Coinbase, Base, Bankr or any company; no rights in the companies; not for US persons; not advice.
  */
 
+import type { Lang, PageKey } from './i18n.js'
+
 export type SitePage = {
+  /** Which page this is; its translations share the key (i18n.ts). Stock and index pages are 'market' (market.ts). */
+  key: PageKey | 'market'
+  lang: Lang
   /** URL path, no trailing slash ('/' for the landing page). */
   path: string
   /** <title>: under 60 characters, the main phrase first. */
@@ -15,7 +20,12 @@ export type SitePage = {
   h1: string
   /** Short name for breadcrumbs and the footer. */
   short?: string
-  kind: 'landing' | 'hub' | 'article'
+  /** 'data': a stock or index page built from live data (DECISIONS §53). */
+  kind: 'landing' | 'hub' | 'article' | 'data'
+  /** Shown but kept out of search results (a thin index page). */
+  noindex?: boolean
+  /** Breadcrumbs after the home link, when they aren't Learn (market pages). */
+  crumbs?: { name: string; path: string }[]
   eyebrow?: string
   /** One or two sentences under the h1 (HTML). */
   lead?: string
@@ -32,13 +42,16 @@ const UPDATED = '2026-12-10'
 
 // ── Shared pieces ───────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A basket bar like the share card: each segment's width is its weight. */
+/** A basket bar like the share card: each segment's width is its weight. `label` is its screen-reader name. */
 export function basketBar(parts: [string, number][], label = 'Example basket'): string {
   return `<div class="s-bar" role="img" aria-label="${label}: ${parts.map(([s, w]) => `${s} ${w}%`).join(', ')}">${parts
     .map(([s, w], i) => `<span class="s-seg s-seg${i % 3}" style="flex:${w}"><b>${s}</b><em>${w}%</em></span>`).join('')}</div>`
 }
 
-const MAG7_BAR = basketBar([['AAPL', 20], ['NVDA', 19], ['MSFT', 18], ['GOOGL', 14], ['AMZN', 13], ['META', 9], ['TSLA', 7]], 'An example Mag 7 basket')
+/** The illustrative Mag 7 weights every language's pages draw. */
+export const MAG7_PARTS: [string, number][] = [['AAPL', 20], ['NVDA', 19], ['MSFT', 18], ['GOOGL', 14], ['AMZN', 13], ['META', 9], ['TSLA', 7]]
+
+const MAG7_BAR = basketBar(MAG7_PARTS, 'An example Mag 7 basket')
 
 const NOTICE = `<p class="s-notice">Inphinity is not available to US persons or in the UK and sanctioned regions. Nothing here is an offer or advice. Index tokens give no rights in the listed companies, and their value can fall.</p>`
 
@@ -171,6 +184,7 @@ ${NOTICE}
 // ── Learn articles ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const whatIsIndexToken: SitePage = {
+  key: 'what-is', lang: 'en',
   path: '/learn/what-is-a-stock-index-token',
   title: 'What is a stock index token? | Inphinity',
   description: 'A stock index token is one ERC-20 token that holds a basket of tokenized stocks. How it works, what it costs, and how it differs from buying stocks one by one.',
@@ -210,6 +224,7 @@ ${MAG7_BAR}
 }
 
 const tokenizedStocks: SitePage = {
+  key: 'tokenized', lang: 'en',
   path: '/learn/tokenized-stocks-on-base',
   title: 'Tokenized stocks on Base: how they work | Inphinity',
   description: 'Tokenized stocks are tokens on Base that track a company\'s share price. How they are priced, when they trade, who can hold them, and how indexes use them.',
@@ -238,6 +253,7 @@ const tokenizedStocks: SitePage = {
 }
 
 const howToBuy: SitePage = {
+  key: 'buy', lang: 'en',
   path: '/learn/how-to-buy-a-stock-index-onchain',
   title: 'How to buy a stock index onchain on Base | Inphinity',
   description: 'Step by step: get USDC and a little ETH on Base, connect your wallet, pick an index and buy it in one transaction. What you pay and what to check first.',
@@ -283,6 +299,7 @@ const howToBuy: SitePage = {
 }
 
 const howToCreate: SitePage = {
+  key: 'create', lang: 'en',
   path: '/learn/how-to-create-a-stock-index',
   title: 'How to create your own stock index on Base | Inphinity',
   description: 'Build a stock index token in one transaction: pick 2 to 20 tokenized stocks, set weights, rebalancing and a fee, and make the first buy. What each choice means.',
@@ -292,7 +309,7 @@ const howToCreate: SitePage = {
   lead: 'Creating an index takes a few minutes and one set of wallet confirmations. You choose the basket and the rules; the index then lives on Base for anyone eligible to buy.',
   body: `<h2>1. Pick the basket</h2>
 <p>Open <a href="/create">Create</a> and pick between 2 and 20 tokenized stocks. Each tile shows the stock's pool depth, the largest trade its pool takes at 2% price impact, so you can see which stocks trade easily.</p>
-<p>Set each weight, from 1%, so they add up to 100%. Or start from a preset: <b>Mag 7 at live market cap</b>, <b>Mag 7 equal</b>, or equal weights across your picks. See <a href="/learn/magnificent-7-index-onchain">how the Mag 7 weights are worked out</a>.</p>
+<p>Set each weight, from 1%, so they add up to 100%. Or start from a preset: <b>Mag 7, live market cap</b>, <b>Mag 7, equal</b>, or equal weights across your picks. See <a href="/learn/magnificent-7-index-onchain">how the Mag 7 weights are worked out</a>.</p>
 
 <h2>2. Name it and set the rules</h2>
 <ul>
@@ -319,6 +336,7 @@ const howToCreate: SitePage = {
 }
 
 const redeem: SitePage = {
+  key: 'redeem', lang: 'en',
   path: '/learn/redeem-index-tokens',
   title: 'Redeem index tokens for the underlying stocks | Inphinity',
   description: 'Redeeming swaps your index tokens for your slice of every tokenized stock in the basket. It is free, works when trading is paused, and needs only your wallet.',
@@ -352,6 +370,7 @@ const redeem: SitePage = {
 }
 
 const vsEtfs: SitePage = {
+  key: 'vs-etfs', lang: 'en',
   path: '/learn/index-tokens-vs-etfs',
   title: 'Index tokens vs ETFs: what is different | Inphinity',
   description: 'Index tokens and ETFs both bundle many stocks into one product. How they differ on custody, hours, access, fees, rights and who can build one.',
@@ -387,6 +406,7 @@ const vsEtfs: SitePage = {
 }
 
 const mag7: SitePage = {
+  key: 'mag7', lang: 'en',
   path: '/learn/magnificent-7-index-onchain',
   title: 'Magnificent 7 index onchain, by market cap | Inphinity',
   description: 'How Inphinity weights a Mag 7 index of tokenized stocks by live market cap: onchain prices times shares outstanding from SEC filings, in one token on Base.',
@@ -406,7 +426,7 @@ ${MAG7_BAR}
 <li><b>Market cap</b> = price × shares. Each company's weight is its share of the seven's total.</li>
 <li><b>Rounding:</b> weights are rounded to whole basis points so they add up to exactly 100%.</li>
 </ol>
-<p>Because weights follow prices, a market-cap index uses manual rebalancing: you propose new live weights when you want to refresh them. An equal-weight version, Mag 7 equal, can rebalance automatically every month instead.</p>
+<p>Because weights follow prices, a market-cap index uses manual rebalancing: you propose new live weights when you want to refresh them. An equal-weight version (<b>Mag 7, equal</b>) can rebalance automatically every month instead.</p>
 
 <h2>Build it in one transaction</h2>
 <p>In <a href="/create">Create</a>, tap <b>Mag 7, live market cap</b>. The weights fill in from the live data, you set the name, fee and first buy, and your wallet signs. See <a href="/learn/how-to-create-a-stock-index">the full create guide</a>.</p>
@@ -420,17 +440,23 @@ ${MAG7_BAR}
 
 export const LEARN_PAGES: SitePage[] = [whatIsIndexToken, tokenizedStocks, howToBuy, howToCreate, redeem, vsEtfs, mag7]
 
-const learnHub: SitePage = {
+/** The Learn hub's body: one card per guide. Shared by every language. */
+export const learnHubBody = (guides: SitePage[], fallback: string) =>
+  `<ul class="s-cards-list">${guides.map((p) => `<li><a class="s-card s-card-link" href="${p.path}"><span class="s-k">${p.eyebrow ?? fallback}</span><h2>${p.h1}</h2><p>${p.description}</p></a></li>`).join('')}</ul>`
+
+export const LEARN_HUB: SitePage = {
+  key: 'learn', lang: 'en',
   path: '/learn',
   title: 'Learn: stock index tokens on Base | Inphinity',
   description: 'Short guides to stock index tokens and tokenized stocks on Base: what they are, how to buy, create and redeem them, and how they compare with ETFs.',
   h1: 'Learn',
   kind: 'hub', eyebrow: 'Guides', published: '2026-12-10', updated: UPDATED,
   lead: 'Short, plain guides to index tokens and tokenized stocks on Base, and to doing things on Inphinity.',
-  body: `<ul class="s-cards-list">${LEARN_PAGES.map((p) => `<li><a class="s-card s-card-link" href="${p.path}"><span class="s-k">${p.eyebrow ?? 'Guide'}</span><h2>${p.h1}</h2><p>${p.description}</p></a></li>`).join('')}</ul>`,
+  body: learnHubBody(LEARN_PAGES, 'Guide'),
 }
 
 export const LANDING: SitePage = {
+  key: 'landing', lang: 'en',
   path: '/',
   title: 'Inphinity · Build your own index of tokenized stocks',
   description: 'Build, buy and redeem index tokens of tokenized stocks on Base, from your own wallet. One token holds the whole basket. Not available to US persons.',
@@ -440,4 +466,5 @@ export const LANDING: SitePage = {
   faq: LANDING_FAQ,
 }
 
-export const PAGES: SitePage[] = [LANDING, learnHub, ...LEARN_PAGES]
+/** The English pages. Every language's pages: pages.ts. */
+export const PAGES: SitePage[] = [LANDING, LEARN_HUB, ...LEARN_PAGES]

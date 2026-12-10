@@ -78,4 +78,12 @@ describe('middleware link previews', () => {
   test('a crawler on another page gets the normal page (index.html tags)', async () => {
     expect((await middleware(req('/feed', UA.x))).headers.get('x-middleware-next')).toBe('1')
   })
+  test('search engines are pointed at the readable index page (DECISIONS §53); shares keep the app link', () => {
+    const p = indexPreview({ address: MAG7, symbol: 'MAG7', name: 'Magnificent 7', components: ['AAPLc'] })
+    expect(p.canonical).toBe('https://www.inphinity.trade/stock-indexes/mag7')
+    const html = previewHtml(p)
+    expect(html).toContain('<link rel="canonical" href="https://www.inphinity.trade/stock-indexes/mag7">')
+    expect(html).toContain(`<meta property="og:url" content="https://inphinity.trade/index/${MAG7}">`)
+    expect(indexPreview({ address: MAG7, symbol: '🚀', components: [] }).canonical).toBeUndefined()
+  })
 })

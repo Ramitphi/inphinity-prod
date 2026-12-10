@@ -44,7 +44,7 @@ p { margin: 0 0 1em; }
 .s-nav { display: flex; align-items: center; gap: clamp(12px, 2.5vw, 28px); font-size: 15px; }
 .s-nav a:not(.s-btn) { text-decoration: none; }
 .s-nav a[aria-current] { text-decoration: underline; }
-@media (max-width: 560px) { .s-nav a[href="/#how"] { display: none; } }
+@media (max-width: 560px) { .s-nav-how { display: none; } }
 
 /* Buttons */
 .s-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; text-decoration: none; white-space: nowrap; }
@@ -159,3 +159,40 @@ p { margin: 0 0 1em; }
 .s-fcol a { text-decoration: none; }
 .s-fcol a:hover { text-decoration: underline; }
 .s-legal { margin: 32px 0 0; padding-top: 18px; border-top: 1px dashed var(--ink); color: var(--muted); font-size: 12.5px; }
+
+/* Pages not in English: says the app is in English for now (DECISIONS §52). */
+.s-note { font-size: 13px; color: var(--muted); margin-top: 12px; }
+.s-ctas-center + .s-note { text-align: center; }
+/* Footer language links (DECISIONS §52). */
+.s-langs { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 24px 0 0; color: var(--muted); }
+.s-langs a { color: var(--muted); }
+.s-langs a[aria-current] { color: var(--ink); font-weight: 500; text-decoration: none; }
+
+/* Stock and index pages (DECISIONS §53): facts on paper, compact data tables, chip links. */
+.s-read article ul.s-facts { padding-left: 0; margin: 8px 0 24px; border-top-color: var(--ink); }
+.s-read .s-facts li { border-bottom-color: #d6d6d6; margin: 0; }
+.s-read .s-facts span { color: var(--muted); }
+.s-read .s-facts b { color: var(--ink); overflow-wrap: anywhere; }
+.s-table-data { min-width: 0; }
+.s-table-data td.s-num, .s-table-data th.s-num { text-align: right; font-family: var(--mono); font-size: 14px; white-space: nowrap; }
+.s-table-data tbody th { width: auto; font-family: inherit; font-size: inherit; background: none; }
+.s-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0 !important; margin: 8px 0 24px; }
+.s-chips li { margin: 0 !important; }
+.s-chips a { display: inline-block; border: 1px solid var(--ink); padding: 6px 10px; font-family: var(--mono); font-size: 13px; text-decoration: none; color: var(--ink) !important; }
+.s-chips a:hover { background: var(--ink); color: var(--paper) !important; }
+.s-up { color: #0a7d32; } .s-down { color: #b3261e; }
+.s-muted { color: var(--muted); font-size: 13px; }
+/* Buttons inside reading pages keep their own colours (article links are blue). */
+.s-read article a.s-btn { color: var(--ink); text-decoration: none; }
+.s-read article a.s-btn-signal { color: var(--on-signal); }
+.s-read article a.s-btn-signal:hover { color: var(--paper); }
+/* A value inside a fact row is not a label: keep its own type and colour. */
+.s-facts b > span { font-family: inherit; font-size: inherit; text-transform: none; letter-spacing: 0; }
+.s-facts .s-up { color: #0a7d32; } .s-facts .s-down { color: #b3261e; }
+
+/* The language suggestion (DECISIONS §54): fixed to the bottom so the page never moves when it appears. */
+.s-langbar { position: fixed; z-index: 50; left: 16px; right: 16px; bottom: 16px; max-width: 620px; margin: 0 auto; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 14px 48px 14px 18px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--signal); }
+.s-langbar p { margin: 0; flex: 1 1 220px; font-size: 15px; }
+.s-langbar .s-btn { white-space: nowrap; }
+.s-langbar-x { position: absolute; top: 6px; right: 8px; width: 32px; height: 32px; border: 0; background: none; color: var(--on-ink-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.s-langbar-x:hover { color: var(--paper); }
