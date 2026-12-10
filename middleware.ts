@@ -15,7 +15,7 @@ import { indexAddressOf, indexPreview, isCrawler, previewHtml } from './src/lib/
 export const config = {
   // Pages only: skip the hashed build assets, static files, API routes (api/feed.ts is CDN-cached, and Vercel
   // does not cache a response that sets a cookie) and the PostHog forwarding under /ingest
-  matcher: ['/((?!assets/|api/|ingest/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json)$).*)'],
+  matcher: ['/((?!assets/|api/|ingest/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json|xml)$).*)'],
 }
 
 /** Vercel's "continue to the page" response, optionally adding headers to it. */
@@ -24,7 +24,7 @@ const next = (headers: Record<string, string> = {}) => new Response(null, { head
 /**
  * A link-preview crawler asking for an index page gets that index's preview tags (src/lib/og.ts), so a shared index
  * link unfurls as the index, not the generic card. Any failure (Bankr slow or down, unknown address) falls back to
- * the normal page with index.html's site-wide tags. People never take this path.
+ * the normal page with app.html's site-wide tags. People never take this path.
  */
 async function indexPreviewFor(request: Request): Promise<Response | null> {
   const address = indexAddressOf(new URL(request.url).pathname)
@@ -39,7 +39,19 @@ async function indexPreviewFor(request: Request): Promise<Response | null> {
   } catch { return null }
 }
 
+/**
+ * analytics.inphinity.trade shows the app's analytics page at every path (DECISIONS §44). Its `/` would otherwise be
+ * the static landing page (DECISIONS §51), so that host is served the app's shell instead.
+ */
+export function analyticsHostRewrite(request: Request): Response | null {
+  const url = new URL(request.url)
+  if (!url.hostname.startsWith('analytics.')) return null
+  return new Response(null, { headers: { 'x-middleware-rewrite': new URL('/app.html', url).toString() } })
+}
+
 export default async function middleware(request: Request) {
+  const analytics = analyticsHostRewrite(request)
+  if (analytics) return analytics
   const preview = await indexPreviewFor(request)
   if (preview) return preview
   const country = request.headers.get('x-vercel-ip-country')?.trim()

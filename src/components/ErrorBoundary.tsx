@@ -24,7 +24,7 @@ export class PageBoundary extends Component<{ children: ReactNode }, { error: Er
         <b>Something went wrong showing this page.</b> The rest of the app still works.
         <div className="row-actions" style={{ marginTop: 10 }}>
           <button className="btn solid" onClick={() => window.location.reload()}>Reload</button>
-          <Link to="/" className="btn">Back to indexes</Link>
+          <Link to="/indexes" className="btn">Back to indexes</Link>
         </div>
       </div>
     )

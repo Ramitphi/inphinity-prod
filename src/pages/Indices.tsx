@@ -151,7 +151,7 @@ export function IndexPage({ address }: { address: string }) {
     <div className="panes ix">
       <div className="pane">
       <div className="ix-top">
-      <Link to="/" className="ix-back" data-testid="back-to-indexes">← All indexes</Link>
+      <Link to="/indexes" className="ix-back" data-testid="back-to-indexes">← All indexes</Link>
       <div className="hero ix-hero">
         <div>
           <h2 className="title ix-sym">{d.symbol}</h2>

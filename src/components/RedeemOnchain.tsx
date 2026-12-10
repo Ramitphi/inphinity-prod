@@ -37,7 +37,7 @@ export function RedeemOnchain({ address, notice }: { address: Address; notice: R
   if (vault.data === undefined) {
     return (
       <div className="alert" data-testid="vault-check-failed">
-        Could not reach Base to check this address{vault.error ? `: ${vault.error.message.split('\n')[0]}` : ''}. Try again later. <Link to="/">Back to indexes</Link>
+        Could not reach Base to check this address{vault.error ? `: ${vault.error.message.split('\n')[0]}` : ''}. Try again later. <Link to="/indexes">Back to indexes</Link>
       </div>
     )
   }
@@ -46,7 +46,7 @@ export function RedeemOnchain({ address, notice }: { address: Address; notice: R
   const decimals = meta.data?.[2]?.result ?? SHARE_DECIMALS
   return (
     <>
-      <div className="eyebrow"><Link to="/">Indexes</Link> / {symbol}</div>
+      <div className="eyebrow"><Link to="/indexes">Indexes</Link> / {symbol}</div>
       <h2 className="title" style={{ marginTop: 4 }}>{name ?? symbol} {name && name !== symbol && <span className="muted mono" style={{ fontSize: 22 }}>{symbol}</span>}</h2>
       {notice}
       <div className="split">
@@ -75,7 +75,7 @@ export function NotAnIndex({ address }: { address: string }) {
       <b>Not an index</b>
       <p style={{ margin: '6px 0 0' }}>
         {short(address)} is not a Bankr index token on Base, so Inphinity has nothing to show for it.{' '}
-        <Link to="/">Browse indexes →</Link>
+        <Link to="/indexes">Browse indexes →</Link>
       </p>
     </div>
   )

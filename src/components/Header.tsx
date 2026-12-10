@@ -30,7 +30,7 @@ function Wallet() {
   )
 }
 
-const NAV = [['/', 'Indexes'], ['/feed', 'Feed'], ['/create', 'Create'], ['/portfolio', 'Portfolio'], ['/stocks', 'Stocks']] as const
+const NAV = [['/indexes', 'Indexes'], ['/feed', 'Feed'], ['/create', 'Create'], ['/portfolio', 'Portfolio'], ['/stocks', 'Stocks']] as const
 
 export function Header() {
   const path = usePath()
@@ -38,11 +38,11 @@ export function Header() {
   const nyse = nyseStatus(new Date(now))
   const { data: list } = useIndexes()
   const paused = list ? { paused: list.filter((i) => i.tradingPaused).length, total: list.length } : undefined
-  const active = (to: string) => (to === '/' ? path === '/' || path === '/indices' || path.startsWith('/index/') : path.startsWith(to))
+  const active = (to: string) => (to === '/indexes' ? path === '/indexes' || path === '/' || path === '/indices' || path.startsWith('/index/') : path.startsWith(to))
   return (
     <>
       <header className="mast">
-        <Link to="/" className="brand" aria-label="Inphinity, home">Inphinity<i aria-hidden="true" /></Link>
+        <Link to="/indexes" className="brand" aria-label="Inphinity, indexes">Inphinity<i aria-hidden="true" /></Link>
         <div className="right">
           <span className="status" data-testid="market-status" title={`${marketLine(nyse.open, paused)} · Base`}>
             <i className={`dot ${nyse.open ? 'on' : ''}`} aria-hidden="true" />
@@ -68,7 +68,8 @@ export function Footer() {
         Not available to US persons · Not an offer or advice · No rights in the listed companies · Not affiliated with or
         endorsed by Coinbase, Base, Bankr or the companies · <Link to="/disclosures">Disclosures</Link>
       </span>
-      <span>Runs on Bankr index tokens on Base</span>
+      {/* The marketing site's pages are static files outside the app (DECISIONS §51): plain links, full page loads. */}
+      <span className="foot-links"><a href="/">About Inphinity</a> · <a href="/learn">Learn</a> · <a href="/#faq">FAQ</a></span>
     </footer>
   )
 }

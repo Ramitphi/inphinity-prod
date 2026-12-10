@@ -454,7 +454,7 @@ export function Create() {
             {quote.data && <KV k="Fee split">Bankr {bps(quote.data.fees.bankrBps)} · you {bps(quote.data.fees.creatorBps)} · holders {bps(quote.data.fees.holdersBps)}</KV>}
             <div className="note">
               The first buy is minted to you and locked for 24 hours. Rebalances are announced 48 hours ahead. Built on Bankr's index
-              contracts: <Link to="/">see live indexes</Link>.
+              contracts: <Link to="/indexes">see live indexes</Link>.
             </div>
           </div>
         </div>

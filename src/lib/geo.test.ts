@@ -53,6 +53,17 @@ describe('parseGeo', () => {
 })
 
 describe('middleware', () => {
+  test('analytics.inphinity.trade gets the app shell at every path, not the landing page (DECISIONS §51)', async () => {
+    const res = await middleware(new Request('https://analytics.inphinity.trade/'))
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://analytics.inphinity.trade/app.html')
+    const www = await middleware(new Request('https://www.inphinity.trade/'))
+    expect(www.headers.get('x-middleware-rewrite')).toBeNull()
+  })
+  test('sitemap.xml skips the middleware', () => {
+    const re = new RegExp(`^${config.matcher[0]}$`)
+    expect(re.test('/sitemap.xml')).toBe(false)
+    expect(re.test('/learn/redeem-index-tokens')).toBe(true)
+  })
   const req = (h: Record<string, string>) => new Request('https://www.inphinity.trade/create', { headers: h })
   test('sets the location cookie from Vercel geolocation headers', async () => {
     const res = await middleware(req({ 'x-vercel-ip-country': 'US', 'x-vercel-ip-country-region': 'NY' }))

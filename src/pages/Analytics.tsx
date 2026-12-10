@@ -150,7 +150,7 @@ export function Analytics() {
         swap feed and transaction receipts; creates, redeems and claims are recorded when the app completes them and checked
         onchain. {d?.syncedAt ? `Chain data as of ${new Date(d.syncedAt).toUTCString().replace(' GMT', ' UTC')}.` : ''}{' '}
         Not available to US persons. Not affiliated with or endorsed by Coinbase, Base, Bankr or any listed company.{' '}
-        {isAnalyticsHost() ? <a href={APP}>Open Inphinity →</a> : <Link to="/">Back to indexes</Link>}
+        {isAnalyticsHost() ? <a href={APP}>Open Inphinity →</a> : <Link to="/indexes">Back to indexes</Link>}
       </div>
     </div>
   )

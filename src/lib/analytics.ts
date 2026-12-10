@@ -57,6 +57,9 @@ export const EVENTS = {
   feed_tab_viewed: ['tab'],
   feed_move_clicked: ['move', 'tab'], // move: buy | create | fix
   feed_rules_changed: ['rule'],
+
+  // Marketing site (landing + Learn, DECISIONS §51): which call to action, on which page
+  site_cta_clicked: ['cta', 'page'],
 } as const satisfies Record<string, readonly string[]>
 
 export type EventName = keyof typeof EVENTS

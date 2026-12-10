@@ -100,7 +100,7 @@ export function Disclosures() {
         </p>
       </Section>
 
-      <div className="note"><Link to="/">← Back to indexes</Link></div>
+      <div className="note"><Link to="/indexes">← Back to indexes</Link></div>
     </div>
   )
 }

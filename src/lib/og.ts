@@ -70,7 +70,7 @@ export function previewHtml(p: { title: string; description: string; url: string
 export function pageTitle(path: string, symbol?: string): string {
   const base = 'Inphinity'
   if (symbol) return `${symbol} · ${base}`
-  if (path === '/' || path === '' || path === '/indices') return `${base} · Build your own index of tokenized stocks`
+  if (path === '/indexes' || path === '/' || path === '' || path === '/indices') return `${base} · Build your own index of tokenized stocks`
   const names: Record<string, string> = { '/feed': 'Feed', '/create': 'Create an index', '/portfolio': 'Portfolio', '/stocks': 'Stocks', '/disclosures': 'Disclosures', '/analytics': 'Analytics' }
   const name = names[path] ?? (path.startsWith('/index/') ? 'Index' : undefined)
   return name ? `${name} · ${base}` : base

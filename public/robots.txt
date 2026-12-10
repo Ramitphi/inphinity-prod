@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /ingest/
+
+Sitemap: https://www.inphinity.trade/sitemap.xml

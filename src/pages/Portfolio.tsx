@@ -99,7 +99,7 @@ export function Portfolio() {
           )}
           <div className="pf-cash">
             <div><Num value={cash === undefined ? '—' : usdN(cash)} className="pf-cash-n" /><div className="pf-k">USDC ready to invest</div></div>
-            <Link to="/" className="btn signal" data-testid="portfolio-buy">Buy an index</Link>
+            <Link to="/indexes" className="btn signal" data-testid="portfolio-buy">Buy an index</Link>
           </div>
         </section>
       </div>
@@ -115,7 +115,7 @@ export function Portfolio() {
               <div className="icard-build-title">No index tokens yet</div>
               <div className="icard-sub">{fallback ? <>None found among the known indexes. Others may be missing until Bankr's list loads.</> : <>Buy one, or build your own.</>}</div>
             </div>
-            <div className="icard-foot start"><Link to="/" className="btn solid">Browse indexes</Link><Link to="/create" className="btn">Build your own</Link></div>
+            <div className="icard-foot start"><Link to="/indexes" className="btn solid">Browse indexes</Link><Link to="/create" className="btn">Build your own</Link></div>
           </article>
         )}
         {rows.map((p) => {

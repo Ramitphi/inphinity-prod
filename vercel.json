@@ -8,7 +8,9 @@
     { "source": "/ingest/e", "destination": "https://us.i.posthog.com/e/" },
     { "source": "/ingest/batch/", "destination": "https://us.i.posthog.com/batch/" },
     { "source": "/ingest/batch", "destination": "https://us.i.posthog.com/batch/" },
-    { "source": "/((?!api/|ingest/).*)", "destination": "/index.html" }
+    { "source": "/learn", "destination": "/learn/index.html" },
+    { "source": "/learn/:slug", "destination": "/learn/:slug/index.html" },
+    { "source": "/((?!api/|ingest/).*)", "destination": "/app.html" }
   ],
   "crons": [
     { "path": "/api/cron/ingest", "schedule": "*/15 * * * *" },
