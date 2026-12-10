@@ -108,6 +108,13 @@ describe('POST /api/campaign-check', () => {
     expect((await handle(req(body('0x905040585a59c5b0e83be2b247fc15a81ff4e533'), 'https://www.inphinity.trade/api/campaign-check?exclude=test-winners'), deps())).status).toBe(200)
     delete CAMPAIGN_EXCLUDE['test-winners']
   })
+  test('the first campaign\'s winners list: 25 distinct lowercase addresses', () => {
+    const list = CAMPAIGN_EXCLUDE['winners-2026-12']
+    expect(list.length).toBe(25)
+    expect(new Set(list).size).toBe(25)
+    for (const w of list) expect(w).toMatch(/^0x[0-9a-f]{40}$/)
+    expect(list).toContain('0x70d9b2084d24823789073d3732a327b2c18a7e6f')
+  })
   test('a task URL naming a list that doesn\'t exist is a 500 (the campaign is misconfigured), not a failed task', async () => {
     expect((await handle(req(body(), 'https://x/api/campaign-check?exclude=nope'), deps())).status).toBe(500)
     expect(checkParams(new URL('https://x/?exclude=winners-2026-12'))).not.toHaveProperty('error')
