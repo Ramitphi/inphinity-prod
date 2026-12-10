@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { encodeAbiParameters, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
 import { BANKR } from './bankr'
-import { buildTimeline, decodePlanExtra, defaultMaxCostBps, encodePlanExtra, friendlyReason, newPermission, permissionFromJson, permissionToJson, type RecurringHistory } from './recurring'
+import { RECURRING_KEEPER, buildTimeline, decodePlanExtra, defaultMaxCostBps, encodePlanExtra, friendlyReason, newPermission, permissionFromJson, permissionToJson, type RecurringHistory } from './recurring'
 import { MAX_PER_ACCOUNT, SMART_WALLET_FACTORIES, memoryPermissionStore, SMART_WALLET_IMPLEMENTATIONS, SMART_WALLET_PROXY_CODE, UNDEPLOYED_TTL_S, checkPermission, configuredKeeper, erc6492Factory, parseKeeperKey, runRecurring, savePermission, smartWalletProblem } from './recurring-server'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
@@ -353,7 +353,7 @@ describe('keeper settings', () => {
     expect(configuredKeeper({ RECURRING_KEEPER: ' 0x000000000000000000000000000000000000b0b0 ', VITE_RECURRING_KEEPER: '0x000000000000000000000000000000000000c0c0' })?.toLowerCase())
       .toBe('0x000000000000000000000000000000000000b0b0')
     expect(configuredKeeper({ VITE_RECURRING_KEEPER: '0x000000000000000000000000000000000000c0c0' })?.toLowerCase()).toBe('0x000000000000000000000000000000000000c0c0')
-    expect(configuredKeeper({ RECURRING_KEEPER: 'nope' })).toBeNull()
+    expect(configuredKeeper({ RECURRING_KEEPER: 'nope' })).toBe(RECURRING_KEEPER) // invalid env: falls back to the address in code
   })
 })
 
