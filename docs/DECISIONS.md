@@ -2039,7 +2039,7 @@ a shorter cron (every minute: more RPC load all day, still a gap) vs reading the
 wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
 
 **Update, 10 Dec (asked by Ramit): the second campaign leaves out the first one's winners.** Ramit is running the
-campaign again (10 days, 10 boxes), and wallets that already won a prize can't take part. Options weighed:
+campaign again (10 days, 50 winners), and wallets that already won a prize can't take part. Options weighed:
 - (a) only wallets whose first-ever Inphinity buy falls in the new campaign: automatic, but also shuts out earlier participants who didn't win;
 - (b) only past winners: needs Gifted Stock's winner list;
 - (c) both as settings.
@@ -2051,9 +2051,9 @@ Ramit chose (b). As built:
 - A list name that doesn't exist is a 500 (a misconfigured task), never a failed task.
 - The new campaign's task URL also sets `?since=` to its start, so only buys made during it count.
 - **Round 2:** Ramit, 11 Dec IST.
-  - Same assets and tasks as round 1 (qgkl7: 3 Dec 15:51 to 10 Dec 15:11 UTC, 25 premium boxes by raffle, 30 joined, 25 won), but **10 premium boxes over 10 days** (11 Dec 00:00 to 21 Dec 00:00 IST).
+  - Same assets and tasks as round 1 (qgkl7: 3 Dec 15:51 to 10 Dec 15:11 UTC, 25 premium boxes by raffle, 30 joined, 25 won), but **100 normal boxes ($0.10 each, $10 in all), 50 winners with 2 each, over 10 days** (11 Dec 00:00 to 21 Dec 00:00 IST). Ramit first set 10 premium boxes, then switched to more winners for the same spend.
   - The description says it's for everyone who missed round 1.
-  - Task URL: `?since=2026-12-10T18:30:00Z&exclude=winners-2026-12` (from midnight 11 Dec IST).
+  - Task URL: `?since=2026-12-10&exclude=winners-2026-12`, as saved in Gifted Stock, so buys count from 10 Dec 00:00 UTC.
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
