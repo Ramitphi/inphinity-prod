@@ -23,7 +23,9 @@ function Redirect({ to }: { to: string }) {
 }
 
 function Route({ path }: { path: string }) {
-  if (path === '/' || path === '' || path === '/indices') return <Indices />
+  // `/` is the static landing page (DECISIONS §51); the app's home is /indexes. `/` stays here only for a dev server
+  // or host that serves the app shell at the root (analytics.inphinity.trade overrides the path above).
+  if (path === '/indexes' || path === '/indices' || path === '/' || path === '') return <Indices />
   const m = /^\/index\/(0x[0-9a-fA-F]{40})\/?$/.exec(path)
   if (m) return <IndexPage key={m[1]} address={m[1]} />
   if (path === '/create') return <Create />
@@ -33,7 +35,7 @@ function Route({ path }: { path: string }) {
   if (path === '/feed') return <Feed />
   if (path === '/analytics') return <Analytics />
   if (path === '/prices' || path === '/markets') return <Redirect to="/stocks" />
-  return <div className="empty">Page not found. <Link to="/">Back to indexes</Link></div>
+  return <div className="empty">Page not found. <Link to="/indexes">Back to indexes</Link></div>
 }
 
 export default function App() {

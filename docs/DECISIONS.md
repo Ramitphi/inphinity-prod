@@ -2038,3 +2038,41 @@ press a minute later does. The message now says "Bought just now? Wait a minute,
 a shorter cron (every minute: more RPC load all day, still a gap) vs reading the chain live per call (`eth_getLogs` per
 wallet, slow and refused by our RPC proxy) vs this (load only when someone verifies). Chosen: this.
 
+## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
+
+**Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
+the features and what we are building, it should be built for search, and pages written for internal links are fine
+as long as they sit in the footer and don't clutter the page.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. A landing route inside the React app | One codebase, no build changes | Search engines and link previews get an empty `<div id="root">` until JavaScript runs; the landing page would carry the whole app bundle (wallet libraries, ~2 MB) |
+| B. Move to a framework with server rendering (Next.js) | Rendering for every page | A rewrite of routing, middleware and the API for one page |
+| **C. Static HTML pages generated at build time, the app unchanged at `/indexes`** | Every word is in the HTML; about 3 KB of CSS and 0.4 KB of script on first load; the app keeps working as before | Two shells (site pages and `app.html`); copy lives in TypeScript, not a CMS |
+
+**Chosen: C.** As built:
+1. `src/site/content.ts` holds the words (landing, the Learn hub, seven guides); `src/site/render.ts` turns a page
+   into full HTML: title, description, canonical, Open Graph and X cards, JSON-LD (Organization, WebSite and
+   WebApplication on the landing page; BreadcrumbList and Article on guides; FAQPage where there are questions),
+   header, footer. `vite.config.ts` (`siteRoutes`) writes them as files during `vite build` (`index.html`,
+   `learn/<slug>/index.html`, `sitemap.xml`) and serves them in `vite dev`. No Bun step in the build.
+2. The app's shell is now `app.html`; `vercel.json` routes `/learn` and `/learn/:slug` to the static files and every
+   other non-API path to `app.html`. The app's home and every "back to indexes" link move from `/` to `/indexes`
+   (`/indices` and old index links keep working). `analytics.inphinity.trade` gets `app.html` from the middleware, so
+   it still shows the analytics page.
+3. Pages: the landing page (hero, how it works, six features, what we are building with live / in testing / in
+   development, how it is built, FAQ, call to action) and seven guides: what a stock index token is, tokenized stocks
+   on Base, how to buy, how to create, redeeming, index tokens vs ETFs, and a Mag 7 index at market-cap weights. Each
+   guide links to related guides; all guides are in the footer of every site page, and the app's footer links to
+   About, Learn and FAQ. Copy follows the compliance rules (no endorsement, no rights in the companies, the non-US
+   notice), and leaves out what isn't verified (no audit claim, no dividend claims).
+4. Canonical URLs and the sitemap use `https://www.inphinity.trade`, the host that answers 200 (the apex
+   308-redirects), so search engines see one URL per page; Open Graph `og:url` keeps `inphinity.trade` for sharing.
+   `robots.txt` names the sitemap.
+5. Analytics: the site's script loads Vercel Web Analytics, PostHog and OneDollarStats only once the page is idle,
+   and reports `site_cta_clicked` (`cta`, `page`) for the calls to action.
+
+**Follow-ups:** submit the sitemap in Google Search Console once the TXT verification is done; per-index pages in
+the sitemap (they render in the browser today); more guides as questions come in.
