@@ -2076,3 +2076,53 @@ as long as they sit in the footer and don't clutter the page.
 
 **Follow-ups:** submit the sitemap in Google Search Console once the TXT verification is done; per-index pages in
 the sitemap (they render in the browser today); more guides as questions come in.
+
+## 52. The site in Spanish, Brazilian Portuguese and Indonesian; llms.txt; AI crawlers welcome (10 Dec 2026; asked by Ramit)
+
+**Why.** Ramit asked for more ways to win search: language versions (he asked whether browsers' built-in translation
+already covers it) and `llms.txt` plus `robots.txt` for AI search. He chose Spanish and Brazilian Portuguese; his
+OneDollarStats country view (India 40%, Indonesia 30%, US 17%, Germany 10%, Canada 3% of 30 visits) made
+Indonesian the obvious third. India reads the English pages.
+
+**Browser translation is not enough.** Chrome, Edge, Safari and Yandex translate a page for someone who is already
+on it. Search engines index the language a URL serves, so a person searching in Spanish never meets an English page.
+Ranking in a language needs pages written in it, at their own URLs, tied together with `hreflang`.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Rely on browser translation | Free | Invisible to search in those languages |
+| B. One URL, language picked from `Accept-Language` or geo | One page per topic | Google crawls from the US in English and never sees the others; Google advises against it |
+| **C. A URL per language (`/es/...`), translated slugs, `hreflang` both ways** | Each version ranks in its own search; what Google recommends | Copy to keep in sync across 4 languages |
+| D. Translate the app too | Whole product in the language | Large (every string in React); later, once the pages show demand |
+
+**Chosen: C, for the marketing pages only** (the landing page, the Learn hub and the 7 guides). The app stays in
+English for now, and every translated page says so under its buttons.
+
+As built:
+1. `src/site/i18n.ts`: the languages (`en` at `/`, `es` at `/es`, `pt-BR` at `/pt-br`, `id` at `/id`), translated
+   slugs (`pathOf(lang, key)`), the interface words (header, footer, breadcrumbs, the compliance line) and dates.
+   Every page has a `key` shared by its translations.
+2. `content.es.ts`, `content.pt-br.ts`, `content.id.ts`: the same pages, translated for search in each language
+   (neutral Latin American Spanish with "tú"; Brazilian Portuguese with "você"; Indonesian with "Anda"), same facts
+   and numbers, the compliance lines translated faithfully. `pages.ts` collects every language.
+3. Each page's head lists every translation and `x-default` (English) with `<link rel="alternate" hreflang>`, sets
+   `<html lang>`, `og:locale` and `og:locale:alternate`; JSON-LD carries `inLanguage`. `sitemap.xml` lists all 36
+   pages with the same alternates (`xhtml:link`). The footer has a small language row that links to the same page in
+   each language; the rest of the page links only within its language.
+4. `vercel.json` routes `/es`, `/es/aprende`, `/es/aprende/:slug` (and the same for `/pt-br/aprenda` and
+   `/id/belajar`) to the static files; a test checks every site path against the rewrites.
+5. `llms.txt` (https://llmstxt.org): what Inphinity is, the key facts, links to every guide, the app's public pages
+   and the other languages. `llms-full.txt`: the English pages' full text as Markdown. Both are generated from the
+   same content at build time.
+6. `robots.txt` names the AI search and assistant crawlers (OpenAI, Anthropic, Perplexity, Google-Extended,
+   Applebot-Extended, Meta, Amazon, DuckDuckGo, Mistral) as allowed, each group keeping `/api/` and `/ingest/` out.
+
+**Not chosen for now.** Mandarin (mainland China bans crypto trading and blocks Google; Traditional Chinese for
+Taiwan and Hong Kong is the right form if we add it) and Russian (a sanctions question for counsel before we target
+it). Hindi: Indian visitors search crypto in English.
+
+**Follow-ups:** a native speaker reads each translation before we promote it on social; Search Console shows
+impressions per country and language after a few weeks; translate the app (D) if the translated pages bring buyers.
+

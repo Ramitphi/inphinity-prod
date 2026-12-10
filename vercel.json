@@ -10,6 +10,15 @@
     { "source": "/ingest/batch", "destination": "https://us.i.posthog.com/batch/" },
     { "source": "/learn", "destination": "/learn/index.html" },
     { "source": "/learn/:slug", "destination": "/learn/:slug/index.html" },
+    { "source": "/es", "destination": "/es/index.html" },
+    { "source": "/es/aprende", "destination": "/es/aprende/index.html" },
+    { "source": "/es/aprende/:slug", "destination": "/es/aprende/:slug/index.html" },
+    { "source": "/pt-br", "destination": "/pt-br/index.html" },
+    { "source": "/pt-br/aprenda", "destination": "/pt-br/aprenda/index.html" },
+    { "source": "/pt-br/aprenda/:slug", "destination": "/pt-br/aprenda/:slug/index.html" },
+    { "source": "/id", "destination": "/id/index.html" },
+    { "source": "/id/belajar", "destination": "/id/belajar/index.html" },
+    { "source": "/id/belajar/:slug", "destination": "/id/belajar/:slug/index.html" },
     { "source": "/((?!api/|ingest/).*)", "destination": "/app.html" }
   ],
   "crons": [

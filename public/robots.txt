@@ -1,4 +1,26 @@
+# Search engines and AI assistants are welcome on the public pages (DECISIONS §52). The API and the analytics
+# proxy are not pages. A crawler that matches a named group below ignores the * group, so each group repeats the rules.
 User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /ingest/
+
+# AI search and assistants: allowed, so answers about tokenized stock indexes can cite Inphinity.
+# llms.txt: https://www.inphinity.trade/llms.txt
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Meta-ExternalAgent
+User-agent: Amazonbot
+User-agent: DuckAssistBot
+User-agent: MistralAI-User
 Allow: /
 Disallow: /api/
 Disallow: /ingest/

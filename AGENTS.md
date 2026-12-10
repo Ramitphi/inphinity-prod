@@ -68,10 +68,13 @@ and `docs/research/BASE_DOCS_MAP.md`.
   (`POSTGRES_URL`) for `/api/pnl` and `/api/stats`. Wallets come from receipt `Transfer` logs, never `tx.from` (smart
   wallets). After changes to `server/` run `bun test src/lib server` and `bun scripts/pnl-wallet.ts <wallet>`: every
   position must match `balanceOf` (or say "history incomplete").
-- **Marketing site (DECISIONS §51):** `/` and `/learn/...` are static pages from `src/site/` (content in
+- **Marketing site (DECISIONS §51, §52):** `/` and `/learn/...` are static pages from `src/site/` (content in
   `content.ts`, HTML in `render.ts`), written by `vite build`; the app's shell is `app.html` and its home is
-  `/indexes`. Keep the compliance lines in site copy, keep titles under 60 characters and descriptions at 70–160, and
-  run `bun test src/site` after changing it.
+  `/indexes`. Every page also exists in Spanish, Brazilian Portuguese and Indonesian (`content.es.ts`,
+  `content.pt-br.ts`, `content.id.ts`; paths and interface words in `i18n.ts`): a change to the English copy goes into
+  every language in the same PR. `llms.txt` and `sitemap.xml` are generated from the same pages. Keep the compliance
+  lines in site copy, keep titles under 60 characters and descriptions at 70–160, and run `bun test src/site` after
+  changing it.
 - **Server code on Vercel (`middleware.ts`, `api/`, `server/`):** Vercel converts these files one by one and runs them on Node
   with `"type": "module"`, so every relative import they reach must end in `.js` (`'./src/lib/geo.js'`), and they
   must not import browser-only code. `bun test src/lib` checks the imports (`server-imports.test.ts`).

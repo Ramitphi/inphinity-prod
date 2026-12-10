@@ -44,7 +44,7 @@ p { margin: 0 0 1em; }
 .s-nav { display: flex; align-items: center; gap: clamp(12px, 2.5vw, 28px); font-size: 15px; }
 .s-nav a:not(.s-btn) { text-decoration: none; }
 .s-nav a[aria-current] { text-decoration: underline; }
-@media (max-width: 560px) { .s-nav a[href="/#how"] { display: none; } }
+@media (max-width: 560px) { .s-nav-how { display: none; } }
 
 /* Buttons */
 .s-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); font-weight: 700; font-size: 15px; text-decoration: none; white-space: nowrap; }
@@ -159,3 +159,11 @@ p { margin: 0 0 1em; }
 .s-fcol a { text-decoration: none; }
 .s-fcol a:hover { text-decoration: underline; }
 .s-legal { margin: 32px 0 0; padding-top: 18px; border-top: 1px dashed var(--ink); color: var(--muted); font-size: 12.5px; }
+
+/* Pages not in English: says the app is in English for now (DECISIONS §52). */
+.s-note { font-size: 13px; color: var(--muted); margin-top: 12px; }
+.s-ctas-center + .s-note { text-align: center; }
+/* Footer language links (DECISIONS §52). */
+.s-langs { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 24px 0 0; color: var(--muted); }
+.s-langs a { color: var(--muted); }
+.s-langs a[aria-current] { color: var(--ink); font-weight: 500; text-decoration: none; }
