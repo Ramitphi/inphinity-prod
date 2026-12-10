@@ -189,3 +189,10 @@ p { margin: 0 0 1em; }
 /* A value inside a fact row is not a label: keep its own type and colour. */
 .s-facts b > span { font-family: inherit; font-size: inherit; text-transform: none; letter-spacing: 0; }
 .s-facts .s-up { color: #0a7d32; } .s-facts .s-down { color: #b3261e; }
+
+/* The language suggestion (DECISIONS §54): fixed to the bottom so the page never moves when it appears. */
+.s-langbar { position: fixed; z-index: 50; left: 16px; right: 16px; bottom: 16px; max-width: 620px; margin: 0 auto; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 14px 48px 14px 18px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--signal); }
+.s-langbar p { margin: 0; flex: 1 1 220px; font-size: 15px; }
+.s-langbar .s-btn { white-space: nowrap; }
+.s-langbar-x { position: absolute; top: 6px; right: 8px; width: 32px; height: 32px; border: 0; background: none; color: var(--on-ink-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.s-langbar-x:hover { color: var(--paper); }

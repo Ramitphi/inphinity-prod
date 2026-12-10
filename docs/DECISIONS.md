@@ -2172,3 +2172,33 @@ list drawn in the browser). Ramit: build these pages separately; in the app, an 
 **Follow-ups:** a share image per index (its basket bar); Search Console coverage for the live sitemap; if an index
 is renamed or delisted its page becomes a 404 with the list.
 
+## 54. Offer the visitor's language, never redirect (10 Dec 2026; asked by Ramit)
+
+**Why.** We already know each visitor's country from Vercel's IP geolocation (the geo gate, DECISIONS §21). Ramit
+asked whether a visitor from Indonesia could get the Indonesian pages automatically. He added: not if a redirect
+could hurt search, but find a way that Google doesn't treat as bad behaviour.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Redirect by country (307) | Instant | Google asks sites not to redirect by IP or browser language: its crawler comes from the US and can lose the other versions. Redirecting people but not bots serves bots something different, which looks like cloaking. Built and tested, then dropped. |
+| B. Redirect only the first visit to `/` | Smaller | Same problem for the most important URL |
+| **C. A suggestion bar: "This page is also in Bahasa Indonesia", one button, a close button** | The pattern Google recommends; every visitor and crawler gets the same HTML; the visitor decides | One tap instead of none |
+
+**Chosen: C.** As built:
+1. **The bar.** `src/site/suggest.ts`, loaded by the site script once the page is idle (about 2 KB, after the 0.5 KB entry), reads:
+   - the page's `hreflang` links;
+   - the visitor's picked language (`inphinity_lang` cookie);
+   - the browser's languages;
+   - the country (`inphinity_geo` cookie).
+
+   Order: a picked language, then the browser's if the site has it (an English browser in Jakarta stays in English), then the country (`COUNTRY_LANG` in `i18n.ts`: Indonesia → Indonesian; Brazil, Portugal, Angola and Mozambique → Portuguese; Spain and Spanish-speaking Latin America → Spanish).
+
+   If that language differs from the page's and the page exists in it, the bar appears fixed at the bottom, so nothing moves (no layout shift), written in the offered language. It works on the landing page, Learn, and the stock and index pages, in every direction: someone reading English on `/id` is offered English.
+2. **Choices are remembered.** The bar's button and the footer's language links carry `?lang=`, and the middleware stores that choice for a year. Closing the bar stores the page's language. Either way the bar stops appearing.
+3. **Nobody is redirected:** a test sends the middleware a visitor from Indonesia and Googlebot, and both get the page they asked for.
+4. **Analytics:** the bar's buttons use `data-cta` (`lang-suggest-<lang>`, `lang-suggest-close`), so they arrive as `site_cta_clicked`.
+
+The app at `/indexes` is English only, so it shows no bar.
+

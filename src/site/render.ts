@@ -146,7 +146,8 @@ function header(p: SitePage): string {
 
 /**
  * The footer: the internal links live here (Ramit, 10 Dec: in the footer, not cluttering the page). Three short
- * columns, the language links (this page in each language), then the compliance line every page carries.
+ * columns, the language links (this page in each language; `?lang=` makes the middleware remember the choice,
+ * DECISIONS §54), then the compliance line every page carries.
  */
 export function footer(p: SitePage, alts: SitePage[] = alternatesOf(p)): string {
   const ui = UI[p.lang]
@@ -157,8 +158,8 @@ export function footer(p: SitePage, alts: SitePage[] = alternatesOf(p)): string 
   const langs = alts.map((a) => {
     const l = LOCALE[a.lang]
     return a.lang === p.lang
-      ? `<a href="${a.path}" hreflang="${l.htmlLang}" lang="${l.htmlLang}" aria-current="true">${esc(l.name)}</a>`
-      : `<a href="${a.path}" hreflang="${l.htmlLang}" lang="${l.htmlLang}">${esc(l.name)}</a>`
+      ? `<a href="${a.path}?lang=${a.lang}" hreflang="${l.htmlLang}" lang="${l.htmlLang}" aria-current="true">${esc(l.name)}</a>`
+      : `<a href="${a.path}?lang=${a.lang}" hreflang="${l.htmlLang}" lang="${l.htmlLang}">${esc(l.name)}</a>`
   })
   return `<footer class="s-foot">
 <div class="s-fgrid">

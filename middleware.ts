@@ -11,6 +11,7 @@
  */
 import { GEO_COOKIE } from './src/lib/geo.js'
 import { indexAddressOf, indexPreview, isCrawler, previewHtml } from './src/lib/og.js'
+import { isLang, LANG_COOKIE } from './src/site/i18n.js'
 
 export const config = {
   // Pages only: skip the hashed build assets, static files, API routes (api/feed.ts is CDN-cached, and Vercel
@@ -18,8 +19,21 @@ export const config = {
   matcher: ['/((?!assets/|api/|ingest/|favicon|.*\\.(?:js|css|svg|png|jpg|webp|ico|woff2?|txt|json|xml)$).*)'],
 }
 
-/** Vercel's "continue to the page" response, optionally adding headers to it. */
-const next = (headers: Record<string, string> = {}) => new Response(null, { headers: { ...headers, 'x-middleware-next': '1' } })
+/** Vercel's "continue to the page" response, setting any cookies given. */
+function next(cookies: string[] = []): Response {
+  const headers = new Headers({ 'x-middleware-next': '1' })
+  for (const c of cookies) headers.append('Set-Cookie', c)
+  return new Response(null, { headers })
+}
+
+/**
+ * A language the visitor picked (the footer's language links and the language suggestion carry `?lang=`, DECISIONS
+ * §54): remember it for a year, so the suggestion stops offering another one. Nobody is ever redirected.
+ */
+export function languageChoice(request: Request): string | null {
+  const lang = new URL(request.url).searchParams.get('lang')
+  return isLang(lang) ? `${LANG_COOKIE}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax; Secure` : null
+}
 
 /**
  * A link-preview crawler asking for an index page gets that index's preview tags (src/lib/og.ts), so a shared index
@@ -54,10 +68,15 @@ export default async function middleware(request: Request) {
   if (analytics) return analytics
   const preview = await indexPreviewFor(request)
   if (preview) return preview
+  const cookies: string[] = []
+  const choice = languageChoice(request)
+  if (choice) cookies.push(choice)
   const country = request.headers.get('x-vercel-ip-country')?.trim()
   const region = request.headers.get('x-vercel-ip-country-region')?.trim()
-  if (!country) return next()
-  const value = encodeURIComponent(region ? `${country}-${region}` : country)
-  // Middleware runs on every request, before Vercel's cache, so each visitor gets their own cookie
-  return next({ 'Set-Cookie': `${GEO_COOKIE}=${value}; Path=/; Max-Age=3600; SameSite=Lax; Secure` })
+  if (country) {
+    const value = encodeURIComponent(region ? `${country}-${region}` : country)
+    // Middleware runs on every request, before Vercel's cache, so each visitor gets their own cookie
+    cookies.push(`${GEO_COOKIE}=${value}; Path=/; Max-Age=3600; SameSite=Lax; Secure`)
+  }
+  return next(cookies)
 }

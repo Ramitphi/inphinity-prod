@@ -129,7 +129,7 @@ describe('every page, every language', () => {
     const site = new Set(ALL_PAGES.map((p) => p.path))
     const app = new Set(['/indexes', '/create', '/portfolio', '/stocks', '/feed', '/analytics', '/disclosures'])
     for (const r of allRoutes(market)) {
-      for (const m of renderMarket(r, market, ASSETS).html.matchAll(/href="(\/[^"#]*)/g)) {
+      for (const m of renderMarket(r, market, ASSETS).html.matchAll(/href="(\/[^"#?]*)/g)) {
         const path = m[1] || '/'
         if (path.startsWith('/site/') || /\.(ico|png)$/.test(path)) continue
         const ok = site.has(path) || app.has(path) || /^\/index\/0x[0-9a-f]{40}$/.test(path) || (routeOf(path) && (!routeOf(path)!.slug || !!marketPage(routeOf(path)!, market)))

@@ -62,7 +62,7 @@ describe('every page', () => {
       for (const l of LANGS) {
         const alt = canonicalOf(pathOf(l, p.key as PageKey))
         expect(h).toContain(`<link rel="alternate" hreflang="${LOCALE[l].htmlLang}" href="${alt}">`)
-        expect(h).toContain(`href="${pathOf(l, p.key as PageKey)}" hreflang="${LOCALE[l].htmlLang}"`)
+        expect(h).toContain(`href="${pathOf(l, p.key as PageKey)}?lang=${l}" hreflang="${LOCALE[l].htmlLang}"`)
       }
       expect(h).toContain(`<link rel="alternate" hreflang="x-default" href="${canonicalOf(pathOf('en', p.key as PageKey))}">`)
     })
@@ -102,7 +102,8 @@ describe('links', () => {
       for (const m of h.matchAll(/href="(\/[^"]*)"/g)) {
         const href = m[1]
         if (href.startsWith('/assets/') || /\.(ico|png|css|js)$/.test(href)) continue
-        const [path, hash] = href.split('#')
+        const [withQuery, hash] = href.split('#')
+        const path = withQuery.split('?')[0]
         const ok = (paths.has(path || '/') && (!hash || (HOMES.has(path || '/') && SECTIONS.has(hash)))) || APP_ROUTES.has(path) || MARKET_HUBS.has(path)
         expect({ from, href, ok }).toEqual({ from, href, ok: true })
       }
@@ -112,7 +113,7 @@ describe('links', () => {
     const paths = new Set(ALL_PAGES.map((p) => p.path))
     for (const p of ALL_PAGES) {
       const h = html.get(p.path)!.replace(/<nav class="s-langs"[\s\S]*?<\/nav>/, '')
-      for (const m of h.matchAll(/href="(\/[^"#]*)/g)) {
+      for (const m of h.matchAll(/href="(\/[^"#?]*)/g)) {
         const path = m[1] || '/'
         if (paths.has(path)) expect({ from: p.path, path, lang: langOfPath(path) }).toEqual({ from: p.path, path, lang: p.lang })
       }

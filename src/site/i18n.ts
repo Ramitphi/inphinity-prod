@@ -134,3 +134,39 @@ export const UI: Record<Lang, UiText> = {
 /** "10 December 2026", "10 de diciembre de 2026", "10 de dezembro de 2026", "10 Desember 2026". */
 export const fmtDate = (iso: string, lang: Lang = 'en') =>
   new Intl.DateTimeFormat(LOCALE[lang].dates, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+
+// ── Choosing a visitor's language (DECISIONS §54) ────────────────────────────────────────────────────────────────
+
+/** The cookie that remembers a language the visitor picked in the footer. It wins over everything else. */
+export const LANG_COOKIE = 'inphinity_lang'
+
+/** Countries whose visitors are offered their language's pages (Vercel's IP country, the same as the geo gate). */
+export const COUNTRY_LANG: Record<string, Lang> = {
+  ID: 'id',
+  BR: 'pt-BR', PT: 'pt-BR', AO: 'pt-BR', MZ: 'pt-BR',
+  ES: 'es', MX: 'es', AR: 'es', CO: 'es', CL: 'es', PE: 'es', VE: 'es', EC: 'es', GT: 'es', BO: 'es', DO: 'es',
+  HN: 'es', PY: 'es', SV: 'es', NI: 'es', CR: 'es', PA: 'es', UY: 'es',
+}
+
+export const isLang = (s: string | null | undefined): s is Lang => !!s && (LANGS as string[]).includes(s)
+
+/** The browser's first language, when the site has it: `id-ID,id;q=0.9,en;q=0.8` → `id`; `de-DE,en` → null. */
+export function browserLang(acceptLanguage: string | null | undefined): Lang | null {
+  const first = acceptLanguage?.split(',')[0]?.split(';')[0]?.trim().toLowerCase()
+  if (!first || first === '*') return null
+  const base = first.split('-')[0]
+  if (base === 'en') return 'en'
+  if (base === 'es') return 'es'
+  if (base === 'pt') return 'pt-BR'
+  if (base === 'id' || base === 'in') return 'id'
+  return null
+}
+
+/**
+ * The language a visitor should read: the one they picked (cookie), else their browser's if the site has it, else
+ * their country's, else English.
+ */
+export function preferredLang(o: { cookie?: string | null; acceptLanguage?: string | null; country?: string | null }): Lang {
+  if (isLang(o.cookie)) return o.cookie
+  return browserLang(o.acceptLanguage) ?? COUNTRY_LANG[o.country?.trim().toUpperCase() ?? ''] ?? 'en'
+}
