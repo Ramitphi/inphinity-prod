@@ -2275,18 +2275,18 @@ Ramit asked to try it on a preview.
 | A. Keep plain transactions only (§40) | Code always attached; our gas limit | Up to 3 confirmations per first trade |
 | B. Encode the 7702 account's `execute(batch)` ourselves, sent from the user's address to itself | 1 confirmation, our calldata and gas | MetaMask refuses dapp transactions to the user's own address with data ("External transactions to internal accounts cannot include data", since 12.15.0); looks like a drainer to wallet scanners |
 | C. Our own ERC-4337 bundler | Gasless possible | Server key holding ETH, worse prompts; Base reads the code from the user operation's `callData`, not our outer transaction |
-| **D. `wallet_sendCalls` with `dataSuffix` required, falling back to plain transactions when the wallet refuses** | 1 confirmation where the wallet supports it, and never a trade without the code | Batch gas is the wallet's call again (see below) |
+| **D. `wallet_sendCalls` with `dataSuffix` required** | 1 confirmation where the wallet supports it, and never a trade without the code | Batch gas is the wallet's call again (see below) |
 
-**Chosen: D, on a preview first.** As built:
-1. **When batching is used:** `useTx` batches only when the wallet reports `atomic: supported` for Base (`wallet_getCapabilities`), the app has a Builder Code, and this wallet hasn't refused before in this page session.
+**Chosen: D, on a preview first, strict (Ramit: no fallback while testing).** As built:
+1. **When batching is used:** `useTx` batches whenever the wallet reports `atomic: supported` for Base (`wallet_getCapabilities`) and the app has a Builder Code.
 2. **The batch:** `writeBatch` sends `dataSuffix: { value }` with no `optional`.
-3. **If the wallet refuses:** an EIP-5792 refusal is detected by `batchRefused`: 5700 unsupported capability, 5710, 5740, 5750, 4200 / -32601 method missing, or -32602 naming the capability. A user's "reject" (4001) is never a refusal. The same calls then run as plain transactions (simulated, our gas + 35%, code at the end), a short toast says so, and that wallet gets plain transactions from then on.
-4. **After a batch lands:** the transaction's input is checked for our code (`carriesSuffix`, which also finds it inside a user operation). A wallet that accepted but dropped it is noted and gets plain transactions next time.
+3. **If the wallet refuses:** an EIP-5792 refusal is detected by `batchRefused`: 5700 unsupported capability, 5710, 5740, 5750, 4200 / -32601 method missing, or -32602 naming the capability. A user's "reject" (4001) is never a refusal. The step fails with "Your wallet refused the batch: it can't add Inphinity's Builder Code… Nothing was sent." There is **no plain-transaction fallback** in this version, so the test shows exactly which wallets carry the code; a fallback can come back once we know.
+4. **After a batch lands:** the transaction's input is checked for our code (`carriesSuffix`, which also finds it inside a user operation), and a missing code is reported.
 5. **Analytics:** `batch_suffix_refused` and `batch_suffix_missing` (connector name only) show which wallets do what.
 
 **Gas.** A batch's gas limit is the wallet's. Smart wallets (Coinbase Smart Wallet / Base app) size it by simulating the whole user operation; the MetaMask under-sizing of §40 only matters if MetaMask accepts a required `dataSuffix`, which it isn't expected to.
 
 **To check on the preview:**
-- one first buy from MetaMask: expect a refusal, then plain steps;
+- one first buy from MetaMask: expect a refusal and nothing sent;
 - one from Coinbase Smart Wallet or the Base app: expect one confirmation, with the code confirmed by https://builder-code-checker.vercel.app on the transaction or user-operation hash.
 

@@ -22,12 +22,6 @@ export const BUILDER_SUFFIX: Hex | undefined = (() => {
   return code ? Attribution.toDataSuffix({ codes: [code] }) : undefined
 })()
 
-/**
- * Wallets (connector + address) that refused a batch with our Builder Code required, or sent one without it, in this
- * page session (DECISIONS §56). They get plain transactions from then on.
- */
-const noSuffixBatches = new Set<string>()
-
 // ── WalletConnect relay after the page was in the background (DECISIONS §41) ────────────────────────────────────────
 let wcConnector: Connector | undefined
 const relayWake = createRelayWake({
@@ -71,9 +65,8 @@ export function useTx() {
   const { switchChainAsync } = useSwitchChain()
   // Batching (EIP-5792) comes back with the Builder Code *required* (DECISIONS §56, revising §40): `dataSuffix` is sent
   // without `optional`, so a wallet that can't append it must refuse the batch instead of dropping the code (Base
-  // Builder Codes docs). Only for wallets that say they can batch atomically now, and not for one that refused before.
-  const walletKey = `${connector?.id ?? ''}:${address ?? ''}`
-  const batching = !!BUILDER_SUFFIX && canBatch(capabilities.data, appChain.id) && !noSuffixBatches.has(walletKey)
+  // Builder Codes docs). For every wallet that says it can batch atomically on Base now; no fallback (Ramit's test).
+  const batching = !!BUILDER_SUFFIX && canBatch(capabilities.data, appChain.id)
 
   async function onBase(phase: Phase) {
     if (!client || !address) throw new Error('Connect your wallet first.')
@@ -120,9 +113,8 @@ export function useTx() {
    * Several calls as one atomic EIP-5792 batch (one wallet prompt). Not simulated here: later calls depend on the
    * approvals earlier in the batch, and the wallet simulates the whole batch itself. The Builder Code goes in the
    * `dataSuffix` capability **without `optional`** (DECISIONS §56): a wallet that can't append it refuses the batch,
-   * and the same calls then go as plain transactions (each simulated, with our gas limit and the code at the end), so
-   * no trade leaves without attribution. A wallet that accepted the batch but sent it without the code is noted and
-   * gets plain transactions next time.
+   * and the step fails with that reason; nothing is sent and there is no plain-transaction fallback (Ramit, to test
+   * which wallets carry the code). A batch that lands without the code is reported (`batch_suffix_missing`).
    */
   async function writeBatch(calls: Raw[], phase: Phase): Promise<Done> {
     await onBase(phase)
@@ -137,12 +129,8 @@ export function useTx() {
       }))
     } catch (e) {
       if (!batchRefused(e)) throw e
-      noSuffixBatches.add(walletKey)
       track('batch_suffix_refused', { connector: connector?.name ?? 'unknown' })
-      toast.info('Your wallet can\'t batch these with our attribution, so they go one at a time.', { duration: 6000 })
-      const done: Done[] = []
-      for (const c of calls) done.push(await writeRaw(c, phase))
-      return { hash: done[done.length - 1].hash, logs: done.flatMap((d) => d.logs) }
+      throw new Error('Your wallet refused the batch: it can\'t add Inphinity\'s Builder Code to it (EIP-5792 dataSuffix). Nothing was sent.', { cause: e })
     }
     phase('confirming')
     const res = await waitForCallsStatus(config, { id, timeout: 180_000 })
@@ -152,10 +140,7 @@ export function useTx() {
     // Did the code make it onchain? The transaction's input carries it at the end (EOA) or inside the user operation.
     if (BUILDER_SUFFIX && receipts.length) {
       void client!.getTransaction({ hash }).then((t) => {
-        if (!carriesSuffix(t.input, BUILDER_SUFFIX)) {
-          noSuffixBatches.add(walletKey)
-          track('batch_suffix_missing', { connector: connector?.name ?? 'unknown' })
-        }
+        if (!carriesSuffix(t.input, BUILDER_SUFFIX)) track('batch_suffix_missing', { connector: connector?.name ?? 'unknown' })
       }).catch(() => undefined)
     }
     return { hash, logs: receipts.flatMap((r) => r.logs as unknown as Log[]) }
