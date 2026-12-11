@@ -64,13 +64,20 @@ revocable.
 
 ![Signature per trade](flows/04-signature-per-trade.svg)
 
-1. Inphinity asks you to sign "the router may use exactly this amount for 30 minutes" (pop-up 1, free signature).
-2. Inphinity asks you to confirm the buy; the signature travels inside the transaction (pop-up 2, transaction).
-3. Your wallet sends `router.execute(permit + swap)` with the Builder Code.
-4. The router uses the signature and pulls exactly that amount.
-5. The index tokens land in your wallet.
+Two permissions: **1. USDC → Permit2** ("Permit2 may move my USDC"), a transaction, once per token per wallet,
+skipped if already given anywhere (e.g. on Uniswap); **2. Permit2 → router** ("the router may use this much, until
+this time"), a free signature carried inside each trade. The signature only works once permission 1 is in place.
 
-**2 pop-ups per trade, nothing left standing.** Needs USDC approved to Permit2 once (skipped if done before).
+1. First time only: Inphinity asks you to approve USDC to Permit2 (pop-up, transaction).
+2. Your wallet sends `USDC.approve(Permit2)`: Permit2 may now move your USDC.
+3. Every trade: Inphinity asks you to sign "the router may use exactly this amount for 30 minutes" (pop-up, free signature).
+4. Inphinity asks you to confirm the buy; the signature travels inside the transaction (pop-up, transaction).
+5. Your wallet sends `router.execute(permit + swap)` with the Builder Code.
+6. The router uses the signature and pulls exactly that amount.
+7. The index tokens land in your wallet.
+
+**First trade ever: 3 pop-ups; every later trade: 2**, with nothing left standing. Permission 1 has to be a
+transaction: USDC supports a signed approval (EIP-2612), but Uniswap's router has no command that uses it.
 
 ## 5. One-pop-up batch: who keeps the Builder Code
 

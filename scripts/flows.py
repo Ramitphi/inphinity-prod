@@ -127,14 +127,18 @@ FLOWS = {
   ], ['!Only works if you confirm a transaction on that site.', 'With an unlimited USDC approval to Permit2, a fake "sign message" can do the same: that risk exists anyway.']),
 
  '04-signature-per-trade': diagram(
-  'Signature per trade (safer default)', 'no allowance left standing between trades: 2 pop-ups per trade',
+  'Signature per trade (safer default)', 'two permissions: USDC to Permit2 once (tx), then a fresh signature every trade',
   LANES, [
-   dict(**{'from': APP, 'to': U}, label='asks: sign "router may use exactly 25 USDC, 30 min"', popup='sign'),
+   dict(section='First time only (skipped if USDC is already approved to Permit2, e.g. on Uniswap)'),
+   dict(**{'from': APP, 'to': U}, label='asks: approve USDC to Permit2 (permission 1)', popup='tx'),
+   dict(**{'from': U, 'to': USDC}, label='USDC.approve(Permit2): Permit2 may now move your USDC'),
+   dict(section='Every trade'),
+   dict(**{'from': APP, 'to': U}, label='asks: sign "router may use exactly 25 USDC, 30 min" (permission 2)', popup='sign'),
    dict(**{'from': APP, 'to': U}, label='asks: buy, the signature travels inside', popup='tx'),
    dict(**{'from': U, 'to': R}, label='router.execute(permit + swap) + bc_c8vbycik'),
    dict(**{'from': R, 'to': P2}, label='uses the signature, pulls exactly 25 USDC'),
    dict(**{'from': POOL, 'to': U}, label='index tokens land in your wallet'),
-  ], ['2 pop-ups per trade (1 free signature + 1 transaction), nothing left to misuse.', 'Needs USDC approved to Permit2 once (skipped if done before, e.g. on Uniswap).']),
+  ], ['First trade ever: 3 pop-ups. Every later trade: 2 (1 free signature + 1 transaction).', 'Permission 1 must be a transaction: the router has no command for USDC\'s own signed approval.']),
 
  '05-batching-and-builder-code': diagram(
   'One-pop-up batch: who keeps the Builder Code', 'wallet_sendCalls with dataSuffix required (tested 11 Dec)',
