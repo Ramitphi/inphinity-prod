@@ -164,6 +164,24 @@ FLOWS = {
    dict(**{'from': APP, 'to': U}, label='asks only for what is missing, then the buy', popup='tx'),
   ], ['Never used Permit2: 3 pop-ups. Approved on Uniswap before: 2. Swapped USDC on Uniswap in the last ~30 days: 1.', 'Same Uniswap router, so Uniswap\'s permissions count for us; ours are exact and short, so they don\'t carry over.']),
 
+ '07-router-allowance-risks': diagram(
+  'A $200, 30-day router allowance: what can go wrong', 'Permit2 lets Uniswap\'s router take up to $200 of your USDC until the date, in a transaction YOU send',
+  ['You\n(MetaMask)', '!Bad website', 'Uniswap\nRouter', 'Permit2', 'USDC', '!Attacker'], [
+   dict(section='Can happen: you confirm a bad transaction', red=True),
+   dict(**{'from': 1, 'to': 0}, label='phishing (or a hacked copy of a real site) shows a fake "claim"', popup='tx', red=True),
+   dict(**{'from': 0, 'to': 2}, label='you confirm it: router.execute, sent by you', red=True),
+   dict(**{'from': 2, 'to': 3}, label='router pulls up to the $200 left, no approval pop-up first', red=True),
+   dict(**{'from': 2, 'to': 5}, label='sends it to the attacker', red=True),
+   dict(section='Can happen, very unlikely: a bug in the router or Permit2', red=True),
+   dict(**{'from': 2, 'to': 2}, label='an attacker abuses the bug: loss still capped at $200, ends on expiry', red=True),
+   dict(section='Bigger risk that exists anyway (USDC approved to Permit2 without limit)', red=True),
+   dict(**{'from': 1, 'to': 0}, label='asks for a Permit2 "sign message" naming the attacker', popup='sign', red=True),
+   dict(**{'from': 5, 'to': 4}, label='uses your signature: ALL your USDC, no cap', red=True),
+   dict(section='Cannot happen'),
+   dict(**{'from': 2, 'to': 2}, label='router takes only from whoever sends the transaction'),
+   dict(**{'from': 3, 'to': 3}, label='never above the $200 left, after the date, other tokens'),
+  ], ['Worst case from the allowance: lose what is left of the $200, and only by confirming a bad transaction.', '!The unlimited USDC approval to Permit2 (from Uniswap) is the bigger exposure: revoke it or set it to a limit.']),
+
 }
 
 if __name__ == '__main__':

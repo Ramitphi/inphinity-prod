@@ -107,3 +107,21 @@ Uniswap's router is the same contract, so Uniswap's permissions count for Inphin
 short-lived (`approvalsNeeded`, `PERMIT2_MIN_LIFETIME` = 120 s, `PERMIT2_LIFETIME` = 30 min in `src/lib/funding.ts`),
 so they don't carry over to the next trade.
 
+## 7. A $200, 30-day router allowance: what can go wrong
+
+![Router allowance risks](flows/07-router-allowance-risks.svg)
+
+1. A phishing site, or a hacked copy of a real site, shows a fake "claim" that is really a router transaction (pop-up, transaction).
+2. You confirm it, so the router transaction is sent by you.
+3. The router pulls up to what is left of the $200, with no approval pop-up first.
+4. It sends the USDC to the attacker.
+5. Very unlikely: a bug in the router or Permit2 is abused; the loss is still capped at $200 and ends at expiry.
+6. Bigger risk that exists anyway: with USDC approved to Permit2 without limit, a site asks for a Permit2 "sign message" naming the attacker (pop-up, free signature).
+7. The attacker uses that signature to take all your USDC, with no cap.
+8. Cannot happen: the router takes only from whoever sends the transaction, so nobody else can trigger it.
+9. Cannot happen: more than the $200 left, after the date, or any other token.
+
+**Worst case from the allowance itself: losing what is left of the $200, and only by confirming a bad transaction.**
+The unlimited USDC approval to Permit2 (given on Uniswap) is the bigger exposure; revoking it or setting a limit
+closes the signature path.
+
