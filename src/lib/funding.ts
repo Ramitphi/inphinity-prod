@@ -147,8 +147,8 @@ export function canBatch(capabilities: unknown, chainId: number): boolean {
 const BATCH_REFUSED = new Set([5700, 5710, 5740, 5750, 4200, -32601])
 
 /**
- * True when a `wallet_sendCalls` error means the wallet refused the batch itself (for example it can't add our required
- * Builder Code), not that the user rejected it (4001) or the calls would fail. Walks the error's `cause` chain.
+ * True when a `wallet_sendCalls` error means the wallet refused the batch itself (so the same calls can go as plain
+ * transactions), not that the user rejected it (4001) or the calls would fail. Walks the error's `cause` chain.
  */
 export function batchRefused(e: unknown): boolean {
   for (let x = e as { code?: unknown; cause?: unknown; message?: unknown } | undefined, i = 0; x && i < 8; x = x.cause as typeof x, i++) {
