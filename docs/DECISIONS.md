@@ -2055,6 +2055,18 @@ Ramit chose (b). As built:
   - The description says it's for everyone who missed round 1.
   - Task URL: `?since=2026-12-10&exclude=winners-2026-12`, as saved in Gifted Stock, so buys count from 10 Dec 00:00 UTC.
 
+**Update, 11 Dec (Ramit, after feedback): no exclusion; everyone needs one new buy.** Feedback on round 2 was that
+excluding earlier participants is something we shouldn't do. Ramit asked for:
+- earlier participants, round 1 winners included, eligible again;
+- every one of them making a trade during the new campaign;
+- no change to the endpoint saved in Gifted Stock.
+
+As built:
+- **Rules instead of lists.** `server/campaign-lists.ts` holds named rules (`CAMPAIGN_RULES`), and the task URL's `?exclude=<name>` picks one.
+- **`winners-2026-12` keeps its name** (round 2's saved URL uses it) but excludes nobody now.
+- **It also sets `countsFrom` = round 1's close (2026-12-10T15:11:00Z).** The saved URL's `since=2026-12-10` means midnight UTC, which would have let round 1 buys made earlier that day count again (seven round 1 winners bought on 10 Dec between 04:56 and 14:03 UTC). A later `since` in a URL still wins.
+- **The "not yet" message now shows the time when the start isn't midnight** ("since 2026-12-10 15:11 UTC"), so someone who bought that morning sees why it doesn't count.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
