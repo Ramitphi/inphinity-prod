@@ -182,6 +182,24 @@ FLOWS = {
    dict(**{'from': 3, 'to': 3}, label='never above the $200 left, after the date, other tokens'),
   ], ['Worst case from the allowance: lose what is left of the $200, and only by confirming a bad transaction.', '!The unlimited USDC approval to Permit2 (from Uniswap) is the bigger exposure: revoke it or set it to a limit.']),
 
+
+ '08-login-choice': diagram(
+  'Proposal: log in with email or with MetaMask', 'email gets a smart account: one confirm, no gas; MetaMask keeps today\'s plain route',
+  ['You', 'Inphinity', 'Email login\n(Privy or CDP)', 'Your smart\naccount', 'Paymaster\n(we pay gas)', 'Router +\nindex pool'], [
+   dict(section='Email login (new)'),
+   dict(**{'from': 0, 'to': 2}, label='email + one-time code, no extension, no seed phrase'),
+   dict(**{'from': 2, 'to': 3}, label='creates your smart account (key in a secure enclave)'),
+   dict(**{'from': 1, 'to': 0}, label='asks: buy $25 of an index (in-app confirm)', popup='tx'),
+   dict(**{'from': 3, 'to': 4}, label='one user op: approve + swap + bc_c8vbycik'),
+   dict(**{'from': 4, 'to': 4}, label='pays the gas, capped per day'),
+   dict(**{'from': 3, 'to': 5}, label='approve and swap run together, all or nothing'),
+   dict(**{'from': 5, 'to': 3}, label='index tokens land in your smart account'),
+   dict(section='MetaMask / Rainbow (unchanged)'),
+   dict(**{'from': 1, 'to': 0}, label='asks only for missing approvals, then the buy', popup='tx'),
+   dict(**{'from': 0, 'to': 5}, label='plain router.execute + bc_c8vbycik, you pay gas (cents)'),
+   dict(section='Base app / Coinbase Smart Wallet (already a smart account)'),
+   dict(**{'from': 1, 'to': 3}, label='wallet_sendCalls + dataSuffix (+ paymaster): one pop-up', popup='tx'),
+  ], ['Email: 1 confirm, no gas, Builder Code counted from the user operation. MetaMask: 1 to 3 pop-ups, as today.', '!Open: who pays gas and how to stop farming; Privy\'s Builder Code plugin doesn\'t work with its wagmi adapter.']),
 }
 
 if __name__ == '__main__':

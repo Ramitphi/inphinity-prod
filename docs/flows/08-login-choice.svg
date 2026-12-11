@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1330" height="1188" viewBox="0 0 1330 1188">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a0a0a"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c1121f"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="12" y="12" width="1306" height="1164" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+<text x="40" y="64" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#0a0a0a">Proposal: log in with email or with MetaMask</text>
+<text x="40" y="98" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#5f5f5f">email gets a smart account: one confirm, no gas; MetaMask keeps today&#x27;s plain route</text>
+<rect x="165.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="245.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">You</text>
+<line x1="245.0" y1="204" x2="245.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="355.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="435.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Inphinity</text>
+<line x1="435.0" y1="204" x2="435.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="625.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Email login</text>
+<text x="625.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(Privy or CDP)</text>
+<line x1="625.0" y1="204" x2="625.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="735.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="815.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Your smart</text>
+<text x="815.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">account</text>
+<line x1="815.0" y1="204" x2="815.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="925.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1005.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Paymaster</text>
+<text x="1005.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(we pay gas)</text>
+<line x1="1005.0" y1="204" x2="1005.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="1115.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1195.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Router +</text>
+<text x="1195.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">index pool</text>
+<line x1="1195.0" y1="204" x2="1195.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="40" y="182" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#5f5f5f">POP-UP</text>
+<rect x="30" y="224" width="1270" height="30" fill="#f2f2f2"/>
+<text x="44" y="244" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">EMAIL LOGIN (NEW)</text>
+<line x1="245.0" y1="308" x2="615.0" y2="308" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="291" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">email + one-time code, no extension, no seed phrase</text>
+<circle cx="245.0" cy="308" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+<line x1="625.0" y1="372" x2="805.0" y2="372" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="641.0" y="355" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">creates your smart account (key in a secure enclave)</text>
+<circle cx="625.0" cy="372" r="11" fill="#0a0a0a"/>
+<text x="625.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">2</text>
+<rect x="26" y="422" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="441" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#1 tx</text>
+<line x1="435.0" y1="436" x2="255.0" y2="436" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="419" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">asks: buy $25 of an index (in-app confirm)</text>
+<circle cx="435.0" cy="436" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="440" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">3</text>
+<line x1="815.0" y1="500" x2="995.0" y2="500" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="831.0" y="483" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">one user op: approve + swap + bc_c8vbycik</text>
+<circle cx="815.0" cy="500" r="11" fill="#0a0a0a"/>
+<text x="815.0" y="504" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">4</text>
+<text x="1025.0" y="569" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">pays the gas, capped per day</text>
+<circle cx="1005.0" cy="564" r="11" fill="#0a0a0a"/>
+<text x="1005.0" y="568" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">5</text>
+<line x1="815.0" y1="628" x2="1185.0" y2="628" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="831.0" y="611" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">approve and swap run together, all or nothing</text>
+<circle cx="815.0" cy="628" r="11" fill="#0a0a0a"/>
+<text x="815.0" y="632" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">6</text>
+<line x1="1195.0" y1="692" x2="825.0" y2="692" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="831.0" y="675" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">index tokens land in your smart account</text>
+<circle cx="1195.0" cy="692" r="11" fill="#0a0a0a"/>
+<text x="1195.0" y="696" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">7</text>
+<rect x="30" y="736" width="1270" height="30" fill="#f2f2f2"/>
+<text x="44" y="756" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">METAMASK / RAINBOW (UNCHANGED)</text>
+<rect x="26" y="806" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="825" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#2 tx</text>
+<line x1="435.0" y1="820" x2="255.0" y2="820" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="803" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">asks only for missing approvals, then the buy</text>
+<circle cx="435.0" cy="820" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="824" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">8</text>
+<line x1="245.0" y1="884" x2="1185.0" y2="884" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="867" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">plain router.execute + bc_c8vbycik, you pay gas (cents)</text>
+<circle cx="245.0" cy="884" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="888" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">9</text>
+<rect x="30" y="928" width="1270" height="30" fill="#f2f2f2"/>
+<text x="44" y="948" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">BASE APP / COINBASE SMART WALLET (ALREADY A SMART ACCOUNT)</text>
+<rect x="26" y="998" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="1017" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#3 tx</text>
+<line x1="435.0" y1="1012" x2="805.0" y2="1012" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="451.0" y="995" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">wallet_sendCalls + dataSuffix (+ paymaster): one pop-up</text>
+<circle cx="435.0" cy="1012" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="1016" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">10</text>
+<text x="40" y="1106" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0a0a0a">Email: 1 confirm, no gas, Builder Code counted from the user operation. MetaMask: 1 to 3 pop-ups, as today.</text>
+<text x="40" y="1132" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="400" fill="#c1121f">Open: who pays gas and how to stop farming; Privy&#x27;s Builder Code plugin doesn&#x27;t work with its wagmi adapter.</text>
+</svg>

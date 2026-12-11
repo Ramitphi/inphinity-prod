@@ -125,3 +125,22 @@ so they don't carry over to the next trade.
 The unlimited USDC approval to Permit2 (given on Uniswap) is the bigger exposure; revoking it or setting a limit
 closes the signature path.
 
+## 8. Proposal: log in with email or with MetaMask (not built)
+
+![Login choice](flows/08-login-choice.svg)
+
+1. Email login: you enter your email and a one-time code; no extension, no seed phrase.
+2. The login provider (Privy or Coinbase's CDP Embedded Wallets) creates your smart account; the key sits in a secure enclave and only you can use it.
+3. The app asks you to confirm the buy inside the page (one confirm).
+4. Your smart account sends one user operation: approve + swap, with `bc_c8vbycik` in it.
+5. A paymaster pays the gas; we fund it, limited to our contracts and capped per day.
+6. Approve and swap run together: both happen or neither does.
+7. The index tokens land in your smart account.
+8. MetaMask / Rainbow, unchanged: the app asks only for the approvals that are missing, then the buy (pop-ups, transactions).
+9. Each one is a plain `router.execute` with `bc_c8vbycik` at the end; you pay the gas (cents).
+10. Base app / Coinbase Smart Wallet, already a smart account: one `wallet_sendCalls` with `dataSuffix` (and a paymaster, if we add one); one pop-up.
+
+**Email: one confirm, no gas, Builder Code counted from the user operation. MetaMask: one to three pop-ups, as today.**
+Open questions before building: who pays the gas and how to stop farming (caps, contract allowlist, geo gate); Privy's
+Builder Code plugin does not work with its wagmi adapter, and the app is built on wagmi; whether either provider keeps
+the code in batched calls must be tested.
