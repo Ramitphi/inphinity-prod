@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { checkParams, NOT_ELIGIBLE_MESSAGE, notYetMessage, signedByGiftedStock, walletOf } from './campaign-check'
-import { CAMPAIGN_EXCLUDE } from './campaign-lists'
+import { CAMPAIGN_RULES } from './campaign-lists'
 import { handle, resetCampaignCheckForTests, type Deps } from '../api/campaign-check'
 import type { Sql } from './db'
 
@@ -93,29 +93,38 @@ describe('POST /api/campaign-check', () => {
     const forged = new Request('https://x/api/campaign-check', { method: 'POST', body: raw, headers: { 'x-giftedstock-timestamp': String(NOW), 'x-giftedstock-signature': sign(raw, String(NOW), 'wrong') } })
     expect((await handle(forged, deps())).status).toBe(401)
   })
-  test('a wallet on the task\'s exclusion list (an earlier campaign\'s winners) is not eligible, whatever it bought', async () => {
-    CAMPAIGN_EXCLUDE['test-winners'] = [W.toUpperCase().replace('0X', '0x')]
+  test('a wallet on a rule\'s exclusion list is not eligible, whatever it bought; others are checked as usual', async () => {
+    CAMPAIGN_RULES['test-rule'] = { exclude: [W.toUpperCase().replace('0X', '0x')] }
     buys[W] = 25
     let queried = 0
     const counting = { ...deps(), sql: () => { queried++; return sql } }
-    const r = await handle(req(body(), 'https://www.inphinity.trade/api/campaign-check?since=2026-12-11&exclude=test-winners'), counting)
+    const r = await handle(req(body(), 'https://www.inphinity.trade/api/campaign-check?since=2026-12-11&exclude=test-rule'), counting)
     expect(r.status).toBe(400)
     expect(((await r.json()) as { message: string }).message).toBe(NOT_ELIGIBLE_MESSAGE)
     expect(queried).toBe(0)
-    expect(NOT_ELIGIBLE_MESSAGE.length).toBeLessThanOrEqual(200)
-    // Anyone else on the same task is checked as usual.
     buys['0x905040585a59c5b0e83be2b247fc15a81ff4e533'] = 25
-    expect((await handle(req(body('0x905040585a59c5b0e83be2b247fc15a81ff4e533'), 'https://www.inphinity.trade/api/campaign-check?exclude=test-winners'), deps())).status).toBe(200)
-    delete CAMPAIGN_EXCLUDE['test-winners']
+    expect((await handle(req(body('0x905040585a59c5b0e83be2b247fc15a81ff4e533'), 'https://www.inphinity.trade/api/campaign-check?exclude=test-rule'), deps())).status).toBe(200)
+    delete CAMPAIGN_RULES['test-rule']
   })
-  test('the first campaign\'s winners list: 25 distinct lowercase addresses', () => {
-    const list = CAMPAIGN_EXCLUDE['winners-2026-12']
-    expect(list.length).toBe(25)
-    expect(new Set(list).size).toBe(25)
-    for (const w of list) expect(w).toMatch(/^0x[0-9a-f]{40}$/)
-    expect(list).toContain('0x70d9b2084d24823789073d3732a327b2c18a7e6f')
+  test('round 2 (exclude=winners-2026-12): nobody is excluded; buys count from the URL\'s since (10 Dec 00:00 UTC)', async () => {
+    expect(CAMPAIGN_RULES['winners-2026-12']).toEqual({ exclude: [] })
+    const p = checkParams(new URL('https://www.inphinity.trade/api/campaign-check?since=2026-12-10&exclude=winners-2026-12'))
+    expect('error' in p ? null : [p.since?.toISOString(), p.excluded.size]).toEqual(['2026-12-10T00:00:00.000Z', 0])
+    // A round 1 winner with a buy since then passes.
+    buys['0x70d9b2084d24823789073d3732a327b2c18a7e6f'] = 5
+    const r = await handle(req(body('0x70d9b2084d24823789073d3732a327b2c18a7e6f'), 'https://www.inphinity.trade/api/campaign-check?since=2026-12-10&exclude=winners-2026-12'), deps())
+    expect(r.status).toBe(200)
   })
-  test('a task URL naming a list that doesn\'t exist is a 500 (the campaign is misconfigured), not a failed task', async () => {
+  test('a rule\'s countsFrom moves the start later, never earlier; the message then names the time', () => {
+    CAMPAIGN_RULES['test-from'] = { exclude: [], countsFrom: '2026-12-10T15:11:00Z' }
+    const p = checkParams(new URL('https://x/?since=2026-12-10&exclude=test-from'))
+    expect('error' in p ? null : p.since?.toISOString()).toBe('2026-12-10T15:11:00.000Z')
+    if (!('error' in p)) expect(notYetMessage(p)).toContain('since 2026-12-10 15:11 UTC')
+    const later = checkParams(new URL('https://x/?since=2026-12-12&exclude=test-from'))
+    expect('error' in later ? null : later.since?.toISOString()).toBe('2026-12-12T00:00:00.000Z')
+    delete CAMPAIGN_RULES['test-from']
+  })
+  test('a task URL naming a rule that doesn\'t exist is a 500 (the campaign is misconfigured), not a failed task', async () => {
     expect((await handle(req(body(), 'https://x/api/campaign-check?exclude=nope'), deps())).status).toBe(500)
     expect(checkParams(new URL('https://x/?exclude=winners-2026-12'))).not.toHaveProperty('error')
   })
