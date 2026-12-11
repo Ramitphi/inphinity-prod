@@ -4,15 +4,14 @@
  *   rec_buys      one row per RecurringBought event, read from a transaction receipt (so a row can't be invented):
  *                 the keeper's own sends, a "first buy now" the app reports, and an event scan when the RPC allows it
  *   rec_attempts  one row per plan per period that had a failed try: how many tries and the last reason
- * A plan is keyed `plan:<id>` (approval) or `perm:<hash>` (spend permission; the manager's getHash, which the event
- * carries), as in src/lib/recurring.ts. Server-only.
+ * A plan is keyed `plan:<id>`, as in src/lib/recurring.ts. Server-only.
  */
 import { decodeEventLog, parseAbi, type Address, type Hex, type Log, type PublicClient } from 'viem'
 import type { Attempt } from '../src/lib/recurring-server.js'
 import type { Sql } from './db.js'
 
 const EVENTS = parseAbi([
-  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut, uint256 fee)',
+  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, uint256 usdcIn, uint256 sharesOut, uint256 fee)',
 ])
 
 export type BoughtRow = {
@@ -29,7 +28,7 @@ export function parseBought(logs: readonly Pick<Log, 'address' | 'topics' | 'dat
       const a = e.args
       rows.push({
         contract: l.address.toLowerCase(), txHash: (l.transactionHash ?? '').toLowerCase(), logIndex: l.logIndex ?? 0, account: a.account.toLowerCase(), index: a.index.toLowerCase(),
-        key: a.planId > 0n ? `plan:${a.planId}` : `perm:${a.permissionHash.toLowerCase()}`,
+        key: `plan:${a.planId}`,
         usdcRaw: a.usdcIn, sharesRaw: a.sharesOut, block: l.blockNumber ?? 0n,
       })
     } catch { /* another event */ }
@@ -117,11 +116,12 @@ export async function history(sql: Sql, contract: Address, account: string): Pro
   }
 }
 
-// ── Quarantine (QuillShield re-run, H-1; narrowed by the business-logic audit, 11 Dec) ──────────────────────────────
-// A spend-permission buy runs the wallet's own code. A wallet that passes the simulation and then burns (almost) all
-// the gas of the real send is costing the keeper on purpose, so it is paused for a week. Ordinary reverts (the price
-// moving past the cap in the seconds before the block) are only counted, never paused, so bad luck can't freeze a
-// real user. Wallets in RECURRING_NO_PAUSE (the team's test wallets) are never paused.
+// ── Quarantine (QuillShield re-run, H-1; narrowed 11 Dec) ─────────────────────────────────────────────────────────
+// A buy the keeper sent that reverts although its simulation passed is recorded. A wallet is paused for a week only
+// when such a buy burned (almost) all its gas, which would mean someone is costing the keeper on purpose. Since 12 Dec
+// every plan is an approval plan and a buy never runs the owner's own code, so this is a backstop that should not
+// fire; ordinary reverts (the price moving past the cap in the seconds before the block) are only counted. Wallets in
+// RECURRING_NO_PAUSE (the team's test wallets) are never paused.
 
 export const PAUSE_SECONDS = 7 * 86_400
 const STRIKE_WINDOW_SECONDS = 86_400

@@ -2356,6 +2356,27 @@ deployed: Ramit deploys from `phlux-admin`.
      Coinbase Smart Wallet permission (check it appears in Coinbase's store), one keeper run by hand.
   4. Then hard-code both addresses in `src/lib/recurring.ts`, merge, promote, production check.
 
+**Update, 12 Dec (decided by Ramit): one flow for every wallet; spend permissions dropped.** "The way it happens in
+MetaMask, it will happen in the Coinbase wallet." A Coinbase Smart Wallet now approves USDC and saves a plan like any
+other wallet (two transactions instead of one signature). Options weighed: keep both flows (one signature for Coinbase
+users, but a second, harder code path: the wallet's own code runs during each buy, a signature store, a smart-wallet
+gate, a quarantine); or one approval flow (chosen: simpler, and the riskiest parts go away). The keeper itself is
+still needed for every wallet: nothing on Base sends a transaction on a schedule, so someone must send each buy.
+- **Removed:** `buyWithPermission` from RecurringBuy and KeeperRelay (not deployed yet, so nothing to migrate); the
+  Coinbase permission store, permission registration, the smart-wallet gate and ERC-6492 checks from the keeper and
+  API; the spend-permission UI. `RecurringBought` no longer carries a permission hash. The research on Coinbase's store
+  stays in BASE_DOCS_MAP §11 for a later upgrade.
+- **Security after the change:** a buy only moves USDC and the index token, so it never runs the owner's code and a
+  passing simulation predicts the real buy (checked on live Base with a real deployed Coinbase Smart Wallet as owner,
+  `SIM_OWNER`, and in Foundry with a wallet from Coinbase's factory). The quarantine stays as a backstop that should
+  not fire. Two additions: registration needs the owner to hold the first buy's USDC (spam costs real money), and the
+  keeper starts its plan scan at a different place each run (a flood of registrations can't starve a real plan).
+- **Remaining risks (accepted or for Ramit):** the approval covers a plan's whole budget (up to 365 × 10,000 USDC for a
+  daily plan; a launch cap is Ramit's call); the NAV floor follows Bankr's oracle (stale feeds, weekends); Bankr or an
+  index creator can change an index under a plan; a plan owner can make one keeper send revert by moving their USDC
+  first (bounded: a few cents of gas, hourly after four failures); the relay's owner is a hot keystore until moved to a
+  hardware wallet or Safe; no address-level sanctions screening yet.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains

@@ -1,28 +1,27 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
 import postgres from 'postgres'
-import { encodeAbiParameters, encodeEventTopics, pad, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
+import { encodeAbiParameters, encodeEventTopics, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
 import { migrate } from './db'
 import { history, parseBought, pausedAccounts, pausedUntil, recordAttempts, recordRevert, recordTx } from './recurring-log'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
 const WALLET = '0x00000000000000000000000000000000000a11ce' as Address
 const MAG7 = '0x4a2f6e708868d503fd6401c24dd13bb44136591f' as Address
-const PERM: Hex = `0x${'ab'.repeat(32)}`
-const abi = parseAbi(['event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut, uint256 fee)'])
+const abi = parseAbi(['event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, uint256 usdcIn, uint256 sharesOut, uint256 fee)'])
 
-function boughtLog(planId: bigint, permissionHash: Hex = pad('0x0'), from: Address = RB, logIndex = 3) {
+function boughtLog(planId: bigint, from: Address = RB, logIndex = 3) {
   return {
     address: from, logIndex, blockNumber: 100n, transactionHash: `0x${'11'.repeat(32)}` as const,
     topics: encodeEventTopics({ abi, eventName: 'RecurringBought', args: { account: WALLET, index: MAG7, planId } }) as [Hex, ...Hex[]],
-    data: encodeAbiParameters([{ type: 'bytes32' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [permissionHash, 25_000_000n, 12_690_000_000_000_000_000n, 0n]),
+    data: encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [25_000_000n, 12_690_000_000_000_000_000n, 0n]),
   }
 }
 
 describe('parseBought', () => {
-  test('reads approval-plan and permission buys, only from RecurringBuy', () => {
-    const rows = parseBought([boughtLog(7n), boughtLog(0n, PERM, RB, 4), boughtLog(9n, pad('0x0'), MAG7)], RB)
-    expect(rows.map((r) => r.key)).toEqual(['plan:7', `perm:${PERM}`])
+  test('reads plan buys, only from RecurringBuy', () => {
+    const rows = parseBought([boughtLog(7n), boughtLog(8n, RB, 4), boughtLog(9n, MAG7)], RB)
+    expect(rows.map((r) => r.key)).toEqual(['plan:7', 'plan:8'])
     expect(rows[0]).toMatchObject({ account: WALLET, index: MAG7, usdcRaw: 25_000_000n, sharesRaw: 12_690_000_000_000_000_000n, logIndex: 3 })
   })
 })

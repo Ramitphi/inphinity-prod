@@ -1,15 +1,14 @@
 import { Fragment, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAccount, useCapabilities, useReadContract, useSignTypedData } from 'wagmi'
+import { useAccount, useReadContract } from 'wagmi'
 import { decodeEventLog, erc20Abi, formatUnits, isAddress, type Address, type Hex } from 'viem'
 import { appChain } from '../config'
 import { BANKR, estimateMinBuy, type IndexDetail } from '../lib/bankr'
 import { EligibilityBox, gateFor, useEligibility } from '../lib/compliance'
 import { EXPLORER, bps, parse, units } from '../lib/format'
 import {
-  DEFAULT_BUYS, KEEPER_FEE, MAX_PLANS_PER_WALLET, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, RECURRING_RELAY, SPEND_PERMISSION_ABI,
-  SPEND_PERMISSION_MANAGER, buildTimeline, decodePlanExtra, defaultMaxCostBps, permissionKey, planKey, type RecurringHistory, frequencyOf, newPermission,
-  permissionFromJson, permissionToJson, spendPermissionTypedData, type Frequency, type SpendPermission,
+  DEFAULT_BUYS, KEEPER_FEE, MAX_PLANS_PER_WALLET, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, RECURRING_RELAY,
+  buildTimeline, defaultMaxCostBps, planKey, type RecurringHistory, frequencyOf, type Frequency,
 } from '../lib/recurring'
 import { useFlow, useTx, type Done, type StepDef } from '../lib/tx'
 import { Link } from '../lib/router'
@@ -38,24 +37,9 @@ const nowSec = () => Math.floor(Date.now() / 1000)
 const NO_HASH = { hash: '' as Hex, logs: [] } satisfies Done
 
 /**
- * True for a Coinbase Smart Wallet (Base Account): the Coinbase connector, and a wallet that reports atomic batching on
- * Base in `wallet_getCapabilities` (EIP-5792), which only the smart wallet does. Those get the spend-permission flow;
- * every other wallet (and Coinbase Wallet with a plain account) gets the approval flow (DECISIONS §50).
- * Asked of the wallet, not read from `useTx().batching`: the app sends plain transactions only (§40), so that switch is
- * always off.
+ * Setup box on the index page: amount, how often, and the wallet steps. The same for every wallet (MetaMask, Rabby,
+ * Coinbase Wallet, a Coinbase Smart Wallet): approve USDC for the plan's buys, save the plan (Ramit, 12 Dec).
  */
-export function useSmartWallet() {
-  const { connector, address } = useAccount()
-  const coinbase = connector?.id === 'coinbaseWalletSDK'
-  const { data } = useCapabilities({
-    account: address, chainId: appChain.id,
-    query: { enabled: coinbase && !!address, retry: false, staleTime: 5 * 60_000 },
-  })
-  const atomic = (data as { atomic?: { status?: string } } | undefined)?.atomic?.status
-  return coinbase && (atomic === 'supported' || atomic === 'ready')
-}
-
-/** Setup box on the index page: amount, how often, and the wallet steps for this wallet type. */
 export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   const rb = RECURRING_ADDRESS
   const { address } = useAccount()
@@ -63,16 +47,14 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   const flow = useFlow()
   const elig = useEligibility()
   const gate = gateFor(elig, 'buy')
-  const smart = useSmartWallet()
   const qc = useQueryClient()
-  const { signTypedDataAsync } = useSignTypedData()
   const [amount, setAmount] = useState('')
   const [freq, setFreq] = useState<Frequency>('weekly')
   const [done, setDone] = useState<{ firstBuy?: Hex } | null>(null)
   // The contract caps open approval plans per wallet (MAX_PLANS_PER_OWNER); say so before the wallet opens.
   const open = useReadContract({
     address: rb ?? undefined, abi: RECURRING_ABI, functionName: 'openPlans', args: address ? [address] : undefined,
-    chainId: appChain.id, query: { enabled: !!rb && !!address && !smart },
+    chainId: appChain.id, query: { enabled: !!rb && !!address },
   })
   const mine = useRecurringRows()
   if (!rb || !RELAY) return null
@@ -83,14 +65,14 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   const tooSmall = amt > 0n && amt < min
   const tooBig = amt > MAX_PLAN_USDC
   // Only active plans count: the contract closes ended and stopped (approval lowered) plans before checking the limit.
-  const full = !smart && (open.data ?? 0n) >= BigInt(MAX_PLANS_PER_WALLET) && (mine.data ?? []).filter((r) => r.kind === 'plan' && r.status === 'active').length >= MAX_PLANS_PER_WALLET
+  const full = (open.data ?? 0n) >= BigInt(MAX_PLANS_PER_WALLET) && (mine.data ?? []).filter((r) => r.status === 'active').length >= MAX_PLANS_PER_WALLET
   const cap = defaultMaxCostBps(d.feeBps)
   const buys = DEFAULT_BUYS[freq]
   const f = FREQUENCIES[freq]
 
   const plan = (a: bigint, fr: Frequency) => setupSteps(
-    { tx, rb, address: address!, sign: signTypedDataAsync },
-    { kind: smart ? 'permission' : 'plan', index: d.address, symbol: d.symbol, amount: a, freq: fr, cap, firstBuy: true },
+    { tx, rb, address: address! },
+    { index: d.address, symbol: d.symbol, amount: a, freq: fr, cap, firstBuy: true },
   )
 
   const submit = () => {
@@ -152,7 +134,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
                 <KV k="You buy">{units(amt, 6)} USDC of {d.symbol}, {f.label.toLowerCase()}</KV>
                 <KV k="For">{buys} buys (about a year), or until you cancel</KV>
                 <KV k="Price guard">at most {bps(cap)} above NAV per buy</KV>
-                <KV k="How">{smart ? 'Spend permission in your Coinbase Smart Wallet' : `Approve ${units(amt * BigInt(buys), 6)} USDC for its ${buys} buys, then save the plan`}</KV>
+                <KV k="How">Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</KV>
               </>
             )}
             <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={close} />
@@ -167,9 +149,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
               />
             )}
             <div className="note">
-              {smart
-                ? 'Your Coinbase Smart Wallet holds the limit: one buy per period, never more. Cancel any time from Portfolio or your wallet.'
-                : `Works with any wallet. The recurring-buy contract takes at most one buy per period, only up to this plan's ${buys} buys, and sends the ${d.symbol} straight to your wallet. Cancel any time from Portfolio; lowering or removing the USDC approval in your wallet also stops your plans for good.`}
+              {`Works with any wallet. The recurring-buy contract takes at most one buy per period, only up to this plan's ${buys} buys, and sends the ${d.symbol} straight to your wallet. Cancel any time from Portfolio; lowering or removing the USDC approval in your wallet also stops your plans for good.`}
               {' '}Buys run when the market's prices are fresh; a buy that can't run waits and retries within its period. Each buy pays the index fee ({bps(d.feeBps)}), like any buy.
             </div>
           </>
@@ -193,12 +173,9 @@ function planIdFrom(r: Done, rb: Address): bigint {
 
 // ── Wallet steps shared by setup, cancel and edit ───────────────────────────────────────────────────────────────
 
-type Ctx = {
-  tx: ReturnType<typeof useTx>; rb: Address; address: Address
-  sign: ReturnType<typeof useSignTypedData>['signTypedDataAsync']
-}
+type Ctx = { tx: ReturnType<typeof useTx>; rb: Address; address: Address }
 type Setup = {
-  kind: 'plan' | 'permission'; index: Address; symbol: string; amount: bigint; freq: Frequency; cap: number
+  index: Address; symbol: string; amount: bigint; freq: Frequency; cap: number
   /**
    * When the first period starts (unix seconds; now when absent or past). Read when the step runs, not when the steps
    * are built, so an edit starts after whatever the old plan bought up to the moment it was stopped.
@@ -218,40 +195,16 @@ async function register(body: unknown) {
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'Could not save the recurring buy.')
 }
 
-/** The steps that set up a recurring buy: a spend permission (smart wallet) or an approval plan (any wallet). */
-async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
+/** The steps that set up a recurring buy: approve, save, register with the keeper, and optionally buy now. */
+function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
   const f = FREQUENCIES[s.freq]
   const a = s.amount
   const buys = DEFAULT_BUYS[s.freq]
   const begin = async () => { const now = nowSec(); const t = await s.start?.(); return t && t > now ? t : now }
   const later = (t: number) => (t > nowSec() + 60 ? `, starting ${when(t)}` : '')
-  if (s.kind === 'permission') {
-    const signed = { p: null as SpendPermission | null, signature: '0x' as Hex }
-    return [
-      {
-        id: 'sign', title: `Allow ${units(a, 6)} USDC ${f.label.toLowerCase()} for ${s.symbol}`, pending: 'Saving',
-        why: `A spend permission in your Coinbase Smart Wallet: Inphinity's recurring-buy contract may take at most ${units(a, 6)} USDC per ${per(s.freq)}, only to buy ${s.symbol} for you, ${buys} times. Your wallet enforces the limit. No transaction and no fee.`,
-        run: async (phase) => {
-          const start = await begin()
-          const p = newPermission({ account: c.address, spender: c.rb, index: s.index, amount: a, frequency: s.freq, maxCostBps: s.cap, now: start, executor: RELAY, keeperFee: KEEPER_FEE, buys })
-          phase('wallet')
-          const signature = await c.sign({ ...spendPermissionTypedData(p, appChain.id) })
-          Object.assign(signed, { p, signature })
-          phase('confirming')
-          await register({ permission: permissionToJson(p), signature })
-          return NO_HASH
-        },
-      },
-      ...(s.firstBuy ? [{
-        id: 'first', title: 'First buy now', pending: 'Buying',
-        why: `Runs the first ${units(a, 6)} USDC buy from your wallet right away. If it can't run now (for example while prices refresh), Inphinity runs it within 15 minutes.`,
-        run: (phase) => c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'buyWithPermission', args: [signed.p!, signed.signature, 0n] }, phase),
-      } satisfies StepDef] : []),
-    ]
-  }
   const budget = a * BigInt(buys)
   const saved = { id: 0n }
-  return [
+  return Promise.resolve([
     {
       // The approval must cover every open plan's remaining buys plus this plan's (RecurringBuy `committed`). Read when
       // the step runs: an edit has just cancelled the old plan. If the approval was lowered below what earlier plans
@@ -287,7 +240,7 @@ async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
       why: `Runs the first buy from your wallet right away. If it can't run now, Inphinity runs it within 15 minutes.`,
       run: (phase) => c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'buyPlan', args: [saved.id, 0n] }, phase),
     } satisfies StepDef] : []),
-  ]
+  ])
 }
 
 const KEPT = 'The tokens it already bought stay in your wallet.'
@@ -295,23 +248,19 @@ const KEPT = 'The tokens it already bought stay in your wallet.'
 /**
  * The steps that stop a recurring buy. An approval plan is cancelled in the contract (only its owner can); with
  * `lowerApproval`, a second step lowers the USDC approval by exactly what that plan still had left, so other plans
- * keep their share (audit, 11 Dec). A spend permission is revoked in the wallet's Spend Permission Manager.
+ * keep their share (audit, 11 Dec).
  */
 async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolean, title?: string): Promise<StepDef[]> {
   const ended = r.status === 'ended'
   const steps: StepDef[] = [{
     id: 'cancel', title: title ?? `${ended ? 'Remove ended' : 'Cancel'} ${symbol} recurring buy`, pending: ended ? 'Removing' : 'Cancelling',
-    why: r.kind === 'permission'
-      ? `Revokes the spend permission in your wallet: no more buys. ${KEPT}`
-      : ended
+    why: ended
         ? `This plan has ended. Removing it frees one of your ${MAX_PLANS_PER_WALLET} recurring-buy slots. ${KEPT}`
         : `Cancels the plan in the recurring-buy contract: no more buys. ${KEPT}`,
-    run: (phase) => r.kind === 'permission'
-      ? c.tx.write({ address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'revoke', args: [r.permission!] }, phase)
-      : c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'cancelPlan', args: [r.id!] }, phase),
+    run: (phase) => c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'cancelPlan', args: [r.id!] }, phase),
   }]
   const left = r.remaining ?? 0n
-  if (r.kind === 'plan' && lowerApproval && left > 0n) {
+  if (lowerApproval && left > 0n) {
     const have = await readAllowance(c)
     if (have < UNLIMITED && have > 0n) steps.push({
       id: 'lower-approval', title: `Lower the USDC approval by ${units(left > have ? have : left, 6)}`, pending: 'Lowering the approval',
@@ -328,42 +277,37 @@ async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolea
 /**
  * Edit = stop the old plan, then set up the new one with the same index and cost cap. Cancelling first means the
  * 5-plan limit never blocks an edit. The new plan starts after the old one's last buy, read when the new plan is
- * signed or saved (after the stop), so a period is never bought twice even if the keeper bought a moment ago.
+ * saved (after the stop), so a period is never bought twice even if the keeper bought a moment ago.
  */
 async function editSteps(c: Ctx, r: Row, symbol: string, amount: bigint, freq: Frequency): Promise<StepDef[]> {
   const stop = await cancelSteps(c, r, symbol, false, `Stop the current ${symbol} plan`)
   const client = c.tx.client!
-  const nextFree = async (): Promise<number | undefined> => {
-    if (r.kind === 'plan') {
-      const v = await client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plans', args: [r.id!] })
-      return v.start + v.nextWindow * v.period
-    }
-    const cur = await client.readContract({ address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'getCurrentPeriod', args: [r.permission!] })
-      .catch(() => null)
-    return cur && cur.spend > 0n ? Number(cur.end) + 1 : undefined
+  const nextFree = async (): Promise<number> => {
+    const v = await client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plans', args: [r.id!] })
+    return v.start + v.nextWindow * v.period
   }
-  const start = await setupSteps(c, { kind: r.kind, index: r.index, symbol, amount, freq, cap: r.maxCostBps, start: nextFree, firstBuy: false })
+  const start = await setupSteps(c, { index: r.index, symbol, amount, freq, cap: r.maxCostBps, start: nextFree, firstBuy: false })
   return [...stop, ...start]
 }
 
 // ── Your recurring buys (Portfolio, and the index page for that index) ──────────────────────────────────────────
 
 type Row = {
-  /** The history key (src/lib/recurring.ts `planKey` / `permissionKey`). */
+  /** The history key (src/lib/recurring.ts `planKey`). */
   hkey: string
-  key: string; kind: 'plan' | 'permission'; index: Address; amount: bigint; period: number; next: number | 'now'
+  key: string; kind: 'plan'; index: Address; amount: bigint; period: number; next: number | 'now'
   maxCostBps: number
   /** active: buying; ended: past its end date (an approval plan still holds a slot until removed); cancelled. */
   status: 'active' | 'ended' | 'cancelled'
   /** Why a plan stopped although nobody cancelled it (the USDC approval was lowered below what it needed). */
   stopped?: string
   /** Approval plans: buys left (exact, from the contract) and USDC still to buy. */
-  buysLeft?: number; remaining?: bigint; id?: bigint; permission?: SpendPermission
-  /** The keeper paused this wallet's spend-permission buys (a real buy failed after its simulation passed). */
+  buysLeft?: number; remaining?: bigint; id?: bigint
+  /** The keeper paused this wallet (a real buy burned its gas after its simulation passed; a backstop that shouldn't fire). */
   paused?: { until: number; reason: string }
 }
 
-/** Every recurring buy of the connected wallet: approval plans from the contract, permissions from /api/recurring. */
+/** Every recurring buy of the connected wallet, from the contract (`plansOf`), plus any pause from /api/recurring. */
 function useRecurringRows() {
   const { address } = useAccount()
   const tx = useTx()
@@ -398,31 +342,11 @@ function useRecurringRows() {
           stopped: open && underApproved ? 'stopped: the USDC approval was lowered' : undefined,
         })
       })
-      type Stored = { items?: { permission: Parameters<typeof permissionFromJson>[0] }[]; paused?: { until: number; reason: string } | null }
-      const res: Stored = await fetch(`/api/recurring?account=${address}`)
-        .then((x) => (x.ok ? (x.json() as Promise<Stored>) : { items: [] }))
-        .catch(() => ({ items: [] }))
-      const perms = (res.items ?? []).map((i) => permissionFromJson(i.permission))
-      const reads = perms.length ? await client.multicall({
-        contracts: perms.flatMap((p) => [
-          { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isRevoked', args: [p] },
-          { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'getCurrentPeriod', args: [p] },
-        ] as const),
-        allowFailure: true,
-      }) : []
-      perms.forEach((p, i) => {
-        // A revoked permission stays listed as cancelled until the keeper drops its registration (next run).
-        const revoked = reads[2 * i]?.status === 'success' && reads[2 * i].result === true
-        if (now >= p.end) return
-        const period = reads[2 * i + 1]
-        const spent = period?.status === 'success' ? (period.result as { end: number; spend: bigint }) : undefined
-        const extra = decodePlanExtra(p.extraData)
-        rows.push({
-          hkey: permissionKey(p), key: `perm-${p.salt}`, kind: 'permission', index: extra.index, amount: p.allowance, period: p.period,
-          maxCostBps: extra.maxCostBps, next: spent && spent.spend >= p.allowance ? spent.end + 1 : p.start > now ? p.start : 'now',
-          permission: p, status: revoked ? 'cancelled' : 'active', paused: res.paused ?? undefined,
-        })
-      })
+      type Paused = { paused?: { until: number; reason: string } | null }
+      const res: Paused = await fetch(`/api/recurring?account=${address}`)
+        .then((x) => (x.ok ? (x.json() as Promise<Paused>) : {}))
+        .catch(() => ({}))
+      if (res.paused) for (const r of rows) r.paused = res.paused
       return rows
     },
   })
@@ -457,12 +381,11 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
   const flow = useFlow()
   const qc = useQueryClient()
   const { address } = useAccount()
-  const { signTypedDataAsync } = useSignTypedData()
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ key: string; amount: string; freq: Frequency } | null>(null)
   if (!RECURRING_ADDRESS || !address) return null
   const rb = RECURRING_ADDRESS
-  const c: Ctx = { tx, rb, address, sign: signTypedDataAsync }
+  const c: Ctx = { tx, rb, address }
   const refresh = () => {
     flow.reset(); setEdit(null)
     void qc.invalidateQueries({ queryKey: ['recurring'] }); void qc.invalidateQueries({ queryKey: ['recurring-history'] })
@@ -494,8 +417,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
       : r.next === 'now' ? 'due now' : when(r.next))
     const pausedNote = r.status === 'active' && r.paused && (
       <div className="hint bad" data-testid="recurring-paused">
-        Inphinity paused buys from this wallet until {when(r.paused.until)}: {r.paused.reason}. Cancel and set it up again from
-        a Coinbase Smart Wallet to resume sooner.
+        Inphinity paused buys from this wallet until {when(r.paused.until)}: {r.paused.reason}.
       </div>
     )
     const actions = (
@@ -521,7 +443,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
         <AmountInput id={`recurring-edit-${r.key}`} value={editing.amount} onChange={(v) => { if (!flow.busy) setEdit({ ...editing, amount: v }) }} unit="USDC" bad={editBad} />
         {editBad && <div className="hint bad">Between 5 and 10,000 USDC per buy.</div>}
         <div className="note">
-          Saving stops this plan and sets up the new one ({r.kind === 'permission' ? 'revoke, then sign' : 'cancel, approve, then save'}), same index and price guard.
+          Saving stops this plan and sets up the new one (cancel, approve, then save), same index and price guard.
           It starts after this plan's last buy, so no period buys twice. {KEPT}
         </div>
         <button className="btn solid" data-testid="recurring-edit-save" disabled={flow.busy || editBad || editAmt === 0n || unchanged}
@@ -565,7 +487,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
           <td className="r mono">{units(r.amount, 6)} USDC</td>
           <td>{f ? FREQUENCIES[f].label : `${Math.round(r.period / 86_400)} days`}</td>
           <td>{next}</td>
-          <td className="hide-sm">{r.kind === 'permission' ? 'spend permission' : r.status === 'active' ? `approval · ${r.buysLeft} buy${r.buysLeft === 1 ? '' : 's'} left` : 'approval'}</td>
+          <td className="hide-sm">{r.status === 'active' ? `${r.buysLeft} buy${r.buysLeft === 1 ? '' : 's'} left` : '–'}</td>
           <td className="r">{actions}</td>
         </tr>
         {pausedNote && <tr><td colSpan={6}>{pausedNote}</td></tr>}
@@ -575,7 +497,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     )
   }
 
-  const head = <thead><tr><th>Index</th><th className="r">Each buy</th><th>How often</th><th>Next buy</th><th className="hide-sm">Funded by</th><th></th></tr></thead>
+  const head = <thead><tr><th>Index</th><th className="r">Each buy</th><th>How often</th><th>Next buy</th><th className="hide-sm">Left</th><th></th></tr></thead>
   if (onlyIndex) return (
     <div data-testid="recurring-plans-index">
       <div className="lbl"><span>Your recurring buys of {symbolOf(onlyIndex)}</span></div>

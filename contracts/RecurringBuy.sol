@@ -4,26 +4,6 @@ pragma solidity 0.8.28;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
-/// @notice Coinbase's Spend Permission Manager on Base (0xf852…67Ad).
-interface ISpendPermissionManager {
-    struct SpendPermission {
-        address account;
-        address spender;
-        address token;
-        uint160 allowance;
-        uint48 period;
-        uint48 start;
-        uint48 end;
-        uint256 salt;
-        bytes extraData;
-    }
-
-    function approveWithSignature(SpendPermission calldata p, bytes calldata signature) external returns (bool);
-    function spend(SpendPermission calldata p, uint160 value) external;
-    function isApproved(SpendPermission calldata p) external view returns (bool);
-    function getHash(SpendPermission calldata p) external view returns (bytes32);
-}
-
 struct PoolKey {
     address currency0;
     address currency1;
@@ -54,17 +34,13 @@ interface IUniversalRouter {
 /// @title RecurringBuy
 /// @notice Recurring USDC buys of Bankr index tokens on Base, delivered straight to the buyer's wallet.
 ///
-/// Two ways to fund a plan:
-/// - **Spend permission** (Coinbase Smart Wallet / Base Account): the user signs a spend permission whose spender is
-///   this contract, `allowance` USDC per `period`. `extraData` is `abi.encode(index, maxCostBps, executor, keeperFee)`,
-///   so the index, the cost cap, the executor and the fee are part of what the user signed. The wallet's Spend
-///   Permission Manager enforces the amount, the period, the end date and the user's revoke. This contract stores
-///   nothing for these plans.
-/// - **Approval** (any wallet): the user approves USDC to this contract and calls `createPlan` for a fixed number of
-///   buys. This contract enforces one buy per period, the number of buys (the plan's budget) and `cancelPlan`. The
-///   approval must cover every open plan's remaining budget (`committed`): if the owner lowers or revokes it below
-///   that, all their approval plans close for good (`closeUnderApproved`), so a revoke is a real cancel and a later
-///   approval for a new plan can't revive an old one.
+/// One way to fund a plan, the same for every wallet (MetaMask, Rabby, Coinbase Wallet, a Coinbase Smart Wallet): the
+/// user approves USDC to this contract and calls `createPlan` for a fixed number of buys. This contract enforces one
+/// buy per period, the number of buys (the plan's budget) and `cancelPlan`. The approval must cover every open plan's
+/// remaining budget (`committed`): if the owner lowers or revokes it below that, all their plans close for good
+/// (`closeUnderApproved`), so a revoke is a real cancel and a later approval for a new plan can't revive an old one.
+/// A buy never runs the owner's own code (it only moves USDC and the index token), so a simulation predicts it.
+/// (Spend permissions were dropped on 12 Dec: DECISIONS §50.)
 ///
 /// There is no owner, no admin and no upgrade. Whoever calls can only start a buy the user already set up, for the
 /// amount the user set, into the user's own wallet. A plan names an `executor` (the app's keeper relay): only the
@@ -76,8 +52,6 @@ interface IUniversalRouter {
 contract RecurringBuy {
     using SafeERC20 for IERC20;
 
-    ISpendPermissionManager public constant SPEND_PERMISSIONS =
-        ISpendPermissionManager(0xf85210B21cC50302F477BA56686d2019dC9b67Ad);
     IIndexHook public constant HOOK = IIndexHook(0x2Fd0ba044Faa96A9d1B0f010C0Dac3F696aA2888);
     IIndexLens public constant LENS = IIndexLens(0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b);
     IPermit2 public constant PERMIT2 = IPermit2(0x000000000022D473030F116dDEE9F6B43aC78BA3);
@@ -156,17 +130,9 @@ contract RecurringBuy {
     );
     /// @notice An approval plan closed: `reason` is one of the CLOSED_* constants.
     event PlanClosed(uint256 indexed id, address indexed owner, uint8 reason);
-    /// @notice One recurring buy. `planId` is 0 for spend-permission plans; `permissionHash` (the Spend Permission
-    /// Manager's own hash, `getHash`) is 0 for approval plans. `usdcIn` is what left the wallet, `fee` the part of it
-    /// paid to the caller.
+    /// @notice One recurring buy. `usdcIn` is what left the wallet, `fee` the part of it paid to the caller.
     event RecurringBought(
-        address indexed account,
-        address indexed index,
-        uint256 indexed planId,
-        bytes32 permissionHash,
-        uint256 usdcIn,
-        uint256 sharesOut,
-        uint256 fee
+        address indexed account, address indexed index, uint256 indexed planId, uint256 usdcIn, uint256 sharesOut, uint256 fee
     );
 
     error NotIndex();
@@ -322,7 +288,7 @@ contract RecurringBuy {
         IERC20(USDC).safeTransferFrom(owner, address(this), amount);
         uint256 fee = _payFee(owner, p.keeperFee);
         shares = _buyAndSend(owner, p.index, amount - fee, p.maxCostBps, minShares);
-        emit RecurringBought(owner, p.index, id, bytes32(0), amount, shares, fee);
+        emit RecurringBought(owner, p.index, id, amount, shares, fee);
     }
 
     /// @notice Before a new plan: closes the owner's ended plans, closes all their open plans if the approval no longer
@@ -368,42 +334,6 @@ contract RecurringBuy {
         if (keeperFee == 0 || msg.sender == owner) return 0;
         fee = keeperFee;
         IERC20(USDC).safeTransfer(msg.sender, fee);
-    }
-
-    // ── Spend-permission plans ────────────────────────────────────────────────────────────────────────────────────
-
-    /// @notice Runs this period's buy for a spend permission. `signature` is only used the first time (it approves the
-    /// permission in the Spend Permission Manager); afterwards pass empty bytes.
-    function buyWithPermission(
-        ISpendPermissionManager.SpendPermission calldata p,
-        bytes calldata signature,
-        uint256 minShares
-    ) external nonReentrant returns (uint256 shares) {
-        if (p.spender != address(this) || p.token != USDC || p.allowance < MIN_AMOUNT || p.allowance > type(uint128).max) {
-            revert BadPlan();
-        }
-        Terms memory t = _terms(p);
-        if (block.timestamp >= p.start) _checkCaller(p.account, t.executor, p.start, p.period); // else the manager refuses
-
-        if (!SPEND_PERMISSIONS.isApproved(p)) SPEND_PERMISSIONS.approveWithSignature(p, signature);
-        // The manager enforces once per period, the end date and a revoke. The full allowance is one period's buy.
-        SPEND_PERMISSIONS.spend(p, p.allowance);
-        uint256 fee = _payFee(p.account, t.keeperFee);
-        shares = _buyAndSend(p.account, t.index, p.allowance - fee, t.maxCostBps, minShares);
-        emit RecurringBought(p.account, t.index, 0, SPEND_PERMISSIONS.getHash(p), p.allowance, shares, fee);
-    }
-
-    /// @notice A spend permission's terms, from its signed `extraData`.
-    struct Terms {
-        address index;
-        uint16 maxCostBps;
-        address executor;
-        uint32 keeperFee;
-    }
-
-    function _terms(ISpendPermissionManager.SpendPermission calldata p) internal pure returns (Terms memory t) {
-        (t.index, t.maxCostBps, t.executor, t.keeperFee) = abi.decode(p.extraData, (address, uint16, address, uint32));
-        if (t.maxCostBps > MAX_COST_BPS || p.period < MIN_PERIOD || t.keeperFee > MAX_KEEPER_FEE) revert BadPlan();
     }
 
     /// @notice Only the owner or the plan's executor may trigger the buy, except in the last `OPEN_WINDOW` of the period.

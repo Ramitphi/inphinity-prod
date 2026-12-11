@@ -2,7 +2,6 @@
 import { describe, expect, test } from 'bun:test'
 import postgres from 'postgres'
 import type { Address } from 'viem'
-import { newPermission, permissionKey, permissionToJson } from '../src/lib/recurring'
 import type { Registration } from '../src/lib/recurring-server'
 import { migrate } from './db'
 import { pgRegistrationStore, releaseRunLease, takeRunLease } from './recurring-registrations'
@@ -11,10 +10,8 @@ const url = process.env.TEST_DATABASE_URL
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
 const OTHER = '0x00000000000000000000000000000000000c0de2' as Address
 const MAG7 = '0x4a2f6e708868d503fd6401c24dd13bb44136591f' as Address
-const item = (account: Address, salt: bigint): Registration => {
-  const p = newPermission({ account, spender: RB, index: MAG7, amount: 25_000_000n, frequency: 'weekly', maxCostBps: 300, now: 1_800_000_000, salt })
-  return { key: permissionKey(p), kind: 'permission', account, index: MAG7, permission: permissionToJson(p), createdAt: new Date(1_800_000_000_000 + Number(salt)).toISOString() }
-}
+const item = (account: Address, id: bigint): Registration =>
+  ({ key: `plan:${id}`, account, index: MAG7, createdAt: new Date(1_800_000_000_000 + Number(id)).toISOString() })
 
 describe.skipIf(!url)('registrations and the run lease against Postgres (TEST_DATABASE_URL)', () => {
   test('limits per wallet and in total, no lost saves under concurrency, per contract, deletes only what is closed', async () => {
@@ -30,14 +27,13 @@ describe.skipIf(!url)('registrations and the run lease against Postgres (TEST_DA
     expect(await store.insert(item(A, 0n), 5, 100)).toBe('ok') // the same permission again: still one row
     expect(await store.listFor(A)).toHaveLength(5)
     // the total cap
-    expect(await store.insert(item(B, 1n), 5, 5)).toBe('full')
-    // an approval plan row has no permission
-    expect(await store.insert({ key: 'plan:7', kind: 'plan', account: B, index: MAG7, permission: null, createdAt: new Date().toISOString() }, 5, 100)).toBe('ok')
-    const plan = (await store.listFor(B))[0]
-    expect(plan).toMatchObject({ key: 'plan:7', kind: 'plan', permission: null })
-    // no signature column at all
+    expect(await store.insert(item(B, 100n), 5, 5)).toBe('full')
+    expect(await store.insert(item(B, 70n), 5, 100)).toBe('ok')
+    expect((await store.listFor(B))[0]).toMatchObject({ key: 'plan:70', account: B, index: MAG7 })
+    // public plan ids only: no signature or permission column
     const cols = await sql<{ column_name: string }[]>`select column_name from information_schema.columns where table_name = 'rec_registrations'`
     expect(cols.map((c) => c.column_name)).not.toContain('signature')
+    expect(cols.map((c) => c.column_name)).not.toContain('permission')
     // another deployment sees none of these
     expect(await pgRegistrationStore(sql, OTHER).listAll(100)).toHaveLength(0)
     const first = (await store.listFor(A))[0]

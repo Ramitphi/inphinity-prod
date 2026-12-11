@@ -1,10 +1,9 @@
 /**
  * /api/recurring: registering recurring buys made in the app, and their history (src/lib/recurring-server.ts).
- *   GET  ?account=0x…              that wallet's registered spend permissions (public terms, no signatures)
+ *   GET  ?account=0x…              whether the keeper paused that wallet (plans themselves are read from the contract)
  *   GET  ?account=0x…&history=1    that wallet's recurring-buy history (server/recurring-log.ts): buys and failed tries
- *   POST { permission, signature } register a signed spend permission; checks location, terms, smart wallet and
- *                                  signature. The signature is not stored: the keeper reads it from Coinbase.
- *   POST { plan: "<id>" }          register an approval plan the app just created; checks location and the plan onchain
+ *   POST { plan: "<id>" }          register a plan the app just created; checks location, the plan onchain and that the
+ *                                  wallet holds the first buy
  *   POST { buyTx }                 record the recurring buy in a transaction the app just sent ("first buy now"),
  *                                  read from its receipt, so only a real RecurringBought event is stored
  * Only registered plans are run by Inphinity's keeper (DECISIONS §50, v2). Needs Postgres (POSTGRES_URL),
@@ -17,7 +16,7 @@ import { boughtIn, history, pausedUntil, storeBought } from '../server/recurring
 import { pgRegistrationStore } from '../server/recurring-registrations.js'
 import { bankrApi, isStockOnly } from '../src/lib/bankr.js'
 import { createLimiter, tooMany } from '../src/lib/ratelimit.js'
-import { recurringAddress, registerPermission, registerPlan, relayAddress } from '../src/lib/recurring-server.js'
+import { recurringAddress, registerPlan, relayAddress } from '../src/lib/recurring-server.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -48,17 +47,15 @@ export async function GET(request: Request): Promise<Response> {
       return json({ buys: [], attempts: [], error: 'History is unavailable right now.' })
     }
   }
-  if (!hasDb() || !spender) return json({ items: [] })
+  if (!hasDb() || !spender) return json({ paused: null })
   try {
     const sql = db()
     await migrate(sql)
     // A wallet the keeper paused (a real buy burned its gas after its simulation passed), so Portfolio can say why.
-    const paused = await pausedUntil(sql, account, Math.floor(Date.now() / 1000)).catch(() => null)
-    const rows = await pgRegistrationStore(sql, spender).listFor(account)
-    return json({ items: rows.filter((r) => r.kind === 'permission' && r.permission).map((r) => ({ permission: r.permission, createdAt: r.createdAt })), paused })
+    return json({ paused: await pausedUntil(sql, account, Math.floor(Date.now() / 1000)).catch(() => null) })
   } catch (e) {
     console.error(`recurring list failed: ${short(e)}`)
-    return json({ items: [], error: 'Recurring buys are unavailable right now.' }, 503)
+    return json({ paused: null, error: 'Recurring buys are unavailable right now.' }, 503)
   }
 }
 
@@ -101,7 +98,7 @@ export async function POST(request: Request): Promise<Response> {
     const sql = db()
     await migrate(sql)
     const store = pgRegistrationStore(sql, spender)
-    const r = b?.plan !== undefined ? await registerPlan({ ...common, store, id: b.plan }) : await registerPermission({ ...common, store, body })
+    const r = await registerPlan({ ...common, store, id: b?.plan })
     return r.ok ? json({ ok: true }) : json({ error: r.error }, r.status)
   } catch (e) {
     console.error(`recurring register failed: ${short(e)}`)

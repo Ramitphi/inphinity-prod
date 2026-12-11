@@ -3,14 +3,14 @@ pragma solidity 0.8.28;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {RecurringBuy, ISpendPermissionManager} from "./RecurringBuy.sol";
+import {RecurringBuy} from "./RecurringBuy.sol";
 
 /// @title KeeperRelay
 /// @notice The `executor` that Inphinity's recurring-buy plans name. Plans live for months, so they name this contract
 /// instead of a key: the owner can add and remove the keys (operators) allowed to trigger buys through it, and a
 /// leaked or rotated keeper key is removed without touching any plan (DECISIONS §50).
 ///
-/// It can only call RecurringBuy's three trigger functions, so an operator (or a thief of its key) can do no more than
+/// It can only call RecurringBuy's `buyPlan` and `closeUnderApproved`, so an operator (or a thief of its key) can do no more than
 /// run buys that are already due, for the amounts their owners set, into their owners' wallets, at a moment of its
 /// choosing within the period. Keeper fees paid to this contract (if plans carry one) can be withdrawn by the owner.
 contract KeeperRelay {
@@ -54,14 +54,6 @@ contract KeeperRelay {
 
     function buyPlan(uint256 id, uint256 minShares) external onlyOperator returns (uint256) {
         return target.buyPlan(id, minShares);
-    }
-
-    function buyWithPermission(
-        ISpendPermissionManager.SpendPermission calldata p,
-        bytes calldata signature,
-        uint256 minShares
-    ) external onlyOperator returns (uint256) {
-        return target.buyWithPermission(p, signature, minShares);
     }
 
     function closeUnderApproved(address planOwner) external onlyOperator {

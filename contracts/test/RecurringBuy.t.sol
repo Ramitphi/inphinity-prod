@@ -3,7 +3,7 @@ pragma solidity 0.8.28;
 
 import {Test, Vm} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {RecurringBuy, ISpendPermissionManager, IIndexLens} from "../RecurringBuy.sol";
+import {RecurringBuy, IIndexLens} from "../RecurringBuy.sol";
 import {KeeperRelay} from "../KeeperRelay.sol";
 
 interface ICoinbaseSmartWalletFactory {
@@ -12,17 +12,6 @@ interface ICoinbaseSmartWalletFactory {
 
 interface IPermit2Transfer {
     function transferFrom(address from, address to, uint160 amount, address token) external;
-}
-
-interface ICoinbaseSmartWallet {
-    function replaySafeHash(bytes32 hash) external view returns (bytes32);
-}
-
-interface ISpendPermissionManagerFull {
-    function getHash(ISpendPermissionManager.SpendPermission calldata p) external view returns (bytes32);
-    function isApproved(ISpendPermissionManager.SpendPermission calldata p) external view returns (bool);
-    function approve(ISpendPermissionManager.SpendPermission calldata p) external returns (bool);
-    function revoke(ISpendPermissionManager.SpendPermission calldata p) external;
 }
 
 /// @notice Stands in for the Universal Router on the fork: pulls the USDC through Permit2 (as the real router does)
@@ -72,7 +61,6 @@ contract RecurringBuyTest is Test {
     address constant MAG7 = 0x4A2F6e708868d503fd6401c24Dd13Bb44136591f;
     address constant ROUTER = 0x6fF5693b99212Da76ad316178A184AB56D299b43;
     address constant LENS = 0x0E19BDeB4EF2443413926b9Daa72E484f63BB72b;
-    address constant SPM = 0xf85210B21cC50302F477BA56686d2019dC9b67Ad;
     address constant CSW_FACTORY = 0xBA5ED110eFDBa3D005bfC882d75358ACBbB85842;
     uint256 constant NAV = 2e18; // $2 per index token in the mocks
     uint32 constant WEEK = 7 days;
@@ -366,156 +354,6 @@ contract RecurringBuyTest is Test {
         assertFalse(rb.isDue(empty));
     }
 
-    // ── Spend permissions (real Coinbase Smart Wallet + real Spend Permission Manager on the fork) ───────────────
-
-    function _wallet() internal returns (address wallet) {
-        bytes[] memory owners = new bytes[](2);
-        owners[0] = abi.encode(user);
-        owners[1] = abi.encode(SPM); // what the wallet sets up when it approves a spend permission
-        wallet = ICoinbaseSmartWalletFactory(CSW_FACTORY).createAccount(owners, 0);
-        deal(USDC, wallet, 1_000e6);
-    }
-
-    function _permission(address wallet, address index, uint16 cap)
-        internal
-        view
-        returns (ISpendPermissionManager.SpendPermission memory p)
-    {
-        p = ISpendPermissionManager.SpendPermission({
-            account: wallet,
-            spender: address(rb),
-            token: USDC,
-            allowance: 25e6,
-            period: WEEK,
-            start: uint48(block.timestamp),
-            end: uint48(block.timestamp + 365 days),
-            salt: 1,
-            extraData: abi.encode(index, cap, address(0), uint32(0))
-        });
-    }
-
-    function test_permission_weekly_toTheWallet() public {
-        address wallet = _wallet();
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).approve(p);
-
-        vm.prank(keeper);
-        uint256 got = rb.buyWithPermission(p, "", 0);
-        assertEq(IERC20(MAG7).balanceOf(wallet), got);
-        assertEq(IERC20(USDC).balanceOf(wallet), 975e6);
-        assertEq(IERC20(MAG7).balanceOf(keeper), 0);
-
-        vm.expectRevert(); // the manager refuses a second spend this week
-        rb.buyWithPermission(p, "", 0);
-
-        vm.warp(block.timestamp + WEEK);
-        rb.buyWithPermission(p, "", 0);
-        assertEq(IERC20(USDC).balanceOf(wallet), 950e6);
-    }
-
-    function test_permission_revoked_stops() public {
-        address wallet = _wallet();
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).approve(p);
-        rb.buyWithPermission(p, "", 0);
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).revoke(p);
-        vm.warp(block.timestamp + WEEK);
-        vm.expectRevert();
-        rb.buyWithPermission(p, "", 0);
-    }
-
-    function test_permission_tampered_isRefused() public {
-        address wallet = _wallet();
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).approve(p);
-
-        // A caller can't change the cap (or the index): extraData is part of what the wallet approved.
-        ISpendPermissionManager.SpendPermission memory looser = _permission(wallet, MAG7, 1_000);
-        vm.expectRevert();
-        rb.buyWithPermission(looser, "", 0);
-
-        // Nor raise the amount.
-        ISpendPermissionManager.SpendPermission memory bigger = _permission(wallet, MAG7, 300);
-        bigger.allowance = 500e6;
-        vm.expectRevert();
-        rb.buyWithPermission(bigger, "", 0);
-
-        // A permission under the 5 USDC minimum is refused outright.
-        ISpendPermissionManager.SpendPermission memory tiny = _permission(wallet, MAG7, 300);
-        tiny.allowance = 4e6;
-        vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.buyWithPermission(tiny, "", 0);
-
-        // A permission for another spender is refused outright.
-        ISpendPermissionManager.SpendPermission memory other = _permission(wallet, MAG7, 300);
-        other.spender = keeper;
-        vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.buyWithPermission(other, "", 0);
-
-        assertEq(IERC20(USDC).balanceOf(wallet), 1_000e6);
-    }
-
-    struct SignatureWrapper {
-        uint256 ownerIndex;
-        bytes signatureData;
-    }
-
-    function test_permission_signedOnce_approvedOnFirstBuy() public {
-        (address signer, uint256 pk) = makeAddrAndKey("passkey stand-in");
-        bytes[] memory owners = new bytes[](2);
-        owners[0] = abi.encode(signer);
-        owners[1] = abi.encode(SPM);
-        address wallet = ICoinbaseSmartWalletFactory(CSW_FACTORY).createAccount(owners, 7);
-        deal(USDC, wallet, 1_000e6);
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-
-        // What the wallet returns for the EIP-712 permission: owner 0 signs the wallet's replay-safe hash.
-        bytes32 digest = ICoinbaseSmartWallet(wallet).replaySafeHash(ISpendPermissionManagerFull(SPM).getHash(p));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
-        bytes memory sig = abi.encode(SignatureWrapper(0, abi.encodePacked(r, s, v)));
-
-        assertFalse(ISpendPermissionManagerFull(SPM).isApproved(p));
-        vm.prank(keeper);
-        rb.buyWithPermission(p, sig, 0);
-        assertTrue(ISpendPermissionManagerFull(SPM).isApproved(p));
-        assertEq(IERC20(USDC).balanceOf(wallet), 975e6);
-
-        // A forged signature for a looser cap is refused.
-        ISpendPermissionManager.SpendPermission memory looser = _permission(wallet, MAG7, 1_000);
-        vm.expectRevert();
-        rb.buyWithPermission(looser, sig, 0);
-    }
-
-    function test_permission_executorWindow_andManagerHash() public {
-        address wallet = _wallet();
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        p.extraData = abi.encode(MAG7, uint16(300), keeper, uint32(0));
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).approve(p);
-
-        vm.prank(makeAddr("stranger"));
-        vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
-        rb.buyWithPermission(p, "", 0);
-
-        // The event carries the manager's own hash, so a buy can be matched to the wallet's approve and revoke.
-        vm.recordLogs();
-        vm.prank(keeper);
-        rb.buyWithPermission(p, "", 0);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        bool seen;
-        for (uint256 i; i < logs.length; i++) {
-            if (logs[i].emitter != address(rb) || logs[i].topics[0] != RecurringBuy.RecurringBought.selector) continue;
-            (bytes32 hash,,,) = abi.decode(logs[i].data, (bytes32, uint256, uint256, uint256));
-            assertEq(hash, ISpendPermissionManagerFull(SPM).getHash(p));
-            seen = true;
-        }
-        assertTrue(seen);
-    }
-
     // ── v2: budget, approval coverage, keeper fee, plansOf (business-logic audit, DECISIONS §50) ─────────────────────
 
     function _planExact(uint256 amount, uint32 buys) internal returns (uint256 id) {
@@ -659,22 +497,6 @@ contract RecurringBuyTest is Test {
         assertEq(IERC20(USDC).balanceOf(keeper), 50_000); // the owner pays no fee to itself
     }
 
-    function test_permission_keeperFee() public {
-        address wallet = _wallet();
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        p.extraData = abi.encode(MAG7, uint16(300), keeper, uint32(50_000));
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).approve(p);
-        vm.prank(keeper);
-        rb.buyWithPermission(p, "", 0);
-        assertEq(IERC20(USDC).balanceOf(keeper), 50_000);
-        assertEq(IERC20(USDC).balanceOf(wallet), 975e6);
-
-        p.extraData = abi.encode(MAG7, uint16(300), keeper, uint32(100_001));
-        vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.buyWithPermission(p, "", 0);
-    }
-
     // ── KeeperRelay: the executor plans name, with keys that can be rotated ──────────────────────────────────────
 
     function test_relay_operatorTriggers_rotation_andFees() public {
@@ -720,21 +542,40 @@ contract RecurringBuyTest is Test {
         assertEq(IERC20(USDC).balanceOf(owner_), 40_000);
     }
 
-    function test_relay_permissionBuy_andClose() public {
+
+    // ── Every wallet the same way: a real Coinbase Smart Wallet runs an ordinary approval plan (12 Dec) ─────────────
+
+    function test_coinbaseSmartWallet_approvalPlan_likeAnyWallet() public {
+        bytes[] memory owners = new bytes[](1);
+        owners[0] = abi.encode(user);
+        address wallet = ICoinbaseSmartWalletFactory(CSW_FACTORY).createAccount(owners, 42); // Coinbase's real factory
+        assertGt(wallet.code.length, 0);
+        deal(USDC, wallet, 200e6);
+        // The wallet sends the same two transactions MetaMask does: approve the plan's budget, then create the plan.
+        vm.startPrank(wallet);
+        IERC20(USDC).approve(address(rb), 25e6 * 4);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, 4, 300, keeper, 0);
+        vm.stopPrank();
+        vm.prank(keeper);
+        uint256 got = rb.buyPlan(id, 0);
+        assertEq(IERC20(MAG7).balanceOf(wallet), got); // delivered to the smart wallet, without running its code
+        assertEq(IERC20(USDC).balanceOf(wallet), 175e6);
+        // Revoking in the wallet stops it for good, as for MetaMask.
+        vm.prank(wallet);
+        IERC20(USDC).approve(address(rb), 0);
+        rb.closeUnderApproved(wallet);
+        assertTrue(rb.plans(id).cancelled);
+    }
+
+    function test_relay_closeUnderApproved() public {
         address key = makeAddr("keeper key");
         KeeperRelay relay = new KeeperRelay(rb, address(this), key);
-        address wallet = _wallet();
-        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        p.extraData = abi.encode(MAG7, uint16(300), address(relay), uint32(0));
-        vm.prank(wallet);
-        ISpendPermissionManagerFull(SPM).approve(p);
-        vm.prank(key);
-        relay.buyWithPermission(p, "", 0);
-        assertEq(IERC20(USDC).balanceOf(wallet), 975e6);
-
         _planExact(25e6, 2);
         vm.prank(user);
         IERC20(USDC).approve(address(rb), 0);
+        vm.prank(makeAddr("stranger"));
+        vm.expectRevert(KeeperRelay.NotOperator.selector);
+        relay.closeUnderApproved(user);
         vm.prank(key);
         relay.closeUnderApproved(user);
         assertEq(rb.openPlans(user), 0);

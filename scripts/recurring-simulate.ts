@@ -5,6 +5,7 @@
  * Bankr's hook.
  *
  *   forge build && bun scripts/recurring-simulate.ts [indexAddress]
+ *   SIM_OWNER=0x… bun scripts/recurring-simulate.ts   (the plan owned by a real wallet, e.g. a Coinbase Smart Wallet)
  *
  * A local fork can't run the buy (Coinbase's stocks are Base precompiles that anvil and eth_simulateV1 don't run), so
  * the schedule, cap, cancel and spend-permission rules are covered by the Foundry tests in
@@ -21,7 +22,9 @@ const artifact = JSON.parse(readFileSync('contracts/out/RecurringBuy.sol/Recurri
 const code = artifact.deployedBytecode.object
 
 const X = '0x00000000000000000000000000000000000c0de1' as Address // where the simulation puts RecurringBuy
-const user = '0x00000000000000000000000000000000000a11ce' as Address
+// The plan's owner. SIM_OWNER runs it for a real wallet instead, e.g. a deployed Coinbase Smart Wallet, to check that
+// a smart wallet is treated exactly like MetaMask (a buy never runs the owner's code).
+const user = (process.env.SIM_OWNER ?? '0x00000000000000000000000000000000000a11ce') as Address
 const keeper = '0x000000000000000000000000000000000000b0b0' as Address
 const fake = '0x000000000000000000000000000000000000dEaD' as Address
 

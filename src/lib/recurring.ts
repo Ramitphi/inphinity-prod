@@ -2,19 +2,13 @@
  * Recurring buys of index tokens (contracts/RecurringBuy.sol). No browser-only code here, so scripts and `api/` can
  * import it too.
  *
- * Two ways to fund a plan, picked by wallet:
- * - Coinbase Smart Wallet / Base Account: a **spend permission** (EIP-712, signed once, no transaction). The wallet's
- *   Spend Permission Manager enforces "this much per period, until I revoke". The index and the cost cap travel inside
- *   the signed permission (`extraData`).
- * - Any other wallet: a USDC **approval** to RecurringBuy plus `createPlan` for a fixed number of buys; the contract
- *   enforces one buy per period, the number of buys, and that the approval still covers every open plan.
- * Both name the KeeperRelay as executor: only it (or the owner) may trigger a buy, except in the last two hours of each
- * period, and Inphinity's keeper keys behind it can be swapped without touching any plan (DECISIONS §50, v2).
+ * One flow for every wallet (MetaMask, Rabby, Coinbase Wallet, a Coinbase Smart Wallet; Ramit, 12 Dec): a USDC
+ * **approval** to RecurringBuy plus `createPlan` for a fixed number of buys. The contract enforces one buy per period,
+ * the number of buys, and that the approval still covers every open plan. Plans name the KeeperRelay as executor: only
+ * it (or the owner) may trigger a buy, except in the last two hours of each period, and Inphinity's keeper keys behind
+ * it can be swapped without touching any plan (DECISIONS §50, v2).
  */
-import { hashTypedData, encodeAbiParameters, decodeAbiParameters, parseAbi, type Address, type Hex } from 'viem'
-import { BANKR } from './bankr.js'
-
-export const SPEND_PERMISSION_MANAGER: Address = '0xf85210B21cC50302F477BA56686d2019dC9b67Ad'
+import { parseAbi, type Address } from 'viem'
 
 export const FREQUENCIES = {
   daily: { label: 'Daily', seconds: 86_400, perYear: 365 },
@@ -39,72 +33,8 @@ export const KEEPER_FEE = 0
 /** The contract's limit on that fee: 0.10 USDC. */
 export const MAX_KEEPER_FEE = 100_000
 
-export type SpendPermission = {
-  account: Address; spender: Address; token: Address; allowance: bigint; period: number; start: number; end: number
-  salt: bigint; extraData: Hex
-}
-
-const PLAN_EXTRA = [{ type: 'address' }, { type: 'uint16' }, { type: 'address' }, { type: 'uint32' }] as const
-const NO_EXECUTOR = '0x0000000000000000000000000000000000000000' as Address
-
-/**
- * A spend permission's `extraData`: the index, the cost cap, the executor (the KeeperRelay, which alone may trigger the
- * buy until the last `OPEN_WINDOW` of each period; zero for anyone) and the keeper fee per buy, all signed by the
- * wallet. DECISIONS §50.
- */
-export const encodePlanExtra = (index: Address, maxCostBps: number, executor: Address | null = null, keeperFee = 0): Hex =>
-  encodeAbiParameters(PLAN_EXTRA, [index, maxCostBps, executor ?? NO_EXECUTOR, keeperFee])
-
-export function decodePlanExtra(extra: Hex): { index: Address; maxCostBps: number; executor: Address; keeperFee: number } {
-  const [index, maxCostBps, executor, keeperFee] = decodeAbiParameters(PLAN_EXTRA, extra)
-  return { index, maxCostBps, executor, keeperFee }
-}
-
-/** EIP-712 typed data the wallet signs for a spend permission (Coinbase's Spend Permission Manager, version 1). */
-export const spendPermissionTypedData = (p: SpendPermission, chainId: number) => ({
-  domain: { name: 'Spend Permission Manager', version: '1', chainId, verifyingContract: SPEND_PERMISSION_MANAGER },
-  types: {
-    SpendPermission: [
-      { name: 'account', type: 'address' }, { name: 'spender', type: 'address' }, { name: 'token', type: 'address' },
-      { name: 'allowance', type: 'uint160' }, { name: 'period', type: 'uint48' }, { name: 'start', type: 'uint48' },
-      { name: 'end', type: 'uint48' }, { name: 'salt', type: 'uint256' }, { name: 'extraData', type: 'bytes' },
-    ],
-  },
-  primaryType: 'SpendPermission' as const,
-  message: p,
-})
-
-/**
- * A new spend permission for a plan. `spender` is the RecurringBuy deployment. It ends after exactly `buys` periods
- * (default about a year). `salt` defaults to a random 64-bit number, so two permissions signed in the same second (an
- * edit of an edit) never collide.
- */
-export function newPermission(args: {
-  account: Address; spender: Address; index: Address; amount: bigint; frequency: Frequency; maxCostBps: number
-  now: number; buys?: number; salt?: bigint; executor?: Address | null; keeperFee?: number; start?: number
-}): SpendPermission {
-  const start = Math.floor(args.start ?? args.now)
-  const period = FREQUENCIES[args.frequency].seconds
-  return {
-    account: args.account, spender: args.spender, token: BANKR.usdc, allowance: args.amount,
-    period, start, end: planEnd(start, period, args.buys ?? DEFAULT_BUYS[args.frequency]),
-    salt: args.salt ?? randomSalt(), extraData: encodePlanExtra(args.index, args.maxCostBps, args.executor, args.keeperFee ?? KEEPER_FEE),
-  }
-}
-
-function randomSalt(): bigint {
-  const b = new Uint8Array(8)
-  globalThis.crypto.getRandomValues(b)
-  return b.reduce((n, x) => (n << 8n) | BigInt(x), 0n)
-}
-
-/**
- * The key a recurring buy's history is filed under: `plan:<id>` for an approval plan, `perm:<hash>` for a spend
- * permission, where the hash is the Spend Permission Manager's own `getHash` (the EIP-712 digest, checked equal onchain
- * on 10 Dec), which RecurringBought also carries.
- */
+/** The key a plan's history and registration are filed under. */
 export const planKey = (planId: bigint) => `plan:${planId}`
-export const permissionKey = (p: SpendPermission) => `perm:${hashTypedData(spendPermissionTypedData(p, 8453)).toLowerCase()}`
 
 /** A failed try's reason (a revert name from the simulation) in plain words, for Portfolio's history. */
 export function friendlyReason(raw: string): string {
@@ -155,13 +85,6 @@ export function buildTimeline(key: string, period: number, h: RecurringHistory, 
 export const frequencyOf = (seconds: number): Frequency | null =>
   (Object.keys(FREQUENCIES) as Frequency[]).find((f) => FREQUENCIES[f].seconds === seconds) ?? null
 
-/** JSON-safe form of a permission (bigints as decimal strings), for the plans API. */
-export const permissionToJson = (p: SpendPermission) => ({ ...p, allowance: p.allowance.toString(), salt: p.salt.toString() })
-export const permissionFromJson = (j: ReturnType<typeof permissionToJson>): SpendPermission =>
-  ({ ...j, allowance: BigInt(j.allowance), salt: BigInt(j.salt) })
-
-const PERMISSION = '(address account, address spender, address token, uint160 allowance, uint48 period, uint48 start, uint48 end, uint256 salt, bytes extraData)'
-
 /**
  * The RecurringBuy (v2) deployment on Base. Null until Ramit deploys it (contracts/script/DeployRecurringBuy.s.sol); the
  * browser can override it with VITE_RECURRING_ADDRESS and the server with RECURRING_ADDRESS, for staging. v1
@@ -200,7 +123,6 @@ export const RECURRING_ABI = parseAbi([
   'function closeEnded(uint256 id)',
   'function isDue(uint256 id) view returns (bool)',
   'function buyPlan(uint256 id, uint256 minShares) returns (uint256 shares)',
-  `function buyWithPermission(${PERMISSION} p, bytes signature, uint256 minShares) returns (uint256 shares)`,
   'function navFloor(address index, uint256 usdcIn, uint16 maxCostBps) view returns (uint256)',
   'function planCount() view returns (uint256)',
   `function plans(uint256 id) view returns (${PLAN})`,
@@ -210,7 +132,7 @@ export const RECURRING_ABI = parseAbi([
   'function committed(address owner) view returns (uint256)',
   'event PlanCreated(uint256 indexed id, address indexed owner, address indexed index, uint256 amount, uint32 period, uint40 start, uint40 end, uint16 maxCostBps, address executor, uint32 buys, uint32 keeperFee)',
   'event PlanClosed(uint256 indexed id, address indexed owner, uint8 reason)',
-  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut, uint256 fee)',
+  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, uint256 usdcIn, uint256 sharesOut, uint256 fee)',
   ...RECURRING_ERRORS,
   'function OPEN_WINDOW() view returns (uint32)',
 ])
@@ -218,19 +140,10 @@ export const RECURRING_ABI = parseAbi([
 /** KeeperRelay: the keeper calls RecurringBuy through it. Carries RecurringBuy's errors, which it passes on. */
 export const RELAY_ABI = parseAbi([
   'function buyPlan(uint256 id, uint256 minShares) returns (uint256)',
-  `function buyWithPermission(${PERMISSION} p, bytes signature, uint256 minShares) returns (uint256)`,
   'function closeUnderApproved(address planOwner)',
   'function isOperator(address) view returns (bool)',
   'function owner() view returns (address)',
   'function target() view returns (address)',
   'error NotOperator()', 'error NotOwner()',
   ...RECURRING_ERRORS,
-])
-
-export const SPEND_PERMISSION_ABI = parseAbi([
-  `function revoke(${PERMISSION} p)`,
-  `function isValid(${PERMISSION} p) view returns (bool)`,
-  `function isRevoked(${PERMISSION} p) view returns (bool)`,
-  `function isApproved(${PERMISSION} p) view returns (bool)`,
-  `function getCurrentPeriod(${PERMISSION} p) view returns ((uint48 start, uint48 end, uint160 spend))`,
 ])

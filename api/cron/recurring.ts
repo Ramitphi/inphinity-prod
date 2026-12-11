@@ -9,8 +9,8 @@
  * attributes the buys to Inphinity onchain.
  *
  * Every outside dependency is optional for the run itself (business-logic audit, 11 Dec): without the database it runs
- * plans that name the relay, straight from the chain and Coinbase; without Coinbase, permissions already approved
- * onchain still buy (only first buys wait); without Bankr's API, fees and the stock-only filter come from registration.
+ * the newest plans that name the relay, straight from the chain; without Bankr's API, fees and the stock-only filter
+ * come from registration.
  */
 import { createPublicClient, createWalletClient, http, type Address } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
@@ -20,8 +20,7 @@ import { pausedAccounts, recordAttempts, recordRevert, recordTx, scanEvents } fr
 import { pgRegistrationStore, releaseRunLease, takeRunLease } from '../../server/recurring-registrations.js'
 import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
 import {
-  KEEPER_LOW_WEI, MAX_TOTAL, configuredKeeper, fetchCoinbasePermissions, noPauseList, parseKeeperKey, recurringAddress, relayAddress, runRecurring,
-  type CoinbasePermission, type Registration,
+  KEEPER_LOW_WEI, MAX_TOTAL, configuredKeeper, noPauseList, parseKeeperKey, recurringAddress, relayAddress, runRecurring, type Registration,
 } from '../../src/lib/recurring-server.js'
 import { bankrApi, isStockOnly } from '../../src/lib/bankr.js'
 import { RELAY_ABI } from '../../src/lib/recurring.js'
@@ -77,10 +76,6 @@ export async function GET(request: Request): Promise<Response> {
     }
   } else warnings.push('no database: running plans that name the relay, from the chain only')
 
-  // Coinbase's store: the signatures for first buys. Optional.
-  let coinbase: Map<string, CoinbasePermission> | null = null
-  try { coinbase = await fetchCoinbasePermissions(spender) } catch (e) { warnings.push(`Coinbase permissions unavailable: ${short(e)}`) }
-
   // Bankr's API: index fees (to skip buys that can never fill) and which indexes are stock-only. Optional.
   const list = await bankrApi.listIndexes().catch(() => [])
   const details = await Promise.allSettled(list.map((i) => bankrApi.getIndex(i.address)))
@@ -95,13 +90,13 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const report = await runRecurring({
-      client: client as never, wallet, spender, relay, now, registrations, coinbase, paused, tries,
+      client: client as never, wallet, spender, relay, now, registrations, paused, tries,
       operator: keeper ?? configuredKeeper(process.env), feeBps: (index) => fees.get(index.toLowerCase()),
       allowedIndex: (index: Address) => stockOnly.get(index.toLowerCase()),
       builderCode: process.env.VITE_BUILDER_CODE?.trim() || undefined,
     })
-    console.log(`recurring ${JSON.stringify({ dryRun: !wallet, fallback: report.fallback, noCoinbase: report.noCoinbase, plans: report.plans, permissions: report.permissions, due: report.due, sent: report.sent.length, skipped: report.skipped.length, closed: report.closed.length })}`)
-    for (const s of report.skipped) console.warn(`recurring skip ${s.kind} ${s.id}: ${s.why}`)
+    console.log(`recurring ${JSON.stringify({ dryRun: !wallet, fallback: report.fallback, plans: report.plans, due: report.due, sent: report.sent.length, skipped: report.skipped.length, closed: report.closed.length, closedOnchain: report.closedOnchain.length })}`)
+    for (const s of report.skipped) console.warn(`recurring skip ${s.id}: ${s.why}`)
     // History for Portfolio (server/recurring-log.ts) and clean-up. Best effort: a database problem never fails the run.
     let history = sql ? 'logged' : 'no database'
     if (sql) {
@@ -113,8 +108,7 @@ export async function GET(request: Request): Promise<Response> {
           const r = await client.waitForTransactionReceipt({ hash: s.hash, timeout: 20_000 }).catch(() => null)
           if (!r) return
           if (r.status === 'success') { await recordTx(sql, client as never, spender, s.hash); return }
-          // Reverted although its simulation passed. Only spend-permission buys run the wallet's own code.
-          if (s.kind !== 'permission' || !s.account) return
+          // Reverted although its simulation passed: recorded (a wallet is paused only if the buy burned its gas).
           const tx = await client.getTransaction({ hash: s.hash })
           const pausedNow = await recordRevert(sql, {
             account: s.account, txHash: s.hash, gasUsed: r.gasUsed, gasLimit: tx.gas, at: Math.floor(Date.now() / 1000), exempt: noPause.has(s.account.toLowerCase()),

@@ -1,7 +1,6 @@
 /**
  * Plans registered through the app (`rec_registrations`): the only plans Inphinity's keeper runs (DECISIONS §50, v2).
- * One row per approval plan (`plan:<id>`) or spend permission (`perm:<hash>`, with its public terms). Never a signature:
- * the keeper reads signatures from Coinbase's own store.
+ * One row per approval plan (`plan:<id>`): its id, owner and index, all public onchain anyway.
  *
  * If someone got into this table they could add or remove rows: start or stop the keeper's service for a plan whose
  * owner set it up (the contract and Coinbase's manager still check every buy against what the owner signed), never
@@ -11,21 +10,18 @@
 import type { Registration, RegistrationStore } from '../src/lib/recurring-server.js'
 import type { Sql } from './db.js'
 
-type Row = { key: string; kind: string; account: string; index_addr: string; permission: Registration['permission']; created_at: Date }
-const toItem = (r: Row): Registration => ({
-  key: r.key, kind: r.kind === 'plan' ? 'plan' : 'permission', account: r.account, index: r.index_addr, permission: r.permission,
-  createdAt: r.created_at.toISOString(),
-})
+type Row = { key: string; account: string; index_addr: string; created_at: Date }
+const toItem = (r: Row): Registration => ({ key: r.key, account: r.account, index: r.index_addr, createdAt: r.created_at.toISOString() })
 
 /** The registrations of one RecurringBuy deployment (`contract`): staging and production share the database. */
 export function pgRegistrationStore(sql: Sql, contract: string): RegistrationStore {
   const c = contract.toLowerCase()
   return {
     listFor: async (account) => (await sql<Row[]>`
-      select key, kind, account, index_addr, permission, created_at from rec_registrations
+      select key, account, index_addr, created_at from rec_registrations
       where contract = ${c} and account = ${account.toLowerCase()} order by created_at`).map(toItem),
     listAll: async (limit) => (await sql<Row[]>`
-      select key, kind, account, index_addr, permission, created_at from rec_registrations
+      select key, account, index_addr, created_at from rec_registrations
       where contract = ${c} order by created_at limit ${limit}`).map(toItem),
     insert: async (item, maxPerAccount, maxTotal) => {
       const account = item.account.toLowerCase()
@@ -38,9 +34,8 @@ export function pgRegistrationStore(sql: Sql, contract: string): RegistrationSto
         if (mine.n >= maxPerAccount) return 'account-full' as const
         const [all] = await tx<{ n: number }[]>`select count(*)::int as n from rec_registrations where contract = ${c}`
         if (all.n >= maxTotal) return 'full' as const
-        await tx`insert into rec_registrations (contract, key, kind, account, index_addr, permission, created_at)
-          values (${c}, ${item.key}, ${item.kind}, ${account}, ${item.index.toLowerCase()},
-            ${tx.json(item.permission)}, ${new Date(item.createdAt)})
+        await tx`insert into rec_registrations (contract, key, kind, account, index_addr, created_at)
+          values (${c}, ${item.key}, 'plan', ${account}, ${item.index.toLowerCase()}, ${new Date(item.createdAt)})
           on conflict (contract, key) do nothing`
         return 'ok' as const
       })

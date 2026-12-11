@@ -123,15 +123,14 @@ export function migrate(sql: Sql) {
       primary key (contract, plan_key, period_start)
     );
     create index if not exists rec_attempts_account on rec_attempts (contract, account, period_start);
-    -- Plans registered through the app, the only ones Inphinity's keeper runs (recurring-registrations.ts). No
-    -- signatures: the keeper reads those from Coinbase. (rec_permissions and rec_plans, from v1, are no longer used.)
+    -- Plans registered through the app, the only ones Inphinity's keeper runs (recurring-registrations.ts): public
+    -- plan ids only. (rec_permissions and rec_plans, from v1, are no longer used.)
     create table if not exists rec_registrations (
       contract text not null,
       key text not null,
       kind text not null,
       account text not null,
       index_addr text not null,
-      permission jsonb,
       created_at timestamptz not null,
       primary key (contract, key)
     );
