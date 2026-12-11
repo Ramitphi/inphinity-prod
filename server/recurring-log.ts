@@ -12,7 +12,7 @@ import type { Attempt } from '../src/lib/recurring-server.js'
 import type { Sql } from './db.js'
 
 const EVENTS = parseAbi([
-  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut)',
+  'event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut, uint256 fee)',
 ])
 
 export type BoughtRow = {
@@ -117,24 +117,24 @@ export async function history(sql: Sql, contract: Address, account: string): Pro
   }
 }
 
-// ── Quarantine (QuillShield re-run, H-1) ──────────────────────────────────────────────────────────────────────────
-// A spend-permission buy runs the wallet's own code. If a buy the keeper sent reverts although its simulation passed,
-// the wallet may be telling simulations from real sends, which makes the keeper pay gas every run for nothing. Such a
-// wallet is paused for a week: at once when the buy burned (almost) all its gas, or on a second revert within a day
-// (a single ordinary revert, e.g. the price moving past the cap in the seconds before the block, is forgiven).
+// ── Quarantine (QuillShield re-run, H-1; narrowed by the business-logic audit, 11 Dec) ──────────────────────────────
+// A spend-permission buy runs the wallet's own code. A wallet that passes the simulation and then burns (almost) all
+// the gas of the real send is costing the keeper on purpose, so it is paused for a week. Ordinary reverts (the price
+// moving past the cap in the seconds before the block) are only counted, never paused, so bad luck can't freeze a
+// real user. Wallets in RECURRING_NO_PAUSE (the team's test wallets) are never paused.
 
 export const PAUSE_SECONDS = 7 * 86_400
 const STRIKE_WINDOW_SECONDS = 86_400
 
 /** Records one reverted keeper buy; returns true when the wallet is now paused. */
-export async function recordRevert(sql: Sql, r: { account: string; txHash: string; gasUsed: bigint; gasLimit: bigint; at: number }): Promise<boolean> {
+export async function recordRevert(sql: Sql, r: { account: string; txHash: string; gasUsed: bigint; gasLimit: bigint; at: number; exempt?: boolean }): Promise<boolean> {
   const burned = r.gasLimit > 0n && r.gasUsed * 10n >= r.gasLimit * 9n
   const a = r.account.toLowerCase()
   const [row] = await sql<{ strikes: number; last_at: number }[]>`
     select strikes, extract(epoch from last_at)::float8 as last_at from rec_quarantine where account = ${a}`
   const strikes = row && r.at - row.last_at < STRIKE_WINDOW_SECONDS ? row.strikes + 1 : 1
-  const pause = burned || strikes >= 2
-  const reason = burned ? 'a buy used all its gas and failed' : pause ? 'two buys failed after passing simulation' : 'a buy failed after passing simulation'
+  const pause = burned && !r.exempt
+  const reason = pause ? 'a buy used all its gas and failed' : burned ? 'a buy used all its gas and failed (test wallet: not paused)' : 'a buy failed after passing simulation'
   await sql`insert into rec_quarantine (account, strikes, last_at, paused_until, reason, tx_hash)
     values (${a}, ${strikes}, to_timestamp(${r.at}), ${pause ? sql`to_timestamp(${r.at + PAUSE_SECONDS})` : null}, ${reason}, ${r.txHash.toLowerCase()})
     on conflict (account) do update set strikes = excluded.strikes, last_at = excluded.last_at,

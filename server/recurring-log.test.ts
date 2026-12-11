@@ -9,13 +9,13 @@ const RB = '0x00000000000000000000000000000000000c0de1' as Address
 const WALLET = '0x00000000000000000000000000000000000a11ce' as Address
 const MAG7 = '0x4a2f6e708868d503fd6401c24dd13bb44136591f' as Address
 const PERM: Hex = `0x${'ab'.repeat(32)}`
-const abi = parseAbi(['event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut)'])
+const abi = parseAbi(['event RecurringBought(address indexed account, address indexed index, uint256 indexed planId, bytes32 permissionHash, uint256 usdcIn, uint256 sharesOut, uint256 fee)'])
 
 function boughtLog(planId: bigint, permissionHash: Hex = pad('0x0'), from: Address = RB, logIndex = 3) {
   return {
     address: from, logIndex, blockNumber: 100n, transactionHash: `0x${'11'.repeat(32)}` as const,
     topics: encodeEventTopics({ abi, eventName: 'RecurringBought', args: { account: WALLET, index: MAG7, planId } }) as [Hex, ...Hex[]],
-    data: encodeAbiParameters([{ type: 'bytes32' }, { type: 'uint256' }, { type: 'uint256' }], [permissionHash, 25_000_000n, 12_690_000_000_000_000_000n]),
+    data: encodeAbiParameters([{ type: 'bytes32' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [permissionHash, 25_000_000n, 12_690_000_000_000_000_000n, 0n]),
   }
 }
 
@@ -51,20 +51,21 @@ describe.skipIf(!url)('history against Postgres (TEST_DATABASE_URL)', () => {
 })
 
 describe.skipIf(!url)('quarantine against Postgres (TEST_DATABASE_URL)', () => {
-  test('pauses at once when a buy burned its gas, on a second revert within a day, and forgives one ordinary revert', async () => {
+  test('pauses only a wallet whose buy burned its gas; ordinary reverts and test wallets are never paused', async () => {
     const sql = postgres(url!, { prepare: false, max: 1, onnotice: () => {} })
     await migrate(sql)
     await sql.unsafe('truncate rec_quarantine')
     const T = 1_800_000_000
     const A = '0x00000000000000000000000000000000000000a1', B = '0x00000000000000000000000000000000000000b2', C = '0x00000000000000000000000000000000000000c3'
     expect(await recordRevert(sql, { account: A, txHash: '0x01', gasUsed: 2_900_000n, gasLimit: 3_000_000n, at: T })).toBe(true) // burned
-    expect(await recordRevert(sql, { account: B, txHash: '0x02', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T })).toBe(false) // forgiven once
-    expect(await recordRevert(sql, { account: B, txHash: '0x03', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T + 3_600 })).toBe(true) // twice in a day
-    expect(await recordRevert(sql, { account: C, txHash: '0x04', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T })).toBe(false)
-    expect(await recordRevert(sql, { account: C, txHash: '0x05', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T + 2 * 86_400 })).toBe(false) // a day apart
-    expect([...(await pausedAccounts(sql, T + 3_700))].sort()).toEqual([A, B])
+    expect(await recordRevert(sql, { account: B, txHash: '0x02', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T })).toBe(false) // price moved
+    expect(await recordRevert(sql, { account: B, txHash: '0x03', gasUsed: 500_000n, gasLimit: 3_000_000n, at: T + 3_600 })).toBe(false) // again: still not paused
+    expect(await recordRevert(sql, { account: C, txHash: '0x04', gasUsed: 2_900_000n, gasLimit: 3_000_000n, at: T, exempt: true })).toBe(false) // a test wallet
+    expect([...(await pausedAccounts(sql, T + 3_700))].sort()).toEqual([A])
     expect(await pausedAccounts(sql, T + 8 * 86_400)).toEqual(new Set()) // a week later: running again
     expect(await pausedUntil(sql, A, T + 10)).toMatchObject({ until: T + 7 * 86_400, reason: 'a buy used all its gas and failed' })
+    const [b] = await sql<{ strikes: number }[]>`select strikes from rec_quarantine where account = ${B}`
+    expect(b.strikes).toBe(2) // counted, for the logs
     await sql.end()
   })
 })

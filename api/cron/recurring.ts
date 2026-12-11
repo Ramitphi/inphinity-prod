@@ -1,90 +1,113 @@
 /**
- * GET /api/cron/recurring: runs every due recurring buy (src/lib/recurring-server.ts), from Vercel Cron every 15
- * minutes (vercel.json). Protected by CRON_SECRET like the ingest job.
+ * GET /api/cron/recurring: runs every due recurring buy the app registered (src/lib/recurring-server.ts), from Vercel
+ * Cron every 15 minutes (vercel.json). Protected by CRON_SECRET like the ingest job.
  *
- * Needs, server-only: CRON_SECRET; RECURRING_KEEPER_KEY (a key that only pays gas, kept as a Sensitive variable, with
- * a little ETH on Base); RECURRING_ADDRESS until the deployed address is in src/lib/recurring.ts; Postgres (POSTGRES_URL) for the
- * Coinbase Smart Wallet permissions; POSTGRES_URL for the history Portfolio shows (optional); RPC_URL (optional). Without the key it does a dry run and reports what it would
- * buy. VITE_BUILDER_CODE, when set, attributes the buys to Inphinity onchain.
+ * Needs, server-only: CRON_SECRET; RECURRING_KEEPER_KEY (a key that only pays gas, an operator of the KeeperRelay, kept
+ * as a Sensitive variable, with a little ETH on Base); RECURRING_ADDRESS and RECURRING_RELAY until the deployed addresses
+ * are in src/lib/recurring.ts; POSTGRES_URL for registrations, history and the run lease; RPC_URL (optional);
+ * RECURRING_NO_PAUSE (optional: wallets never paused). Without the key it does a dry run. VITE_BUILDER_CODE, when set,
+ * attributes the buys to Inphinity onchain.
+ *
+ * Every outside dependency is optional for the run itself (business-logic audit, 11 Dec): without the database it runs
+ * plans that name the relay, straight from the chain and Coinbase; without Coinbase, permissions already approved
+ * onchain still buy (only first buys wait); without Bankr's API, fees and the stock-only filter come from registration.
  */
-import { createPublicClient, createWalletClient, http } from 'viem'
+import { createPublicClient, createWalletClient, http, type Address } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { base } from 'viem/chains'
 import { db, migrate } from '../../server/db.js'
 import { pausedAccounts, recordAttempts, recordRevert, recordTx, scanEvents } from '../../server/recurring-log.js'
+import { pgRegistrationStore, releaseRunLease, takeRunLease } from '../../server/recurring-registrations.js'
 import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
-import { KEEPER_LOW_WEI, configuredKeeper, parseKeeperKey, recurringAddress, runRecurring } from '../../src/lib/recurring-server.js'
-import { pgPermissionStore } from '../../server/recurring-permissions.js'
-import { planCandidates, savePlanScan, type Candidates } from '../../server/recurring-plans.js'
-import { bankrApi } from '../../src/lib/bankr.js'
-import { RECURRING_ABI } from '../../src/lib/recurring.js'
+import {
+  KEEPER_LOW_WEI, MAX_TOTAL, configuredKeeper, fetchCoinbasePermissions, noPauseList, parseKeeperKey, recurringAddress, relayAddress, runRecurring,
+  type CoinbasePermission, type Registration,
+} from '../../src/lib/recurring-server.js'
+import { bankrApi, isStockOnly } from '../../src/lib/bankr.js'
+import { RELAY_ABI } from '../../src/lib/recurring.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)
+
+/** The run lease outlasts the function (maxDuration 120 s), so a crashed run frees it on its own. */
+const LEASE_SECONDS = 150
 
 export async function GET(request: Request): Promise<Response> {
   if (!authorized(request, process.env.CRON_SECRET)) return unauthorized()
   const spender = recurringAddress(process.env)
-  if (!spender) return json({ ok: true, skipped: 'RecurringBuy is not deployed yet' })
+  const relay = relayAddress(process.env)
+  if (!spender || !relay) return json({ ok: true, skipped: 'RecurringBuy and its KeeperRelay are not deployed yet' })
   const transport = http(process.env.RPC_URL || undefined)
   const client = createPublicClient({ chain: base, transport })
   const { key, problem } = parseKeeperKey(process.env.RECURRING_KEEPER_KEY)
   if (problem) { console.error(`recurring: ${problem}`); return json({ ok: false, error: problem }, 500) }
   const wallet = key ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key) }) : null
-  // The key must belong to the keeper that plans name as executor, or every buy waits out the 2-hour window and the
-  // window protects nothing. Checked every run; a mismatch is logged loudly and reported (the run still goes on).
   const keeper = wallet?.account?.address
-  const configured = configuredKeeper(process.env)
   const warnings: string[] = []
-  if (keeper && !configured) warnings.push('no keeper address configured (RECURRING_KEEPER / VITE_RECURRING_KEEPER): new plans get no executor window')
-  if (keeper && configured && keeper.toLowerCase() !== configured.toLowerCase()) {
-    warnings.push(`keeper key is for ${keeper} but plans name ${configured} as executor: fix RECURRING_KEEPER_KEY or the keeper address`)
-  }
+  // The key must be an operator of the relay, or every buy waits for the last two hours of its period.
   if (keeper) {
+    const op = await client.readContract({ address: relay, abi: RELAY_ABI, functionName: 'isOperator', args: [keeper] }).catch(() => null)
+    if (op === false) warnings.push(`keeper key ${keeper} is not an operator of the relay ${relay}: the relay owner must call setOperator`)
     const wei = await client.getBalance({ address: keeper }).catch(() => null)
     if (wei !== null && wei < KEEPER_LOW_WEI) warnings.push(`keeper ${keeper} is low on ETH: ${Number(wei) / 1e18} ETH left; top it up`)
   }
-  for (const w of warnings) console.error(`recurring: ${w}`)
-  const hasDb = !!(process.env.POSTGRES_URL || process.env.DATABASE_URL)
   const now = Math.floor(Date.now() / 1000)
-  // From the database (all optional; the run works without them, just less efficiently): wallets paused after a real
-  // buy failed that had passed its simulation, the plan ids worth reading, and failed tries per period for back-off.
+
+  // Database (optional for the run): migrate (retried next run if it fails), the lease, registrations, pauses, tries.
+  const hasDb = !!(process.env.POSTGRES_URL || process.env.DATABASE_URL)
+  let sql = hasDb ? db() : null
+  let registrations: Registration[] | null = null
   let paused: Set<string> | undefined
-  let candidates: Candidates | undefined
   let tries: Map<string, number> | undefined
-  const sql = hasDb ? db() : null
   if (sql) {
     try {
       await migrate(sql)
+      if (!(await takeRunLease(sql, spender, now, LEASE_SECONDS))) return json({ ok: true, skipped: 'another keeper run is in progress' })
+      registrations = await pgRegistrationStore(sql, spender).listAll(MAX_TOTAL)
       paused = await pausedAccounts(sql, now)
-      const count = Number(await client.readContract({ address: spender, abi: RECURRING_ABI, functionName: 'planCount' }))
-      candidates = await planCandidates(sql, spender, count, now)
       const rows = await sql<{ k: string; tries: number }[]>`
         select plan_key || ':' || period_start as k, tries from rec_attempts
         where contract = ${spender.toLowerCase()} and last_at > now() - interval '31 days'`
       tries = new Map(rows.map((r) => [r.k, r.tries]))
     } catch (e) {
-      console.error(`recurring db read failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 200)}`)
+      warnings.push(`database unavailable, running from the chain only: ${short(e)}`)
+      sql = null
+      registrations = null
     }
-  }
-  // Index fees, so plans whose cost cap is below the fee (they can never fill) aren't simulated every run.
+  } else warnings.push('no database: running plans that name the relay, from the chain only')
+
+  // Coinbase's store: the signatures for first buys. Optional.
+  let coinbase: Map<string, CoinbasePermission> | null = null
+  try { coinbase = await fetchCoinbasePermissions(spender) } catch (e) { warnings.push(`Coinbase permissions unavailable: ${short(e)}`) }
+
+  // Bankr's API: index fees (to skip buys that can never fill) and which indexes are stock-only. Optional.
   const list = await bankrApi.listIndexes().catch(() => [])
   const details = await Promise.allSettled(list.map((i) => bankrApi.getIndex(i.address)))
-  const fees = new Map(details.flatMap((d) => (d.status === 'fulfilled' ? [[d.value.address.toLowerCase(), d.value.feeBps] as const] : [])))
+  const fees = new Map<string, number>()
+  const stockOnly = new Map<string, boolean>()
+  for (const d of details) {
+    if (d.status !== 'fulfilled') continue
+    fees.set(d.value.address.toLowerCase(), d.value.feeBps)
+    stockOnly.set(d.value.address.toLowerCase(), isStockOnly(d.value, d.value.address))
+  }
+  for (const w of warnings) console.error(`recurring: ${w}`)
+
   try {
     const report = await runRecurring({
-      client: client as never, wallet, permissions: sql ? pgPermissionStore(sql, spender) : null, spender, paused, tries,
-      planIds: candidates ? () => candidates.ids : undefined, feeBps: (index) => fees.get(index.toLowerCase()),
-      now: Math.floor(Date.now() / 1000), builderCode: process.env.VITE_BUILDER_CODE?.trim() || undefined,
+      client: client as never, wallet, spender, relay, now, registrations, coinbase, paused, tries,
+      operator: keeper ?? configuredKeeper(process.env), feeBps: (index) => fees.get(index.toLowerCase()),
+      allowedIndex: (index: Address) => stockOnly.get(index.toLowerCase()),
+      builderCode: process.env.VITE_BUILDER_CODE?.trim() || undefined,
     })
-    console.log(`recurring ${JSON.stringify({ dryRun: !wallet, plans: report.plans, permissions: report.permissions, due: report.due, sent: report.sent.length, skipped: report.skipped.length, pruned: report.pruned })}`)
+    console.log(`recurring ${JSON.stringify({ dryRun: !wallet, fallback: report.fallback, noCoinbase: report.noCoinbase, plans: report.plans, permissions: report.permissions, due: report.due, sent: report.sent.length, skipped: report.skipped.length, closed: report.closed.length })}`)
     for (const s of report.skipped) console.warn(`recurring skip ${s.kind} ${s.id}: ${s.why}`)
-    // History for Portfolio (server/recurring-log.ts): failed tries, the buys just sent (from their receipts) and any
-    // others since the last run. Best effort: a database problem never fails the run.
-    let history: string = 'no database'
-    if (sql && candidates) await savePlanScan(sql, spender, candidates, report.planStates).catch((e: unknown) => console.error(`recurring plan scan save failed: ${String(e).slice(0, 200)}`))
-    if (wallet && sql) {
+    // History for Portfolio (server/recurring-log.ts) and clean-up. Best effort: a database problem never fails the run.
+    let history = sql ? 'logged' : 'no database'
+    if (sql) {
+      const noPause = noPauseList(process.env)
       try {
+        if (registrations && report.closed.length) await pgRegistrationStore(sql, spender).remove([...new Set(report.closed)])
         await recordAttempts(sql, spender, report.attempts, Math.floor(Date.now() / 1000))
         await Promise.all(report.sent.map(async (s) => {
           const r = await client.waitForTransactionReceipt({ hash: s.hash, timeout: 20_000 }).catch(() => null)
@@ -93,17 +116,21 @@ export async function GET(request: Request): Promise<Response> {
           // Reverted although its simulation passed. Only spend-permission buys run the wallet's own code.
           if (s.kind !== 'permission' || !s.account) return
           const tx = await client.getTransaction({ hash: s.hash })
-          const paused = await recordRevert(sql, { account: s.account, txHash: s.hash, gasUsed: r.gasUsed, gasLimit: tx.gas, at: Math.floor(Date.now() / 1000) })
-          console.warn(`recurring revert ${s.account} ${s.hash}${paused ? ': wallet paused for 7 days' : ''}`)
+          const pausedNow = await recordRevert(sql, {
+            account: s.account, txHash: s.hash, gasUsed: r.gasUsed, gasLimit: tx.gas, at: Math.floor(Date.now() / 1000), exempt: noPause.has(s.account.toLowerCase()),
+          })
+          console.warn(`recurring revert ${s.account} ${s.hash}${pausedNow ? ': wallet paused for 7 days' : ''}`)
         }))
-        history = (await scanEvents(sql, client as never, spender)) ? 'logged' : 'logged (no event scan)'
+        if (!(await scanEvents(sql, client as never, spender))) history = 'logged (no event scan)'
       } catch (e) {
-        history = `failed: ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 120)}`
+        history = `failed: ${short(e).slice(0, 120)}`
       }
+      await releaseRunLease(sql, spender).catch(() => {})
     }
     return json({ ok: true, dryRun: !wallet, keeper: keeper ?? null, warnings, report, history })
   } catch (e) {
-    const msg = (e instanceof Error ? e.message : String(e)).split('\n')[0]
+    if (sql) await releaseRunLease(sql, spender).catch(() => {})
+    const msg = short(e)
     const safe = (key ? msg.split(key).join('[key]') : msg).slice(0, 300)
     console.error(`recurring failed: ${safe}`)
     return json({ ok: false, error: safe }, 500)

@@ -13,8 +13,7 @@
  *   (every rec_* table except rec_quarantine has a `contract` column: staging and production RecurringBuy share this
  *    database, and their plan ids, permissions and cursors must never mix)
  *   rec_buys, rec_attempts  recurring buys done, and failed tries per period (`recurring-log.ts`, DECISIONS §50)
- *   rec_permissions  signed spend permissions, one row each (`recurring-permissions.ts`)
- *   rec_plans  approval plans the scheduler reads each run, active or not (`recurring-plans.ts`)
+ *   rec_registrations  plans registered through the app, the only ones the keeper runs (`recurring-registrations.ts`)
  *   rec_quarantine  smart wallets the keeper paused after a real buy failed that had passed its simulation
  */
 import postgres from 'postgres'
@@ -34,6 +33,10 @@ export function db(): Sql {
 
 let migrated: Promise<unknown> | undefined
 
+/**
+ * Creates the tables once per instance. A failed run is forgotten, so the next request tries again instead of every
+ * request on this instance failing until it restarts (business-logic audit, 11 Dec).
+ */
 export function migrate(sql: Sql) {
   migrated ??= sql.unsafe(`
     create table if not exists idx_vaults (
@@ -85,13 +88,14 @@ export function migrate(sql: Sql) {
       recorded_at timestamptz not null default now()
     );
     create index if not exists app_activity_kind on app_activity (kind, ts);
-    -- The rec_* tables gained a contract column before RecurringBuy was deployed. A table from before that can only
-    -- hold test data (nothing was live), so an old-layout table is dropped and created again below.
+    -- The rec_* tables gained a contract column before RecurringBuy was deployed. A table from before that is moved
+    -- aside (renamed <name>_legacy), never dropped, and a new one is created below.
     do $$ declare t text; begin
-      foreach t in array array['rec_buys', 'rec_attempts', 'rec_permissions', 'rec_plans'] loop
+      foreach t in array array['rec_buys', 'rec_attempts'] loop
         if exists (select 1 from information_schema.tables where table_schema = current_schema() and table_name = t)
           and not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = t and column_name = 'contract')
-        then execute format('drop table %I', t); end if;
+          and not exists (select 1 from information_schema.tables where table_schema = current_schema() and table_name = t || '_legacy')
+        then execute format('alter table %I rename to %I', t, t || '_legacy'); end if;
       end loop;
     end $$;
     create table if not exists rec_buys (
@@ -119,23 +123,19 @@ export function migrate(sql: Sql) {
       primary key (contract, plan_key, period_start)
     );
     create index if not exists rec_attempts_account on rec_attempts (contract, account, period_start);
-    create table if not exists rec_permissions (
+    -- Plans registered through the app, the only ones Inphinity's keeper runs (recurring-registrations.ts). No
+    -- signatures: the keeper reads those from Coinbase. (rec_permissions and rec_plans, from v1, are no longer used.)
+    create table if not exists rec_registrations (
       contract text not null,
       key text not null,
+      kind text not null,
       account text not null,
-      permission jsonb not null,
-      signature text not null,
+      index_addr text not null,
+      permission jsonb,
       created_at timestamptz not null,
       primary key (contract, key)
     );
-    create index if not exists rec_permissions_account on rec_permissions (contract, account);
-    create table if not exists rec_plans (
-      contract text not null,
-      id bigint not null,
-      active boolean not null,
-      primary key (contract, id)
-    );
-    create index if not exists rec_plans_active on rec_plans (contract, active) where active;
+    create index if not exists rec_registrations_account on rec_registrations (contract, account);
     create table if not exists rec_quarantine (
       account text primary key,
       strikes int not null,
@@ -144,6 +144,9 @@ export function migrate(sql: Sql) {
       reason text not null,
       tx_hash text not null
     );
-  `)
+  `).catch((e: unknown) => {
+    migrated = undefined
+    throw e
+  })
   return migrated
 }

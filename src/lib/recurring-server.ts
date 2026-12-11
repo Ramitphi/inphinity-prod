@@ -1,10 +1,22 @@
 /**
- * Server side of recurring buys (contracts/RecurringBuy.sol): storing Coinbase Smart Wallet spend permissions, and the
- * scheduler run that triggers every due buy. Used by api/recurring.ts and api/cron/recurring.ts. No browser-only code.
+ * Server side of recurring buys (contracts/RecurringBuy.sol v2 and contracts/KeeperRelay.sol): registering plans made in
+ * the app, and the keeper run that triggers every due buy. Used by api/recurring.ts and api/cron/recurring.ts. No
+ * browser-only code.
  *
- * The scheduler's key only pays gas. RecurringBuy has no owner and lets anyone trigger a due buy; it can only buy what
- * the user set up, for the amount they set, into their own wallet, above a NAV floor. A leaked key can trigger buys
- * that are due anyway, and spend the key's ETH.
+ * What the keeper runs (DECISIONS §50, v2):
+ * - **Only plans made in the app.** The app registers each plan (approval plan id, or spend permission) through
+ *   POST /api/recurring, which checks the visitor's location, the terms (stock indexes only, the relay as executor) and
+ *   the wallet. Someone who goes to the contract directly can still run their own plan; Inphinity's keeper doesn't.
+ * - **Signatures come from Coinbase, not our database.** Coinbase keeps every spend permission a Coinbase wallet signs
+ *   (`coinbase_fetchPermissions`). Our database holds only which plans were registered and their public terms, never
+ *   a signature, so a compromised database can't make the keeper do anything the users didn't sign.
+ * - **One cheap chain read before any simulation**: revoked, used-up, unfunded or under-approved plans are dropped
+ *   in one multicall, so junk entries cost a few reads, never a signature check or a simulation.
+ * - **If the database is down** the keeper still runs, from the chain and Coinbase alone, limited to plans that name
+ *   our relay as executor (only the app writes that).
+ *
+ * The keeper's key only pays gas, through the KeeperRelay (its owner can swap keys). RecurringBuy can only buy what
+ * the user set up, for the amount they set, into their own wallet, above a NAV floor.
  */
 import { Attribution } from 'ox/erc8021'
 import { decodeAbiParameters, decodeFunctionData, erc20Abi, parseAbi, getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
@@ -12,32 +24,38 @@ import { BANKR } from './bankr.js'
 import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
 import {
-  MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, RECURRING_KEEPER, SPEND_PERMISSION_ABI, SPEND_PERMISSION_MANAGER,
-  decodePlanExtra, frequencyOf, permissionFromJson, permissionKey, planKey, permissionToJson, spendPermissionTypedData, type SpendPermission,
+  MAX_KEEPER_FEE, MAX_PLAN_USDC, MIN_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, RECURRING_KEEPER, RECURRING_RELAY, RELAY_ABI, SPEND_PERMISSION_ABI,
+  SPEND_PERMISSION_MANAGER, decodePlanExtra, frequencyOf, permissionFromJson, permissionKey, planKey, permissionToJson, spendPermissionTypedData,
+  type SpendPermission,
 } from './recurring.js'
 
-/** Most stored permissions per wallet, and in total (the scheduler reads each one every run). */
+/** Most registered plans per wallet (the contract allows 5 open approval plans; permissions follow the same rule). */
 export const MAX_PER_ACCOUNT = 5
-export const MAX_TOTAL = 5_000
+/** Most registrations in total (the keeper reads them all each run, a few reads each). */
+export const MAX_TOTAL = 20_000
 /** Longest signature accepted (hex characters): a Coinbase Smart Wallet passkey signature in an ERC-6492 wrapper fits. */
 export const MAX_SIGNATURE_CHARS = 8_000
 /** After this many failed tries in one period, a buy is tried hourly instead of every 15 minutes. */
 export const BACKOFF_AFTER_TRIES = 4
-/** Most buys one scheduler run sends; the rest wait for the next run. */
+/** Most buys one keeper run sends; the rest wait for the next run. */
 export const MAX_SENDS_PER_RUN = 25
 /**
  * Most gas one buy may take (estimate before the 35% buffer); a bigger estimate is skipped, so one bad buy costs a
  * bounded amount. Real buys measured on Base, 10 Dec 2026 (100 USDC, every index): 1.0M (CHIP) to 7.1M (LPRX).
  */
 export const MAX_BUY_GAS = 12_000_000n
-/** RecurringBuy's EXECUTOR_WINDOW: the keeper's head start in each period. */
-export const EXECUTOR_WINDOW_S = 2 * 3600
+/** RecurringBuy's OPEN_WINDOW: the last part of each period, when anyone may trigger a due buy. */
+export const OPEN_WINDOW_S = 2 * 3600
 /** Most buys one run simulates (each is an RPC round trip), so spam can't use up the run. */
 export const MAX_SIMULATIONS_PER_RUN = 120
 /** Stop starting new simulations after this long: the cron function may run 120 s (vercel.json) and then waits up to 20 s for receipts. */
 export const RUN_BUDGET_MS = 80_000
-/** A stored permission whose smart wallet still isn't deployed after this long is dropped (a real first buy deploys it). */
-export const UNDEPLOYED_TTL_S = 7 * 86_400
+/** Without the database, how many of the newest approval plans the keeper reads (it can't know which were registered). */
+export const FALLBACK_PLAN_SCAN = 2_000
+/** Most pages read from Coinbase's permission store per run (500 permissions each). */
+export const COINBASE_MAX_PAGES = 40
+export const COINBASE_PAGE_SIZE = 500
+export const COINBASE_RPC = 'https://rpc.wallet.coinbase.com'
 /** ERC-6492 suffix: a signature from a smart wallet that isn't deployed yet. */
 const ERC6492_MAGIC = '6492649264926492649264926492649264926492649264926492649264926492'
 /**
@@ -95,35 +113,36 @@ export async function smartWalletProblem(client: PublicClient, account: Address,
 }
 
 export type PermissionJson = ReturnType<typeof permissionToJson>
-export type StoredPermission = { permission: PermissionJson; signature: Hex; createdAt: string }
 
 /**
- * Where signed spend permissions are kept: Postgres in production (`server/recurring-permissions.ts`, one row per
- * permission, atomic inserts and deletes), memory in tests. Nothing in it can move money: a buy needs the user's own
- * signature, which Coinbase's Spend Permission Manager checks onchain, and the keeper re-checks every row against the
- * chain before using it. So a tampered or injected row can at most be skipped (DECISIONS §50).
+ * A plan registered through the app (`rec_registrations`): an approval plan (`plan:<id>`) or a spend permission
+ * (`perm:<hash>`, with its public terms). Never a signature. Losing or tampering with a row can at most stop or start
+ * the keeper's service for a plan its owner set up; it can't change what any buy does (DECISIONS §50).
  */
-export interface PermissionStore {
-  listFor(account: string): Promise<StoredPermission[]>
+export type Registration = {
+  key: string; kind: 'plan' | 'permission'; account: string; index: string; permission: PermissionJson | null; createdAt: string
+}
+
+export interface RegistrationStore {
+  listFor(account: string): Promise<Registration[]>
   /** At most `limit` rows, oldest first. */
-  listAll(limit: number): Promise<StoredPermission[]>
-  /** Saves one permission under its key, unless the wallet or the whole store is full ('ok' if it was already there). */
-  insert(item: StoredPermission, maxPerAccount: number, maxTotal: number): Promise<'ok' | 'account-full' | 'full'>
+  listAll(limit: number): Promise<Registration[]>
+  /** Saves one registration under its key, unless the wallet or the whole store is full ('ok' if it was already there). */
+  insert(item: Registration, maxPerAccount: number, maxTotal: number): Promise<'ok' | 'account-full' | 'full'>
   remove(keys: string[]): Promise<void>
 }
 
-export function memoryPermissionStore(initial: StoredPermission[] = []): PermissionStore & { rows: Map<string, StoredPermission> } {
-  const rows = new Map(initial.map((i) => [keyOf(i.permission), i]))
+export function memoryRegistrationStore(initial: Registration[] = []): RegistrationStore & { rows: Map<string, Registration> } {
+  const rows = new Map(initial.map((i) => [i.key, i]))
   return {
     rows,
-    listFor: (account) => Promise.resolve([...rows.values()].filter((i) => same(i.permission.account, account))),
+    listFor: (account) => Promise.resolve([...rows.values()].filter((i) => same(i.account, account))),
     listAll: (limit) => Promise.resolve([...rows.values()].slice(0, limit)),
     insert: (item, maxPerAccount, maxTotal) => {
-      const key = keyOf(item.permission)
-      if (rows.has(key)) return Promise.resolve('ok' as const)
-      if ([...rows.values()].filter((i) => same(i.permission.account, item.permission.account)).length >= maxPerAccount) return Promise.resolve('account-full' as const)
+      if (rows.has(item.key)) return Promise.resolve('ok' as const)
+      if ([...rows.values()].filter((i) => same(i.account, item.account)).length >= maxPerAccount) return Promise.resolve('account-full' as const)
       if (rows.size >= maxTotal) return Promise.resolve('full' as const)
-      rows.set(key, item)
+      rows.set(item.key, item)
       return Promise.resolve('ok' as const)
     },
     remove: (keys) => { for (const k of keys) rows.delete(k); return Promise.resolve() },
@@ -142,7 +161,7 @@ export function parseKeeperKey(raw: string | undefined): { key: Hex | null; prob
   return { key: k as Hex, problem: null }
 }
 
-/** The keeper address new plans name as executor: RECURRING_KEEPER, else VITE_RECURRING_KEEPER, else the constant. */
+/** The keeper key's expected address: RECURRING_KEEPER, else VITE_RECURRING_KEEPER, else the constant. */
 export function configuredKeeper(env: Record<string, string | undefined>): Address | null {
   for (const v of [env.RECURRING_KEEPER, env.VITE_RECURRING_KEEPER]) if (v && isAddress(v.trim())) return getAddress(v.trim())
   return RECURRING_KEEPER
@@ -151,17 +170,22 @@ export function configuredKeeper(env: Record<string, string | undefined>): Addre
 /** Below this the cron warns that the keeper needs ETH: about 50 buys at today's Base fees. */
 export const KEEPER_LOW_WEI = 2_000_000_000_000_000n
 
-export function recurringAddress(env: Record<string, string | undefined>): Address | null {
-  const v = env.RECURRING_ADDRESS?.trim()
-  if (v && isAddress(v)) return getAddress(v)
-  return RECURRING_BUY
+const envAddress = (v: string | undefined, fallback: Address | null): Address | null => {
+  const t = v?.trim()
+  return t && isAddress(t) ? getAddress(t) : fallback
+}
+export const recurringAddress = (env: Record<string, string | undefined>) => envAddress(env.RECURRING_ADDRESS, RECURRING_BUY)
+export const relayAddress = (env: Record<string, string | undefined>) => envAddress(env.RECURRING_RELAY, RECURRING_RELAY)
+
+/** Wallets the keeper never pauses (RECURRING_NO_PAUSE, comma-separated): the team's own test wallets (Ramit, 11 Dec). */
+export function noPauseList(env: Record<string, string | undefined>): Set<string> {
+  return new Set((env.RECURRING_NO_PAUSE ?? '').split(/[\s,]+/).filter((a) => isAddress(a, { strict: false })).map((a) => a.toLowerCase()))
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-export const keyOf = (p: PermissionJson) => `${p.account.toLowerCase()}:${p.salt}:${p.start}`
 
-/** Why a permission can't be a plan, or null. Mirrors the contract's checks plus the app's limits. */
-export function checkPermission(p: SpendPermission, spender: Address, now: number): string | null {
+/** Why a permission can't be a plan Inphinity's keeper runs, or null. Mirrors the contract's checks plus the app's. */
+export function checkPermission(p: SpendPermission, spender: Address, relay: Address | null, now: number): string | null {
   if (!isAddress(p.account) || !isAddress(p.spender) || !isAddress(p.token)) return 'bad address'
   if (!same(p.spender, spender)) return 'the permission is for another spender'
   if (!same(p.token, BANKR.usdc)) return 'the permission must be in USDC'
@@ -172,101 +196,244 @@ export function checkPermission(p: SpendPermission, spender: Address, now: numbe
   try { extra = decodePlanExtra(p.extraData) } catch { return 'bad extraData' }
   if (!isAddress(extra.index)) return 'bad index'
   if (extra.maxCostBps > 1_000) return 'the cost cap is above 10%'
+  if (extra.keeperFee > MAX_KEEPER_FEE) return 'the keeper fee is above 0.10 USDC'
+  if (relay && !same(extra.executor, relay)) return 'the plan must name Inphinity\'s keeper relay'
   return null
 }
 
 export type SaveResult = { ok: true } | { ok: false; status: number; error: string }
 
+/** Whether an index may get recurring buys: stock-only indexes (Bankr API), checked when a plan is registered. */
+export type IndexCheck = (index: Address) => Promise<boolean>
+
+const blockedLocation = (country?: string | null, region?: string | null): SaveResult | null => {
+  const blocked = restriction(country, region)
+  return blocked ? { ok: false, status: 403, error: `Recurring buys are not available in ${blocked}.` } : null
+}
+
 /**
- * Stores a signed spend permission so the scheduler can run it. Checks the location (from Vercel's geo headers), the
- * terms, that the account is a smart wallet (deployed, or an ERC-6492 signature for one that isn't yet) and the
- * signature itself (ERC-1271 / ERC-6492 through viem).
+ * Removes the wallet's registrations that can never buy again (revoked or ended permissions, closed or ended plans),
+ * so a wallet at the limit can still edit: an edit revokes the old plan, then registers the new one (audit, 11 Dec).
  */
-export async function savePermission(args: {
-  store: PermissionStore; client: PublicClient; spender: Address; body: unknown; country?: string | null; region?: string | null; now: number
+async function pruneAccount(store: RegistrationStore, client: PublicClient, spender: Address, account: string, now: number) {
+  const rows = await store.listFor(account)
+  const dead: string[] = []
+  const perms = rows.flatMap((r) => (r.kind === 'permission' && r.permission ? [{ r, p: permissionFromJson(r.permission) }] : []))
+  const revoked = perms.length ? await client.multicall({
+    contracts: perms.map(({ p }) => ({ address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isRevoked', args: [p] }) as const), allowFailure: true,
+  }) : []
+  perms.forEach(({ r, p }, i) => { if (p.end <= now || (revoked[i]?.status === 'success' && revoked[i].result === true)) dead.push(r.key) })
+  const plans = rows.filter((r) => r.kind === 'plan')
+  const views = plans.length ? await client.multicall({
+    contracts: plans.map((r) => ({ address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [BigInt(r.key.slice(5))] }) as const), allowFailure: true,
+  }) : []
+  plans.forEach((r, i) => {
+    const v: PlanView | null = views[i]?.status === 'success' ? views[i].result : null
+    if (v && (v.cancelled || v.end <= now)) dead.push(r.key)
+  })
+  if (dead.length) await store.remove(dead)
+}
+
+const saveRow = async (store: RegistrationStore, item: Registration, prune?: () => Promise<void>): Promise<SaveResult> => {
+  let r = await store.insert(item, MAX_PER_ACCOUNT, MAX_TOTAL)
+  if (r === 'account-full' && prune) { await prune().catch(() => {}); r = await store.insert(item, MAX_PER_ACCOUNT, MAX_TOTAL) }
+  if (r === 'account-full') return { ok: false, status: 429, error: `At most ${MAX_PER_ACCOUNT} recurring buys per wallet.` }
+  if (r === 'full') return { ok: false, status: 503, error: 'Recurring buys are full for now. Try again later.' }
+  return { ok: true }
+}
+
+/**
+ * Registers a signed spend permission so the keeper runs it. Checks the location (Vercel's geo headers), the terms
+ * (stock index, the relay as executor), that the account is a Coinbase Smart Wallet, that it holds the first buy, and
+ * the signature. The signature itself is not stored: the keeper gets it from Coinbase.
+ */
+export async function registerPermission(args: {
+  store: RegistrationStore; client: PublicClient; spender: Address; relay: Address | null; body: unknown; allowedIndex: IndexCheck
+  country?: string | null; region?: string | null; now: number
 }): Promise<SaveResult> {
-  const blocked = restriction(args.country, args.region)
-  if (blocked) return { ok: false, status: 403, error: `Recurring buys are not available in ${blocked}.` }
+  const blocked = blockedLocation(args.country, args.region)
+  if (blocked) return blocked
   const b = args.body as { permission?: PermissionJson; signature?: Hex } | null
   if (!b?.permission || typeof b.signature !== 'string' || !/^0x[0-9a-fA-F]*$/.test(b.signature) || b.signature.length > MAX_SIGNATURE_CHARS) {
     return { ok: false, status: 400, error: 'Send { permission, signature }.' }
   }
   let p: SpendPermission
   try { p = permissionFromJson(b.permission) } catch { return { ok: false, status: 400, error: 'Bad permission.' } }
-  const bad = checkPermission(p, args.spender, args.now)
+  const bad = checkPermission(p, args.spender, args.relay, args.now)
   if (bad) return { ok: false, status: 400, error: `Bad permission: ${bad}.` }
+  const index = decodePlanExtra(p.extraData).index
+  if (!(await args.allowedIndex(index).catch(() => false))) return { ok: false, status: 400, error: 'Recurring buys are for stock indexes only.' }
 
   if (await smartWalletProblem(args.client, p.account, b.signature)) {
     return { ok: false, status: 400, error: 'Spend permissions need a Coinbase Smart Wallet; other wallets use an approval plan.' }
   }
-  // The wallet must hold the first buy now: an empty wallet can't buy, and free empty wallets would fill the store.
+  // The wallet must hold the first buy now: an empty wallet can't buy, and free empty wallets would fill the list.
   const balance = await args.client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] })
   if (balance < p.allowance) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
   const valid = await args.client.verifyTypedData({ address: p.account, ...spendPermissionTypedData(p, 8453), signature: b.signature })
     .catch(() => false)
   if (!valid) return { ok: false, status: 400, error: 'The signature does not match this permission.' }
-
-  const r = await args.store.insert(
-    { permission: permissionToJson(p), signature: b.signature, createdAt: new Date(args.now * 1000).toISOString() }, MAX_PER_ACCOUNT, MAX_TOTAL,
-  )
-  if (r === 'account-full') return { ok: false, status: 429, error: `At most ${MAX_PER_ACCOUNT} recurring buys per wallet.` }
-  if (r === 'full') return { ok: false, status: 503, error: 'Recurring buys are full for now. Try again later.' }
-  return { ok: true }
+  return saveRow(args.store, {
+    key: permissionKey(p), kind: 'permission', account: p.account.toLowerCase(), index: index.toLowerCase(),
+    permission: permissionToJson(p), createdAt: new Date(args.now * 1000).toISOString(),
+  }, () => pruneAccount(args.store, args.client, args.spender, p.account, args.now))
 }
 
-export const listPermissions = (store: PermissionStore, account: string) => store.listFor(account)
+/** The fields of `plans(id)` the server uses. */
+export type PlanView = { owner: Address; start: number; end: number; maxCostBps: number; index: Address; period: number; nextWindow: number; cancelled: boolean; amount: bigint; executor: Address; keeperFee: number; remaining: bigint }
 
-/** One failed try at a period's buy, for the history log (`server/recurring-log.ts`). */
+/**
+ * Registers an approval plan the app just created, so the keeper runs it. Checks the location, and onchain that the
+ * plan is open, names the relay and buys a stock index. Anyone may register any plan (it only lets the keeper run what
+ * its owner set up); the location check is on whoever registers it, which in the app is the owner.
+ */
+export async function registerPlan(args: {
+  store: RegistrationStore; client: PublicClient; spender: Address; relay: Address | null; id: unknown; allowedIndex: IndexCheck
+  country?: string | null; region?: string | null; now: number
+}): Promise<SaveResult> {
+  const blocked = blockedLocation(args.country, args.region)
+  if (blocked) return blocked
+  if (typeof args.id !== 'string' || !/^[1-9][0-9]{0,30}$/.test(args.id)) return { ok: false, status: 400, error: 'Send { plan: "<id>" }.' }
+  const id = BigInt(args.id)
+  const plan: PlanView | null = await args.client.readContract({ address: args.spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] }).catch(() => null)
+  if (!plan || /^0x0+$/.test(plan.owner)) return { ok: false, status: 404, error: 'No such plan.' }
+  if (plan.cancelled || plan.end <= args.now) return { ok: false, status: 400, error: 'This plan has ended.' }
+  if (args.relay && !same(plan.executor, args.relay)) return { ok: false, status: 400, error: 'This plan does not name Inphinity\'s keeper.' }
+  if (!(await args.allowedIndex(plan.index).catch(() => false))) return { ok: false, status: 400, error: 'Recurring buys are for stock indexes only.' }
+  return saveRow(args.store, {
+    key: planKey(id), kind: 'plan', account: plan.owner.toLowerCase(), index: plan.index.toLowerCase(), permission: null,
+    createdAt: new Date(args.now * 1000).toISOString(),
+  }, () => pruneAccount(args.store, args.client, args.spender, plan.owner, args.now))
+}
+
+/** A permission from Coinbase's store, keyed by our own hash of its terms (so a wrong entry can't pose as another). */
+export type CoinbasePermission = { permission: SpendPermission; signature: Hex }
+
+/**
+ * Every spend permission Coinbase keeps for `spender` (`coinbase_fetchPermissions` with no account: undocumented but
+ * tested on Base, 11 Dec 2026; pages of 500 by cursor). Keyed `perm:<hash>` like the history. Throws if Coinbase can't
+ * be reached, so the caller knows to run without it.
+ */
+export async function fetchCoinbasePermissions(spender: Address, opts: { fetch?: typeof fetch; maxPages?: number; url?: string } = {}): Promise<Map<string, CoinbasePermission>> {
+  const f = opts.fetch ?? fetch
+  const out = new Map<string, CoinbasePermission>()
+  let cursor = ''
+  for (let page = 0; page < (opts.maxPages ?? COINBASE_MAX_PAGES); page++) {
+    const res = await f(opts.url ?? COINBASE_RPC, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'coinbase_fetchPermissions', params: [{ chainId: '0x2105', spender, pageOptions: { pageSize: COINBASE_PAGE_SIZE, ...(cursor ? { cursor } : {}) } }] }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) throw new Error(`Coinbase permissions: HTTP ${res.status}`)
+    const body = await res.json() as { result?: { permissions?: { signature?: string; permission?: Record<string, unknown> }[]; pageDescription?: { nextCursor?: string } }; error?: { message?: string } }
+    if (!body.result) throw new Error(`Coinbase permissions: ${body.error?.message ?? 'no result'}`)
+    for (const e of body.result.permissions ?? []) {
+      try {
+        const j = e.permission as Record<string, string | number>
+        const p: SpendPermission = {
+          account: getAddress(String(j.account)), spender: getAddress(String(j.spender)), token: getAddress(String(j.token)),
+          allowance: BigInt(j.allowance), period: Number(j.period), start: Number(j.start), end: Number(j.end), salt: BigInt(j.salt),
+          extraData: String(j.extraData) as Hex,
+        }
+        if (!same(p.spender, spender) || typeof e.signature !== 'string' || !/^0x[0-9a-fA-F]*$/.test(e.signature)) continue
+        out.set(permissionKey(p), { permission: p, signature: e.signature as Hex })
+      } catch { /* malformed entry: skip */ }
+    }
+    cursor = body.result.pageDescription?.nextCursor ?? ''
+    if (!cursor) break
+  }
+  return out
+}
+
+/** One failed try (or an unfunded period) at a period's buy, for the history log (`server/recurring-log.ts`). */
 export type Attempt = { key: string; account: Address; periodStart: number; reason: string }
 
 export type RunReport = {
   plans: number; permissions: number; due: number; sent: { kind: 'plan' | 'permission'; id: string; hash: Hex; account?: Address }[]
-  skipped: { kind: 'plan' | 'permission'; id: string; why: string }[]; pruned: number
-  /** Simulations that failed (stale price, paused stock, cost above the cap…), one per due buy. */
+  skipped: { kind: 'plan' | 'permission'; id: string; why: string }[]
+  /** Failed simulations and unfunded periods, one per plan and run. */
   attempts: Attempt[]
-  /** Each plan read this run and whether it is still active (not cancelled, not ended), for server/recurring-plans.ts. */
-  planStates: { id: bigint; active: boolean }[]
+  /** Registrations whose plan can never buy again (closed, ended, revoked): the cron removes them. */
+  closed: string[]
   /** The time budget ran out during the plan scan; the rest is read next run. */
   scanStopped: boolean
+  /** Ran without the database's registrations (fallback: plans naming the relay). */
+  fallback: boolean
+  /** Ran without Coinbase's permission store (first buys of new permissions wait). */
+  noCoinbase: boolean
+  /** Owners whose plans the keeper closed because they lowered their USDC approval (closeUnderApproved). */
+  closedOnchain: { owner: Address; hash: Hex }[]
 }
 
 /** Short, key-free reason from a viem error. */
 const why = (e: unknown) => (e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message : String(e)).split('\n')[0].slice(0, 160)
 
-/** Plans read per round trip (two calls each: `plans` and `isDue`). */
-const SCAN_CHUNK = 250
+/** A contract revert's name and arguments inside a viem error, if any. */
+export function revertOf(e: unknown): { name: string; args: readonly unknown[] } | null {
+  for (let x = e as { data?: { errorName?: string; args?: readonly unknown[] }; cause?: unknown } | undefined, i = 0; x && i < 8; x = x.cause as typeof x, i++) {
+    if (x.data?.errorName) return { name: x.data.errorName, args: x.data.args ?? [] }
+  }
+  return null
+}
 
 /**
- * One scheduler run: finds every due approval plan and spend permission, simulates each buy and sends the ones that
- * pass from `wallet` (the keeper). With `wallet` null it only reports (a dry run). Missed periods are skipped by the
- * contract and the wallet's manager, never bought twice.
+ * The cost a failed buy implies (bps against NAV), from the floor check that refused it: the floor is NAV less the
+ * plan's cap, so cost = 1 − received / floor × (1 − cap). Null for any other failure.
+ */
+export function impliedCostBps(e: unknown, capBps: number): number | null {
+  const r = revertOf(e)
+  if (!r) return null
+  let got: bigint, floor: bigint
+  if (r.name === 'TooLittleOut') [got, floor] = r.args as [bigint, bigint]
+  else if (r.name === 'V4TooLittleReceived') [floor, got] = r.args as [bigint, bigint]
+  else return null
+  if (!floor) return null
+  return Math.round(10_000 - (Number(got) / Number(floor)) * (10_000 - capBps))
+}
+
+/** Plans read per round trip (five calls each). */
+const SCAN_CHUNK = 200
+
+/**
+ * One keeper run: finds every due plan the app registered, checks each against the chain, simulates the buys that can
+ * run and sends the ones that pass from `wallet` through the relay. With `wallet` null it only reports (a dry run;
+ * it simulates from `operator` when given). Missed periods are skipped by the contract and the wallet's manager,
+ * never bought twice.
  *
- * Everything counts against one time budget, the plan scan included, so no amount of spam plans can stop a run before
- * it buys. Buys that can never fill (a cost cap below the index fee) are not simulated; buys that keep failing in a
- * period are tried hourly. Stored permissions are re-checked against the chain before use, so a tampered or injected
- * row is skipped, never acted on (DECISIONS §50).
+ * Everything counts against one time budget. Buys that can never fill (a cost cap below the index fee, or below the
+ * cost another plan on the same index just hit) are not simulated; buys that keep failing in a period are tried hourly.
  */
 export async function runRecurring(args: {
-  client: PublicClient; wallet: WalletClient | null; permissions: PermissionStore | null; spender: Address; now: number
-  builderCode?: string; budgetMs?: number; clock?: () => number
-  /** Wallets the keeper has paused (lowercase): a real buy failed after its simulation passed (server/recurring-log.ts). */
+  client: PublicClient; wallet: WalletClient | null; spender: Address; relay: Address; now: number
+  /** Registrations from the database; null when it can't be read (then: plans that name the relay). */
+  registrations: Registration[] | null
+  /** Coinbase's permissions for `spender`; null when Coinbase can't be reached. */
+  coinbase: Map<string, CoinbasePermission> | null
+  /** Whether an index may get recurring buys (stock-only); undefined when unknown (registration checked it). */
+  allowedIndex?: (index: Address) => boolean | undefined
+  operator?: Address | null; builderCode?: string; budgetMs?: number; clock?: () => number
+  /** Wallets the keeper has paused (lowercase): a real buy burned its gas after its simulation passed (server/recurring-log.ts). */
   paused?: ReadonlySet<string>
-  /** Which plan ids to read, given `planCount` (server/recurring-plans.ts keeps the active ones); all ids when absent. */
-  planIds?: (count: number) => bigint[]
   /** An index's fee in bps, when known (Bankr's API). */
   feeBps?: (index: Address) => number | undefined
   /** Failed tries so far, by `${historyKey}:${periodStart}` (rec_attempts). */
   tries?: ReadonlyMap<string, number>
 }): Promise<RunReport> {
-  const { client, wallet, spender } = args
+  const { client, wallet, spender, relay } = args
   const clock = args.clock ?? Date.now
   const deadline = clock() + (args.budgetMs ?? RUN_BUDGET_MS)
-  const report: RunReport = { plans: 0, permissions: 0, due: 0, sent: [], skipped: [], pruned: 0, attempts: [], planStates: [], scanStopped: false }
-  const keeper = wallet?.account?.address ?? spender // a dry run simulates from the contract's own address
+  const report: RunReport = {
+    plans: 0, permissions: 0, due: 0, sent: [], skipped: [], attempts: [], closed: [], scanStopped: false,
+    fallback: args.registrations === null, noCoinbase: args.coinbase === null, closedOnchain: [],
+  }
+  const keeper = wallet?.account?.address ?? args.operator ?? null
   const dataSuffix = args.builderCode ? Attribution.toDataSuffix({ codes: [args.builderCode] }) : undefined
-  type Job = { kind: 'plan' | 'permission'; id: string; functionName: 'buyPlan' | 'buyWithPermission'; args: readonly unknown[]; log?: Omit<Attempt, 'reason'> }
+  type Job = { kind: 'plan' | 'permission'; id: string; functionName: 'buyPlan' | 'buyWithPermission' | 'closeUnderApproved'; args: readonly unknown[]; log: Omit<Attempt, 'reason'>; index: Address; capBps: number; periodEnd: number }
   const jobs: Job[] = []
+  /** Owners whose approval fell below their plans' needs: their plans are closed for good (one call each). */
+  const closeFor = new Map<string, Job>()
   const hourly = Math.floor(args.now / 900) % 4 === 0
+  const allowed = (index: Address) => args.allowedIndex?.(index) !== false
   /** Why a due buy isn't worth simulating now, or null. */
   const notNow = (key: string, periodStart: number, index: Address, capBps: number): string | null => {
     const fee = args.feeBps?.(index)
@@ -274,137 +441,178 @@ export async function runRecurring(args: {
     if ((args.tries?.get(`${key}:${periodStart}`) ?? 0) >= BACKOFF_AFTER_TRIES && !hourly) return 'failed repeatedly this period: trying hourly'
     return null
   }
+  const registered = new Map((args.registrations ?? []).map((r) => [r.key, r]))
 
-  // Approval plans: read each candidate's terms and isDue together, in chunks, inside the time budget. isDue is false
-  // for a plan whose owner's USDC balance or approval can't cover the buy, so empty spam plans never reach a simulation.
+  // ── Approval plans: the registered ids (or, without the database, the newest ones), read in chunks with the owner's
+  // balance, approval and commitment, so an unfunded or under-approved plan is reported without a simulation.
   const count = Number(await client.readContract({ address: spender, abi: RECURRING_ABI, functionName: 'planCount' }))
   report.plans = count
-  const ids = args.planIds ? args.planIds(count) : Array.from({ length: count }, (_, i) => BigInt(i + 1))
+  const ids = args.registrations
+    ? [...registered.values()].filter((r) => r.kind === 'plan').map((r) => BigInt(r.key.slice(5))).filter((id) => id >= 1n && id <= BigInt(count))
+    : Array.from({ length: Math.min(count, FALLBACK_PLAN_SCAN) }, (_, i) => BigInt(count - i))
   for (let from = 0; from < ids.length; from += SCAN_CHUNK) {
     if (clock() > deadline) { report.scanStopped = true; break }
     const chunk = ids.slice(from, from + SCAN_CHUNK)
+    const plans = await client.multicall({
+      contracts: chunk.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] }) as const), allowFailure: true,
+    })
+    const views = plans.map((r): PlanView | null => (r.status === 'success' ? r.result : null))
     const reads = await client.multicall({
-      contracts: chunk.flatMap((id) => [
-        { address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] },
-        { address: spender, abi: RECURRING_ABI, functionName: 'isDue', args: [id] },
-      ] as const),
+      contracts: chunk.flatMap((id, i) => {
+        const owner = views[i]?.owner ?? spender
+        return [
+          { address: spender, abi: RECURRING_ABI, functionName: 'isDue', args: [id] },
+          { address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [owner] },
+          { address: BANKR.usdc, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] },
+          { address: spender, abi: RECURRING_ABI, functionName: 'committed', args: [owner] },
+        ] as const
+      }),
       allowFailure: true,
     })
     chunk.forEach((id, i) => {
-      const plan = reads[2 * i], due = reads[2 * i + 1]
-      if (plan?.status !== 'success') return
-      let terms
-      try {
-        const [owner, start, end, maxCostBps, index, period, , cancelled] = plan.result as unknown as readonly [Address, number, number, number, Address, number, number, boolean]
-        terms = { owner, start, end, maxCostBps, index, period, cancelled }
-      } catch { return }
-      if (/^0x0+$/.test(terms.owner)) return
-      const active = !terms.cancelled && args.now < terms.end
-      report.planStates.push({ id, active })
-      if (!active || due?.status !== 'success' || due.result !== true) return
-      const periodStart = terms.start + Math.floor((args.now - terms.start) / terms.period) * terms.period
-      const log = { key: planKey(id), account: terms.owner, periodStart }
-      const skip = notNow(log.key, periodStart, terms.index, terms.maxCostBps)
+      const plan = views[i]
+      const key = planKey(id)
+      if (!plan || /^0x0+$/.test(plan.owner)) return
+      if (plan.cancelled || args.now >= plan.end) { if (registered.has(key)) report.closed.push(key); return }
+      if (!same(plan.executor, relay) || !allowed(plan.index)) return // not a plan Inphinity's keeper runs
+      if (args.now < plan.start) return
+      const window = Math.floor((args.now - plan.start) / plan.period)
+      if (window < plan.nextWindow) return // bought this period
+      const periodStart = plan.start + window * plan.period
+      const log = { key, account: plan.owner, periodStart }
+      const [due, balance, allowance, committed] = [0, 1, 2, 3].map((k) => reads[4 * i + k])
+      if (due?.status !== 'success' || due.result !== true) {
+        if (allowance?.status === 'success' && committed?.status === 'success' && (allowance.result as bigint) < (committed.result as bigint)) {
+          report.attempts.push({ ...log, reason: 'UnderApproved' })
+          closeFor.set(plan.owner.toLowerCase(), {
+            kind: 'plan', id: `close ${plan.owner}`, functionName: 'closeUnderApproved', args: [plan.owner], log, index: plan.index, capBps: 1_000, periodEnd: 0,
+          })
+        } else if (balance?.status === 'success' && (balance.result as bigint) < plan.amount) {
+          report.attempts.push({ ...log, reason: 'not enough USDC in the wallet' })
+        }
+        return
+      }
+      const skip = notNow(key, periodStart, plan.index, plan.maxCostBps)
       if (skip) { report.skipped.push({ kind: 'plan', id: String(id), why: skip }); return }
-      jobs.push({ kind: 'plan', id: String(id), functionName: 'buyPlan', args: [id, 0n], log })
+      jobs.push({ kind: 'plan', id: String(id), functionName: 'buyPlan', args: [id, 0n], log, index: plan.index, capBps: plan.maxCostBps, periodEnd: periodStart + plan.period })
     })
   }
 
-  // Spend permissions: re-check each stored row against the chain (its own terms, the manager's view and, while not
-  // yet approved onchain, its signature), drop ended, revoked and long-undeployed ones, run those not spent this period.
-  if (args.permissions) {
-    const items = await args.permissions.listAll(MAX_TOTAL)
-    report.permissions = items.length
-    const prune: string[] = []
-    const perms: { item: StoredPermission; p: SpendPermission }[] = []
-    for (const item of items) {
+  // ── Spend permissions: the registered ones (terms from our row, signature from Coinbase), or without the database
+  // every permission Coinbase holds for this contract that names the relay. One multicall drops the rest.
+  const perms = new Map<string, { p: SpendPermission; signature: Hex | null }>()
+  if (args.registrations) {
+    for (const r of registered.values()) {
+      if (r.kind !== 'permission' || !r.permission) continue
       try {
-        const p = permissionFromJson(item.permission)
-        if (checkPermission(p, spender, Math.min(args.now, p.end - 1)) || typeof item.signature !== 'string') { prune.push(keyOf(item.permission)); continue }
-        perms.push({ item, p })
-      } catch { report.skipped.push({ kind: 'permission', id: 'unreadable row', why: 'unreadable stored permission' }) }
+        const p = permissionFromJson(r.permission)
+        if (permissionKey(p) !== r.key) { report.closed.push(r.key); continue } // a row whose terms don't match its key
+        perms.set(r.key, { p, signature: args.coinbase?.get(r.key)?.signature ?? null })
+      } catch { report.closed.push(r.key) }
     }
-    const reads = perms.length ? await client.multicall({
-      contracts: perms.flatMap(({ p }) => [
-        { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isRevoked', args: [p] },
-        { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'getCurrentPeriod', args: [p] },
-        { address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] },
-        { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isApproved', args: [p] },
-      ] as const),
-      allowFailure: true,
-    }) : []
-    // Wallets that are still not deployed a week after saving: a real user's first buy deploys the wallet.
-    const codes = await Promise.all(perms.map(({ item, p }) => (args.now - Date.parse(item.createdAt) / 1000 > UNDEPLOYED_TTL_S
-      ? client.getCode({ address: p.account }).catch(() => '0x1') : Promise.resolve('0x1'))))
-    for (const [i, { item, p }] of perms.entries()) {
-      const key = keyOf(item.permission)
-      const revoked = reads[4 * i], period = reads[4 * i + 1], balance = reads[4 * i + 2], approved = reads[4 * i + 3]
-      if (p.end <= args.now || (revoked?.status === 'success' && revoked.result === true) || !codes[i] || codes[i] === '0x') { prune.push(key); continue }
-      if (p.start > args.now || period?.status !== 'success') continue
-      if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) continue // can't buy: no simulation
-      const { spend: spent, start: periodStart } = period.result as { spend: bigint; start: number }
-      if (spent >= p.allowance) continue
-      if (args.paused?.has(p.account.toLowerCase())) {
-        report.skipped.push({ kind: 'permission', id: key, why: 'paused: a real buy from this wallet failed after its simulation passed' }); continue
-      }
-      // Not approved onchain yet: the stored signature is what approves it, so check it here rather than trust the row.
-      if (!(approved?.status === 'success' && approved.result === true)) {
-        const ok = await client.verifyTypedData({ address: p.account, ...spendPermissionTypedData(p, 8453), signature: item.signature }).catch(() => false)
-        if (!ok) { prune.push(key); report.skipped.push({ kind: 'permission', id: key, why: 'stored signature does not match' }); continue }
-      }
-      const extra = decodePlanExtra(p.extraData)
-      const log = { key: permissionKey(p), account: p.account, periodStart: Number(periodStart) }
-      const skip = notNow(log.key, log.periodStart, extra.index, extra.maxCostBps)
-      if (skip) { report.skipped.push({ kind: 'permission', id: key, why: skip }); continue }
-      jobs.push({ kind: 'permission', id: key, functionName: 'buyWithPermission', args: [p, item.signature, 0n], log })
+  } else {
+    for (const [key, c] of args.coinbase ?? []) perms.set(key, { p: c.permission, signature: c.signature })
+  }
+  const list = [...perms.entries()].filter(([key, { p }]) => {
+    const bad = checkPermission(p, spender, relay, Math.min(args.now, p.end - 1))
+    if (bad || !allowed(decodePlanExtra(p.extraData).index)) { if (registered.has(key)) report.closed.push(key); return false }
+    return true
+  })
+  report.permissions = list.length
+  const preads = list.length ? await client.multicall({
+    contracts: list.flatMap(([, { p }]) => [
+      { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isRevoked', args: [p] },
+      { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'isApproved', args: [p] },
+      { address: SPEND_PERMISSION_MANAGER, abi: SPEND_PERMISSION_ABI, functionName: 'getCurrentPeriod', args: [p] },
+      { address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [p.account] },
+    ] as const),
+    allowFailure: true,
+  }) : []
+  for (const [i, [key, { p, signature }]] of list.entries()) {
+    const [revoked, approved, period, balance] = [0, 1, 2, 3].map((k) => preads[4 * i + k])
+    if (p.end <= args.now || (revoked?.status === 'success' && revoked.result === true)) { if (registered.has(key)) report.closed.push(key); continue }
+    if (p.start > args.now || period?.status !== 'success') continue
+    const { spend: spent, start: periodStart } = period.result as { spend: bigint; start: number }
+    if (spent >= p.allowance) continue // bought this period
+    const log = { key, account: p.account, periodStart: Number(periodStart) }
+    if (balance?.status === 'success' && (balance.result as bigint) < p.allowance) { report.attempts.push({ ...log, reason: 'not enough USDC in the wallet' }); continue }
+    if (args.paused?.has(p.account.toLowerCase())) {
+      report.skipped.push({ kind: 'permission', id: key, why: 'paused: a real buy from this wallet burned its gas after its simulation passed' }); continue
     }
-    report.pruned = prune.length
-    if (prune.length) await args.permissions.remove(prune) // deletes only these rows; concurrent saves are untouched
+    const isApproved = approved?.status === 'success' && approved.result === true
+    if (!isApproved && !signature) {
+      report.skipped.push({ kind: 'permission', id: key, why: 'first buy waits for the signature from Coinbase' }); continue
+    }
+    const extra = decodePlanExtra(p.extraData)
+    const skip = notNow(key, log.periodStart, extra.index, extra.maxCostBps)
+    if (skip) { report.skipped.push({ kind: 'permission', id: key, why: skip }); continue }
+    jobs.push({
+      kind: 'permission', id: key, functionName: 'buyWithPermission', args: [p, isApproved ? '0x' : signature, 0n], log,
+      index: extra.index, capBps: extra.maxCostBps, periodEnd: log.periodStart + p.period,
+    })
   }
 
-  report.due = jobs.length
-  // Order: plans still inside their executor window first (after it, anyone may trigger them, so they matter most
-  // now), then the rest. Within each group, each 15-minute run starts where the last run's batch ended, so a long
-  // queue (or spam that is due but never fills) is walked through in full instead of one job per run.
-  const inWindow = (j: Job) => !!j.log && args.now - j.log.periodStart < EXECUTOR_WINDOW_S
+  // Closing under-approved plans is cheap and makes the user's revoke final onchain: done first, not counted as buys.
+  jobs.unshift(...closeFor.values())
+  report.due = jobs.length - closeFor.size
+  // Order: buys whose period ends within six hours first (in its last two hours anyone may run them, and after it the
+  // period is lost), then the rest. Within each group each 15-minute run starts a whole batch further on, so a long
+  // queue (or spam that is due but never fills) is walked through in full.
+  const urgent = (j: Job) => j.periodEnd - args.now < OPEN_WINDOW_S + 4 * 3600 // closes have periodEnd 0: first
   const rotate = (list: Job[]) => {
     const offset = list.length ? (Math.floor(args.now / 900) * MAX_SIMULATIONS_PER_RUN) % list.length : 0
     return [...list.slice(offset), ...list.slice(0, offset)]
   }
-  const queue = [...rotate(jobs.filter(inWindow)), ...rotate(jobs.filter((j) => !inWindow(j)))]
+  const queue = [...rotate(jobs.filter(urgent)), ...rotate(jobs.filter((j) => !urgent(j)))]
   // Simulate at the real gas price, not 0, so a wallet can't tell the simulation from the real send that way.
   const fees = wallet ? await Promise.resolve().then(() => client.estimateFeesPerGas()).catch(() => undefined) : undefined
   const feeArgs = fees?.maxFeePerGas ? { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas } : {}
+  /** The lowest cost seen this run per index from a refused buy: a plan whose cap is below it is not simulated. */
+  const seenCost = new Map<string, number>()
   let simulated = 0
   for (const job of queue) {
     if (report.sent.length >= MAX_SENDS_PER_RUN || simulated >= MAX_SIMULATIONS_PER_RUN || clock() > deadline) {
       report.skipped.push({ kind: job.kind, id: job.id, why: 'run limit; next run' }); continue
     }
+    const cost = seenCost.get(job.index.toLowerCase())
+    if (cost !== undefined && job.capBps < cost) {
+      const reason = `price: cost about ${(cost / 100).toFixed(2)}% is above your cap ${(job.capBps / 100).toFixed(2)}%`
+      report.skipped.push({ kind: job.kind, id: job.id, why: reason }); report.attempts.push({ ...job.log, reason }); continue
+    }
+    if (!keeper) { report.skipped.push({ kind: job.kind, id: job.id, why: 'dry run: would simulate' }); continue }
     simulated++
     try {
-      // Free check first: a paused stock, a stale price, a missing approval or a cost above the cap all revert here.
       if (job.kind === 'permission') {
         // A spend-permission buy runs the wallet's own code: check it is still a Coinbase Smart Wallet (owners can upgrade).
         const [p, signature] = job.args as [SpendPermission, Hex]
-        const problem = await smartWalletProblem(client, p.account, signature)
+        const problem = await smartWalletProblem(client, p.account, signature === '0x' ? null : signature)
         if (problem) { report.skipped.push({ kind: job.kind, id: job.id, why: problem }); continue }
       }
+      // Free check first: a paused stock, a stale price, a cost above the cap or a bad signature all revert here.
       const { request } = await client.simulateContract({
-        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never, ...feeArgs,
+        account: keeper, address: relay, abi: RELAY_ABI, functionName: job.functionName, args: job.args as never, ...feeArgs,
       })
       if (!wallet) { report.skipped.push({ kind: job.kind, id: job.id, why: 'dry run: would buy' }); continue }
       // Our own limit, as for every app transaction (DECISIONS §40): the estimate with the Builder Code + 35%. A buy is
-      // several calls deep (RecurringBuy → router → pool manager → Bankr's hook → each stock) and each passes on only
-      // 63/64 of its gas, so a tight limit can revert deep inside.
+      // several calls deep (relay → RecurringBuy → router → pool manager → Bankr's hook → each stock) and each passes on
+      // only 63/64 of its gas, so a tight limit can revert deep inside.
       const estimate = await client.estimateContractGas({
-        account: keeper, address: spender, abi: RECURRING_ABI, functionName: job.functionName, args: job.args as never, dataSuffix, ...feeArgs,
+        account: keeper, address: relay, abi: RELAY_ABI, functionName: job.functionName, args: job.args as never, dataSuffix, ...feeArgs,
       })
       if (estimate > MAX_BUY_GAS) { report.skipped.push({ kind: job.kind, id: job.id, why: `gas ${estimate} above the cap` }); continue }
       const hash = await wallet.writeContract({ ...(request as object), account: wallet.account!, chain: wallet.chain, dataSuffix, gas: withGasBuffer(estimate) } as never)
-      report.sent.push({ kind: job.kind, id: job.id, hash, account: job.log?.account ?? (job.kind === 'permission' ? (job.args[0] as SpendPermission).account : undefined) })
+      if (job.functionName === 'closeUnderApproved') { report.closedOnchain.push({ owner: job.log.account, hash }); continue }
+      report.sent.push({ kind: job.kind, id: job.id, hash, account: job.log.account })
     } catch (e) {
-      report.skipped.push({ kind: job.kind, id: job.id, why: why(e) })
-      if (job.log) report.attempts.push({ ...job.log, reason: why(e) })
+      const implied = impliedCostBps(e, job.capBps)
+      let reason = why(e)
+      if (implied !== null) {
+        const k = job.index.toLowerCase()
+        seenCost.set(k, Math.min(seenCost.get(k) ?? Infinity, implied))
+        reason = `price: cost about ${(implied / 100).toFixed(2)}% is above your cap ${(job.capBps / 100).toFixed(2)}%`
+      }
+      report.skipped.push({ kind: job.kind, id: job.id, why: reason })
+      if (job.functionName !== 'closeUnderApproved') report.attempts.push({ ...job.log, reason })
     }
   }
   return report

@@ -4,6 +4,7 @@ pragma solidity 0.8.28;
 import {Test, Vm} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {RecurringBuy, ISpendPermissionManager, IIndexLens} from "../RecurringBuy.sol";
+import {KeeperRelay} from "../KeeperRelay.sol";
 
 interface ICoinbaseSmartWalletFactory {
     function createAccount(bytes[] calldata owners, uint256 nonce) external payable returns (address);
@@ -104,7 +105,7 @@ contract RecurringBuyTest is Test {
     function _plan(uint256 amount, uint32 period, uint16 cap) internal returns (uint256 id) {
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        id = rb.createPlan(MAG7, amount, period, 0, uint40(block.timestamp + 365 days), cap, address(0));
+        id = rb.createPlan(MAG7, amount, period, 0, 52, cap, address(0), 0);
         vm.stopPrank();
     }
 
@@ -249,7 +250,7 @@ contract RecurringBuyTest is Test {
         assertEq(rb.openPlans(user), 5);
         vm.prank(user);
         vm.expectRevert(RecurringBuy.TooManyPlans.selector);
-        rb.createPlan(MAG7, 5e6, WEEK, 0, uint40(block.timestamp + 30 days), 300, address(0));
+        rb.createPlan(MAG7, 5e6, WEEK, 0, 4, 300, address(0), 0);
         vm.prank(user);
         rb.cancelPlan(first);
         assertEq(rb.openPlans(user), 4);
@@ -260,20 +261,21 @@ contract RecurringBuyTest is Test {
     function test_planEnds() public {
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp + 2 * WEEK), 300, address(0));
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, 2, 300, address(0), 0);
         vm.stopPrank();
         rb.buyPlan(id, 0);
         vm.warp(block.timestamp + WEEK);
         rb.buyPlan(id, 0);
         vm.warp(block.timestamp + WEEK);
-        vm.expectRevert(RecurringBuy.PlanEnded.selector);
+        vm.expectRevert(RecurringBuy.BadPlan.selector); // both buys done: the plan closed itself
         rb.buyPlan(id, 0);
+        assertTrue(rb.plans(id).cancelled);
     }
 
     function test_futureStart() public {
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, uint40(block.timestamp + 2 days), uint40(block.timestamp + 365 days), 300, address(0));
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, uint40(block.timestamp + 2 days), 52, 300, address(0), 0);
         vm.stopPrank();
         vm.expectRevert(RecurringBuy.NotDue.selector);
         rb.buyPlan(id, 0);
@@ -283,17 +285,21 @@ contract RecurringBuyTest is Test {
 
     function test_createPlan_validation() public {
         vm.startPrank(user);
-        uint40 end = uint40(block.timestamp + 30 days);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 4.99e6, WEEK, 0, end, 300, address(0)); // under the 5 USDC minimum
+        rb.createPlan(MAG7, 4.99e6, WEEK, 0, 4, 300, address(0), 0); // under the 5 USDC minimum
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 25e6, 1 hours, 0, end, 300, address(0)); // shorter than a day
+        rb.createPlan(MAG7, 25e6, 1 hours, 0, 4, 300, address(0), 0); // shorter than a day
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 25e6, WEEK, 0, end, 1_001, address(0)); // cap above 10%
+        rb.createPlan(MAG7, 25e6, WEEK, 0, 4, 1_001, address(0), 0); // cap above 10%
         vm.expectRevert(RecurringBuy.BadPlan.selector);
-        rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp), 300, address(0)); // ends before it starts
+        rb.createPlan(MAG7, 25e6, WEEK, 0, 0, 300, address(0), 0); // no buys
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.createPlan(MAG7, 25e6, WEEK, 0, 4, 300, address(0), 100_001); // fee above 0.10 USDC
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.createPlan(MAG7, 25e6, 365 days, 0, 11, 300, address(0), 0); // longer than ten years
         vm.expectRevert();
-        rb.createPlan(USDC, 25e6, WEEK, 0, end, 300, address(0)); // not a Bankr index
+        rb.createPlan(USDC, 25e6, WEEK, 0, 4, 300, address(0), 0); // not a Bankr index
         vm.stopPrank();
     }
 
@@ -306,14 +312,14 @@ contract RecurringBuyTest is Test {
 
     // ── Executor window and isDue (QuillShield review, DECISIONS §50) ───────────────────────────────────────────────
 
-    function test_executorWindow_onlyKeeperOrOwnerEarly_thenAnyone() public {
+    function test_executorWindow_keeperOrOwner_untilTheLastTwoHours() public {
         address stranger = makeAddr("stranger");
         vm.startPrank(user);
         IERC20(USDC).approve(address(rb), type(uint256).max);
-        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, uint40(block.timestamp + 365 days), 300, keeper);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, 52, 300, keeper, 0);
         vm.stopPrank();
 
-        // Start of the period: a third party can't pick the moment.
+        // Most of the period: a third party can't pick the moment of the buy.
         vm.prank(stranger);
         vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
         rb.buyPlan(id, 0);
@@ -325,8 +331,9 @@ contract RecurringBuyTest is Test {
         vm.prank(user);
         rb.buyPlan(id, 0);
 
-        // A period the keeper missed: after the window anyone may run it, so buys don't depend on the keeper.
-        vm.warp(block.timestamp + WEEK + rb.EXECUTOR_WINDOW() - 1);
+        // A period the keeper missed: only in its last OPEN_WINDOW may anyone run it, so buys don't depend on the
+        // keeper but a third party can't batch everyone's buys at the start of a period.
+        vm.warp(block.timestamp + 2 * WEEK - rb.OPEN_WINDOW() - 1);
         vm.prank(stranger);
         vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
         rb.buyPlan(id, 0);
@@ -348,9 +355,14 @@ contract RecurringBuyTest is Test {
         IERC20(USDC).transfer(keeper, 980e6);
         assertFalse(rb.isDue(id)); // balance below one buy
         // A plan created with no USDC and no approval (spam) is never due, so keepers don't spend time on it.
+        // A plan can't be created without an approval for its budget; with one but no USDC it is never due.
         address spammer = makeAddr("spammer");
-        vm.prank(spammer);
-        uint256 empty = rb.createPlan(MAG7, 5e6, 1 days, 0, uint40(block.timestamp + 365 days), 300, address(0));
+        vm.startPrank(spammer);
+        vm.expectRevert(RecurringBuy.NotApproved.selector);
+        rb.createPlan(MAG7, 5e6, 1 days, 0, 10, 300, address(0), 0);
+        IERC20(USDC).approve(address(rb), 50e6);
+        uint256 empty = rb.createPlan(MAG7, 5e6, 1 days, 0, 10, 300, address(0), 0);
+        vm.stopPrank();
         assertFalse(rb.isDue(empty));
     }
 
@@ -378,7 +390,7 @@ contract RecurringBuyTest is Test {
             start: uint48(block.timestamp),
             end: uint48(block.timestamp + 365 days),
             salt: 1,
-            extraData: abi.encode(index, cap, address(0))
+            extraData: abi.encode(index, cap, address(0), uint32(0))
         });
     }
 
@@ -481,7 +493,7 @@ contract RecurringBuyTest is Test {
     function test_permission_executorWindow_andManagerHash() public {
         address wallet = _wallet();
         ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
-        p.extraData = abi.encode(MAG7, uint16(300), keeper);
+        p.extraData = abi.encode(MAG7, uint16(300), keeper, uint32(0));
         vm.prank(wallet);
         ISpendPermissionManagerFull(SPM).approve(p);
 
@@ -497,10 +509,249 @@ contract RecurringBuyTest is Test {
         bool seen;
         for (uint256 i; i < logs.length; i++) {
             if (logs[i].emitter != address(rb) || logs[i].topics[0] != RecurringBuy.RecurringBought.selector) continue;
-            (bytes32 hash,,) = abi.decode(logs[i].data, (bytes32, uint256, uint256));
+            (bytes32 hash,,,) = abi.decode(logs[i].data, (bytes32, uint256, uint256, uint256));
             assertEq(hash, ISpendPermissionManagerFull(SPM).getHash(p));
             seen = true;
         }
         assertTrue(seen);
+    }
+
+    // ── v2: budget, approval coverage, keeper fee, plansOf (business-logic audit, DECISIONS §50) ─────────────────────
+
+    function _planExact(uint256 amount, uint32 buys) internal returns (uint256 id) {
+        // What the app does: approve what is already approved plus this plan's budget, then create.
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), IERC20(USDC).allowance(user, address(rb)) + amount * buys);
+        id = rb.createPlan(MAG7, amount, WEEK, 0, buys, 300, address(0), 0);
+        vm.stopPrank();
+    }
+
+    function test_budget_exactNumberOfBuys_thenCloses() public {
+        uint256 id = _planExact(25e6, 3);
+        assertEq(rb.committed(user), 75e6);
+        for (uint256 i; i < 3; i++) {
+            rb.buyPlan(id, 0);
+            vm.warp(block.timestamp + WEEK);
+        }
+        assertTrue(rb.plans(id).cancelled);
+        assertEq(rb.plans(id).remaining, 0);
+        assertEq(rb.committed(user), 0);
+        assertEq(rb.openPlans(user), 0);
+        assertEq(IERC20(USDC).balanceOf(user), 925e6);
+        assertEq(IERC20(USDC).allowance(user, address(rb)), 0); // the approval was exactly the budget
+    }
+
+    function test_twoPlans_shareTheApproval_withoutCuttingEachOther() public {
+        uint256 a = _planExact(25e6, 2);
+        uint256 b = _planExact(10e6, 4);
+        rb.buyPlan(a, 0);
+        rb.buyPlan(b, 0);
+        vm.warp(block.timestamp + WEEK);
+        rb.buyPlan(a, 0);
+        rb.buyPlan(b, 0);
+        vm.warp(block.timestamp + WEEK);
+        assertTrue(rb.isDue(b)); // plan a's buys didn't eat plan b's share of the approval
+        rb.buyPlan(b, 0);
+        vm.warp(block.timestamp + WEEK);
+        rb.buyPlan(b, 0);
+        assertEq(IERC20(USDC).balanceOf(user), 1_000e6 - 50e6 - 40e6);
+    }
+
+    function test_revokingTheApproval_closesEveryPlan_forGood() public {
+        uint256 a = _planExact(25e6, 4);
+        uint256 b = _planExact(10e6, 4);
+        rb.buyPlan(a, 0);
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), 0);
+        assertFalse(rb.isDue(b));
+        vm.warp(block.timestamp + WEEK);
+        vm.expectRevert(RecurringBuy.UnderApproved.selector);
+        rb.buyPlan(a, 0);
+
+        rb.closeUnderApproved(user); // anyone (the keeper) closes them once the owner lowered the approval
+        assertEq(rb.openPlans(user), 0);
+        assertEq(rb.committed(user), 0);
+
+        // Approving again (for anything) doesn't bring them back.
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.buyPlan(a, 0);
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.buyPlan(b, 0);
+    }
+
+    function test_closeUnderApproved_refused_whileTheApprovalCovers() public {
+        _planExact(25e6, 4);
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.closeUnderApproved(user);
+        assertEq(rb.openPlans(user), 1);
+    }
+
+    function test_newPlan_afterARevoke_closesTheOldOnes_insteadOfReviving() public {
+        uint256 old = _planExact(25e6, 4);
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), 0); // revoked in a wallet tool; nobody closed the plan yet
+        uint256 fresh = _planExact(25e6, 4); // the app approves 0 + 100: not enough for both
+        assertTrue(rb.plans(old).cancelled);
+        assertEq(rb.openPlans(user), 1);
+        rb.buyPlan(fresh, 0);
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.buyPlan(old, 0);
+    }
+
+    function test_cancel_freesItsBudget_forTheAppToUnapprove() public {
+        uint256 a = _planExact(25e6, 4);
+        uint256 b = _planExact(10e6, 4);
+        rb.buyPlan(a, 0);
+        uint256 remaining = rb.plans(a).remaining;
+        vm.startPrank(user);
+        rb.cancelPlan(a);
+        IERC20(USDC).approve(address(rb), IERC20(USDC).allowance(user, address(rb)) - remaining);
+        vm.stopPrank();
+        assertEq(rb.committed(user), 40e6);
+        assertTrue(rb.isDue(b)); // lowering by exactly the cancelled plan's remainder leaves plan b covered
+    }
+
+    function test_endedPlan_canBeClosed_andFreesItsSlot() public {
+        uint256 id = _planExact(25e6, 2);
+        vm.warp(block.timestamp + 3 * WEEK); // missed both periods
+        vm.expectRevert(RecurringBuy.PlanEnded.selector);
+        rb.buyPlan(id, 0);
+        rb.closeEnded(id);
+        assertEq(rb.committed(user), 0);
+        assertEq(rb.openPlans(user), 0);
+    }
+
+    function test_plansOf_listsOnlyTheOwnersPlans() public {
+        uint256 a = _planExact(25e6, 2);
+        uint256 b = _planExact(10e6, 2);
+        vm.prank(user);
+        rb.cancelPlan(a);
+        // A spammer's plans don't show up in the user's list.
+        address spammer = makeAddr("spammer");
+        vm.startPrank(spammer);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
+        rb.createPlan(MAG7, 5e6, WEEK, 0, 2, 300, address(0), 0);
+        vm.stopPrank();
+        uint256[] memory all = rb.plansOf(user);
+        uint256[] memory open = rb.openPlansOf(user);
+        assertEq(all.length, 2);
+        assertEq(all[0], a);
+        assertEq(all[1], b);
+        assertEq(open.length, 1);
+        assertEq(open[0], b);
+    }
+
+    function test_keeperFee_paidToTheCaller_notWhenTheOwnerTriggers() public {
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, 52, 300, keeper, 50_000); // 0.05 USDC per buy
+        vm.stopPrank();
+        vm.prank(keeper);
+        uint256 got = rb.buyPlan(id, 0);
+        assertEq(IERC20(USDC).balanceOf(keeper), 50_000);
+        assertEq(IERC20(USDC).balanceOf(user), 975e6); // the user pays exactly the plan's amount
+        assertApproxEqRel(got, 24.95e6 * 1e12 / 2 * 9920 / 10_000, 1e12); // 24.95 USDC went into the index
+        vm.warp(block.timestamp + WEEK);
+        vm.prank(user);
+        rb.buyPlan(id, 0);
+        assertEq(IERC20(USDC).balanceOf(keeper), 50_000); // the owner pays no fee to itself
+    }
+
+    function test_permission_keeperFee() public {
+        address wallet = _wallet();
+        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
+        p.extraData = abi.encode(MAG7, uint16(300), keeper, uint32(50_000));
+        vm.prank(wallet);
+        ISpendPermissionManagerFull(SPM).approve(p);
+        vm.prank(keeper);
+        rb.buyWithPermission(p, "", 0);
+        assertEq(IERC20(USDC).balanceOf(keeper), 50_000);
+        assertEq(IERC20(USDC).balanceOf(wallet), 975e6);
+
+        p.extraData = abi.encode(MAG7, uint16(300), keeper, uint32(100_001));
+        vm.expectRevert(RecurringBuy.BadPlan.selector);
+        rb.buyWithPermission(p, "", 0);
+    }
+
+    // ── KeeperRelay: the executor plans name, with keys that can be rotated ──────────────────────────────────────
+
+    function test_relay_operatorTriggers_rotation_andFees() public {
+        address owner_ = makeAddr("relay owner");
+        address oldKey = makeAddr("old keeper key");
+        address newKey = makeAddr("new keeper key");
+        KeeperRelay relay = new KeeperRelay(rb, owner_, oldKey);
+
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), type(uint256).max);
+        uint256 id = rb.createPlan(MAG7, 25e6, WEEK, 0, 52, 300, address(relay), 20_000);
+        vm.stopPrank();
+
+        // Calling the contract directly with the key is not the executor; through the relay it is.
+        vm.prank(oldKey);
+        vm.expectRevert(RecurringBuy.ExecutorOnly.selector);
+        rb.buyPlan(id, 0);
+        vm.prank(oldKey);
+        relay.buyPlan(id, 0);
+        assertEq(IERC20(USDC).balanceOf(address(relay)), 20_000);
+
+        // The key leaks: the owner swaps it without touching the plan.
+        vm.startPrank(owner_);
+        relay.setOperator(oldKey, false);
+        relay.setOperator(newKey, true);
+        vm.stopPrank();
+        vm.warp(block.timestamp + WEEK);
+        vm.prank(oldKey);
+        vm.expectRevert(KeeperRelay.NotOperator.selector);
+        relay.buyPlan(id, 0);
+        vm.prank(newKey);
+        relay.buyPlan(id, 0);
+
+        // Only the owner sets operators and withdraws fees.
+        vm.prank(newKey);
+        vm.expectRevert(KeeperRelay.NotOwner.selector);
+        relay.setOperator(newKey, false);
+        vm.prank(newKey);
+        vm.expectRevert(KeeperRelay.NotOwner.selector);
+        relay.sweep(IERC20(USDC), newKey, 1);
+        vm.prank(owner_);
+        relay.sweep(IERC20(USDC), owner_, 40_000);
+        assertEq(IERC20(USDC).balanceOf(owner_), 40_000);
+    }
+
+    function test_relay_permissionBuy_andClose() public {
+        address key = makeAddr("keeper key");
+        KeeperRelay relay = new KeeperRelay(rb, address(this), key);
+        address wallet = _wallet();
+        ISpendPermissionManager.SpendPermission memory p = _permission(wallet, MAG7, 300);
+        p.extraData = abi.encode(MAG7, uint16(300), address(relay), uint32(0));
+        vm.prank(wallet);
+        ISpendPermissionManagerFull(SPM).approve(p);
+        vm.prank(key);
+        relay.buyWithPermission(p, "", 0);
+        assertEq(IERC20(USDC).balanceOf(wallet), 975e6);
+
+        _planExact(25e6, 2);
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), 0);
+        vm.prank(key);
+        relay.closeUnderApproved(user);
+        assertEq(rb.openPlans(user), 0);
+    }
+
+    function test_relay_ownership_twoStep() public {
+        address next = makeAddr("next owner");
+        KeeperRelay relay = new KeeperRelay(rb, address(this), address(0));
+        relay.transferOwnership(next);
+        assertEq(relay.owner(), address(this));
+        vm.prank(makeAddr("someone"));
+        vm.expectRevert(KeeperRelay.NotOwner.selector);
+        relay.acceptOwnership();
+        vm.prank(next);
+        relay.acceptOwnership();
+        assertEq(relay.owner(), next);
+        vm.expectRevert(KeeperRelay.ZeroAddress.selector);
+        new KeeperRelay(rb, address(0), address(0));
     }
 }

@@ -31,16 +31,22 @@ const usdcSlot = (a: Address) => keccak256(encodeAbiParameters([{ type: 'address
 const usdc = (n: number) => BigInt(Math.round(n * 1e6))
 
 // ── Live: one eth_call of buyPlan against current Base state ─────────────────────────────────────────────────────
-// The plan, the user's USDC and the user's approval to RecurringBuy are storage overrides. Plan layout (slot 0
-// mapping `plans`, three words): owner | start << 160 | end << 200 | maxCostBps << 240; index | period << 160 |
-// nextWindow << 192 | cancelled << 224; amount.
+// The plan, the user's commitment, USDC and approval to RecurringBuy are storage overrides. v2 layout (`forge inspect
+// RecurringBuy storageLayout`): slot 0 mapping `_plans`, five words: owner | start << 160 | end << 200 |
+// maxCostBps << 240; index | period << 160 | nextWindow << 192 | cancelled << 224; amount; executor | keeperFee << 160;
+// remaining. Slot 2 mapping `committed`. Executor zero: anyone may trigger, so the keeper address needs no relay here.
 const planBase = BigInt(keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], [1n, 0n])))
+const committedSlot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [user, 2n]))
 const word = (n: bigint) => pad(numberToHex(n))
 const slotHex = (n: bigint) => pad(numberToHex(n))
 function planOverride(maxCostBps: number, amount: bigint) {
   const w0 = BigInt(user) | (BigInt(now - 60) << 160n) | (BigInt(now + 365 * 86_400) << 200n) | (BigInt(maxCostBps) << 240n)
   const w1 = BigInt(index) | (BigInt(7 * 86_400) << 160n)
-  return { [slotHex(planBase)]: word(w0), [slotHex(planBase + 1n)]: word(w1), [slotHex(planBase + 2n)]: word(amount) }
+  return {
+    [slotHex(planBase)]: word(w0), [slotHex(planBase + 1n)]: word(w1), [slotHex(planBase + 2n)]: word(amount),
+    [slotHex(planBase + 4n)]: word(amount), // remaining: this one buy
+    [committedSlot]: word(amount),
+  }
 }
 const allowanceSlot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }],
   [X, keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [user, 10n]))]))
@@ -54,8 +60,8 @@ const check = (ok: boolean, label: string) => { if (!ok) failed++; console.log(`
 
 // The override really is plan 1 (guards the slot layout above).
 const plan = await client.readContract({ address: X, abi: RECURRING_ABI, functionName: 'plans', args: [1n], stateOverride: overrides(300, usdc(25)) })
-check(plan[0].toLowerCase() === user.toLowerCase() && plan[4].toLowerCase() === index.toLowerCase() && plan[8] === usdc(25),
-  `plan 1 in storage: ${formatUnits(plan[8], 6)} USDC of the index every ${plan[5] / 86_400} days, cap ${plan[3] / 100}%`)
+check(plan.owner.toLowerCase() === user.toLowerCase() && plan.index.toLowerCase() === index.toLowerCase() && plan.amount === usdc(25) && plan.remaining === usdc(25),
+  `plan 1 in storage: ${formatUnits(plan.amount, 6)} USDC of the index every ${plan.period / 86_400} days, cap ${plan.maxCostBps / 100}%, 1 buy left`)
 
 const floor = await client.readContract({ address: X, abi: RECURRING_ABI, functionName: 'navFloor', args: [index, usdc(25), 300], stateOverride: overrides(300, usdc(25)) })
 try {
@@ -71,11 +77,17 @@ try {
   check(false, 'an impossible minShares should revert')
 } catch { check(true, 'a minShares above what the pool gives reverts') }
 try {
-  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 0, now + 86_400, 300, keeper], stateOverride: [{ address: X, code }] })
+  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 0, 1, 300, keeper, 0], stateOverride: overrides(300, usdc(25)) })
   check(false, 'a fake index should be refused')
 } catch { check(true, 'createPlan refuses an address that is not a Bankr index') }
-const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, now + 86_400 * 30, 300, keeper], stateOverride: [{ address: X, code }] })
-check(real.result === 1n, 'createPlan accepts a real index (plan id 1)')
+// A fresh contract (no plan 1) and an approval that covers the 30 buys' budget.
+const approve30 = [{ address: X, code }, { address: BANKR.usdc, stateDiff: [{ slot: allowanceSlot, value: word(usdc(25 * 30)) }] }]
+const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, 30, 300, keeper, 0], stateOverride: approve30 })
+check(real.result === 1n, 'createPlan accepts a real index with an approval for its 30 buys (plan id 1)')
+try {
+  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, 31, 300, keeper, 0], stateOverride: approve30 })
+  check(false, 'a plan bigger than the approval should be refused')
+} catch (e) { check(/NotApproved|reverted/.test((e as Error).message), 'createPlan refuses a budget above the approval (NotApproved)') }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed. Nothing was sent.')
 process.exit(failed ? 1 : 0)
