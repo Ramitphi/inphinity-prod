@@ -91,3 +91,19 @@ transaction: USDC supports a signed approval (EIP-2612), but Uniswap's router ha
 
 MetaMask accepts only `auxiliaryFunds` as a required capability (MetaMask/core `eip-5792-middleware`); with
 `dataSuffix` optional it silently dropped the code (28 Nov). DECISIONS §40, §56.
+
+## 6. Today: which approvals get skipped
+
+![Which approvals get skipped](flows/06-today-what-gets-skipped.svg)
+
+1. Check 1: the app reads `USDC.allowance(you, Permit2)`.
+2. If it covers the trade (for example an unlimited approval from Uniswap), there is no approve pop-up.
+3. Check 2: the app reads `Permit2.allowance(you, USDC, router)`.
+4. If it covers the trade and is valid for 2+ more minutes, there is no "allow the router" pop-up.
+5. The app asks only for what is missing, then the buy.
+
+**Never used Permit2: 3 pop-ups. Approved on Uniswap before: 2. Swapped USDC on Uniswap in the last ~30 days: 1.**
+Uniswap's router is the same contract, so Uniswap's permissions count for Inphinity; Inphinity's own are exact and
+short-lived (`approvalsNeeded`, `PERMIT2_MIN_LIFETIME` = 120 s, `PERMIT2_LIFETIME` = 30 min in `src/lib/funding.ts`),
+so they don't carry over to the next trade.
+

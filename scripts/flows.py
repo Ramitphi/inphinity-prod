@@ -151,6 +151,19 @@ FLOWS = {
    dict(**{'from': 0, 'to': 3}, label='wallet_sendCalls(...) + dataSuffix required', popup='tx'),
    dict(**{'from': 3, 'to': 4}, label='code inside the user operation: counted'),
   ], ['MetaMask only accepts auxiliaryFunds as a required capability (MetaMask/core source).', '!With dataSuffix optional, MetaMask silently dropped the code (28 Nov).']),
+ '06-today-what-gets-skipped': diagram(
+  'Today: which approvals get skipped', 'before every trade the app reads both permissions onchain (approvalsNeeded)',
+  LANES, [
+   dict(section='Check 1: may Permit2 move your USDC?'),
+   dict(**{'from': APP, 'to': USDC}, label='reads USDC.allowance(you, Permit2)'),
+   dict(**{'from': USDC, 'to': APP}, label='enough (e.g. unlimited from Uniswap): no approve pop-up'),
+   dict(section='Check 2: may the router use it now?'),
+   dict(**{'from': APP, 'to': P2}, label='reads Permit2.allowance(you, USDC, router)'),
+   dict(**{'from': P2, 'to': APP}, label='enough and valid 2+ more minutes: no "allow router" pop-up'),
+   dict(section='Then'),
+   dict(**{'from': APP, 'to': U}, label='asks only for what is missing, then the buy', popup='tx'),
+  ], ['Never used Permit2: 3 pop-ups. Approved on Uniswap before: 2. Swapped USDC on Uniswap in the last ~30 days: 1.', 'Same Uniswap router, so Uniswap\'s permissions count for us; ours are exact and short, so they don\'t carry over.']),
+
 }
 
 if __name__ == '__main__':
