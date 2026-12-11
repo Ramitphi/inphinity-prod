@@ -11,4 +11,6 @@ interface ImportMetaEnv {
   readonly VITE_ANALYTICS_PROPS?: string
   /** PostHog project API key (phc_…, public by design). Unset: PostHog is off. */
   readonly VITE_POSTHOG_KEY?: string
+  /** Privy app id (public client id) from dashboard.privy.io. Unset: email login is off and Privy never loads. */
+  readonly VITE_PRIVY_APP_ID?: string
 }
