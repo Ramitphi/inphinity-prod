@@ -515,10 +515,19 @@ MCP server, install skills) were not followed.
   - `getPermissionStatus` is only onchain view calls (`remainingSpend`, `isRevoked`, `isExpired`, `isActive`,
     `currentPeriod`); viem can do the same without the SDK.
   - `fetchPermissions({account, chainId, spender})` calls `coinbase_fetchPermissions` on
-    `https://rpc.wallet.coinbase.com`, Coinbase's own store of signed permissions **for one account at a time**
-    (there is no "all permissions for this spender" query). The host is not reachable from the cloud session (proxy
-    403), so whether permissions signed through our own `signTypedData` flow appear there is **UNCLEAR**: test on
-    staging with a real Base Account.
+    `https://rpc.wallet.coinbase.com`, Coinbase's own store of signed permissions. VERIFIED 11 Dec (host allowed by
+    Ramit), with public addresses only:
+    - No key needed. `spender` is required; `account` is **optional, although the docs say it is required**. With
+      the spender alone, the store returns every wallet's permission for that spender: one spender with 2 wallets
+      approved onchain in ~4 weeks returned 37 wallets (permissions signed but not yet used onchain are included,
+      which is RecurringBuy's case: the first `buyWithPermission` registers it).
+    - Each entry has `permissionHash`, the full `signature` (ERC-6492 wrapped where the wallet isn't deployed),
+      `createdAt` and the permission fields. 29 of 30 recent onchain approvals (`SpendPermissionApproved` on the
+      manager) were found in the store; the missing one was probably approved directly, not by signature.
+    - Response has `pageDescription.nextCursor` (paging); not exercised (37 entries came in one page).
+    - UNCLEAR: whether a permission signed through Inphinity's own `signTypedData` call (wagmi `coinbaseWallet`
+      connector) is stored; very likely (the SDK's own `requestSpendPermission` uses the same call), to confirm with
+      one real signature on staging. The spender-only query is undocumented and could change.
 - **Gas:** CDP Paymaster sponsors only smart-account user operations, so it can't pay for an EOA keeper; a CDP server
   smart wallet as the executor could be sponsored. Base Transactions (Everest, date TBD) need the sender's signature
   per transaction and don't help automated buys. Validity transactions expire within 60 s and pay fees even when they

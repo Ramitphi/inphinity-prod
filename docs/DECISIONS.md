@@ -2271,9 +2271,14 @@ pull and the swap in one transaction. Actionables, mapped to the audit above:
      checks) and most of blocker 3's cost.
   3. *Send keeper buys through an RPC that doesn't sell order flow* and keep `minShares` from the simulation.
   4. *Chainalysis Hexagate* free monitoring on RecurringBuy and the keeper before production.
-- **Try on staging:** `coinbase_fetchPermissions` (Coinbase's store of signed permissions, per account) as the source
-  of truth for Coinbase-wallet plans, so our database keeps only which accounts to ask about and never signatures.
-  Unverified: whether permissions signed through our own flow appear there (the host is blocked from the session).
+- **Coinbase's permission store (tested 11 Dec, after Ramit allowed the host):** `coinbase_fetchPermissions` with
+  only `spender = RecurringBuy` returns every Coinbase-wallet permission signed for it, signature included, even
+  before first use. So the keeper can read permissions from Coinbase instead of our `POST /api/recurring` + Postgres
+  store: nothing to fill through our API, no signatures in our database to tamper with or lose, and no signature
+  re-checks (the manager verifies onchain anyway; the worst Coinbase can do is leave entries out, i.e. missed buys).
+  Still needed: the onchain pre-filter (anyone can sign a permission naming our contract) and the keeper-scope rule.
+  To confirm on staging: a permission signed in our app appears there. Keep the Postgres store as a fallback while
+  the spender-only query stays undocumented.
 - **Feeds the pending decisions:** (a) *executor*: Base says protect the operator key; options are a rotatable
   forwarder contract with an EOA, or a CDP server smart wallet (key held by CDP, gas sponsorable by CDP Paymaster);
   either way the executor fixed in each plan should be a contract or account we can rotate behind. (b) *Keeper fee*:
