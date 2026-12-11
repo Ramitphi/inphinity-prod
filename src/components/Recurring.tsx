@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAccount, useReadContract } from 'wagmi'
+import { toast } from 'sonner'
 import { decodeEventLog, erc20Abi, formatUnits, isAddress, type Address, type Hex } from 'viem'
 import { appChain } from '../config'
 import { BANKR, estimateMinBuy, type IndexDetail } from '../lib/bankr'
@@ -108,7 +109,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
             {done?.firstBuy && <div className="kv"><span>First buy</span><b><a href={`${EXPLORER}/tx/${done.firstBuy}`} target="_blank" rel="noopener noreferrer">Basescan ↗</a></b></div>}
             {firstFailed && (
               <div className="info" data-testid="recurring-first-failed">
-                The first buy couldn't run from here just now; Inphinity runs it within 15 minutes. No need to set it up again.
+                The first buy couldn't run from here just now; Inphinity runs it later in this period, once prices are fresh. No need to set it up again.
               </div>
             )}
             <div className="row-actions">
@@ -160,16 +161,19 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   )
 }
 
-/** The new plan's id from a createPlan receipt. */
-function planIdFrom(r: Done, rb: Address): bigint {
+/**
+ * The new plan's id from a createPlan receipt: the PlanCreated event for this wallet (a smart-wallet bundle can carry
+ * other people's plans too). No event means the plan was not created, whatever the receipt's status says.
+ */
+function planIdFrom(r: Done, rb: Address, owner: Address): bigint {
   for (const log of r.logs) {
     if (log.address.toLowerCase() !== rb.toLowerCase()) continue
     try {
       const ev = decodeEventLog({ abi: RECURRING_ABI, data: log.data, topics: log.topics })
-      if (ev.eventName === 'PlanCreated') return ev.args.id
+      if (ev.eventName === 'PlanCreated' && ev.args.owner.toLowerCase() === owner.toLowerCase()) return ev.args.id
     } catch { /* another event */ }
   }
-  throw new Error('The plan was saved, but its id could not be read. Open Portfolio to run it.')
+  throw new Error('The plan was not saved. Try again.')
 }
 
 // ── Wallet steps shared by setup, cancel and edit ───────────────────────────────────────────────────────────────
@@ -191,26 +195,68 @@ async function register(body: unknown) {
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'Could not save the recurring buy.')
 }
 
-/** The steps that set up a recurring buy: approve, save, register with the keeper, and optionally buy now. */
-function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
+/** What the wallet's open plans still need (`committed`), and how much of it belongs to plans already past their end. */
+async function needs(c: Ctx): Promise<{ committed: bigint; endedLeft: bigint }> {
+  const client = c.tx.client!
+  const [committed, open] = await Promise.all([
+    readCommitted(c),
+    client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'openPlansOf', args: [c.address] }),
+  ])
+  const views = open.length ? await client.multicall({ contracts: open.map((id) => ({ address: c.rb, abi: RECURRING_ABI, functionName: 'plans', args: [id] }) as const), allowFailure: false }) : []
+  const now = nowSec()
+  return { committed, endedLeft: views.reduce((sum, v) => (now >= v.end ? sum + v.remaining : sum), 0n) }
+}
+
+/**
+ * The steps that set up a recurring buy: check the wallet, close plans stopped by a lowered approval (only then),
+ * approve exactly what all open plans need, save the plan (once, even on a retry), register it with the keeper, and
+ * optionally buy now. Every amount is read when its step runs, so an edit's stop step or a keeper buy in between is
+ * accounted for (audit, 12 Dec).
+ */
+async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
   const f = FREQUENCIES[s.freq]
   const a = s.amount
   const buys = DEFAULT_BUYS[s.freq]
   const budget = a * BigInt(buys)
   const saved = { id: 0n }
-  return Promise.resolve([
+  const client = c.tx.client!
+  const [have, need, mine] = await Promise.all([
+    readAllowance(c), needs(c),
+    client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plansOf', args: [c.address] }),
+  ])
+  const before = mine.length
+  const stopped = have < UNLIMITED && have < need.committed
+  const others = stopped ? 0n : need.committed - need.endedLeft
+  return [
     {
-      // The approval must cover every open plan's remaining buys plus this plan's (RecurringBuy `committed`). Read when
-      // the step runs: an edit has just cancelled the old plan. If the approval was lowered below what earlier plans
-      // still need, those plans stop for good and only this plan's budget is approved (so a revoke can't be undone by
-      // accident). An unlimited approval is left alone.
-      id: 'approve', title: `Approve USDC for ${buys} buys`, pending: 'Approving USDC',
-      why: `Lets the recurring-buy contract take ${units(budget, 6)} USDC in total for this plan: ${units(a, 6)} per ${per(s.freq)}, ${buys} times, never more than one buy per period. Your other recurring buys keep their share.`,
+      id: 'check', title: 'Check your wallet', pending: 'Checking',
+      why: `The first buy runs right away, so your wallet needs at least ${units(a, 6)} USDC now. No wallet step.`,
       run: async (phase) => {
-        const [have, committed] = await Promise.all([readAllowance(c), readCommitted(c)])
-        if (have >= UNLIMITED) return NO_HASH
-        const target = (have >= committed ? committed : 0n) + budget
-        if (have === target) return NO_HASH
+        phase('confirming')
+        const balance = await client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [c.address] })
+        if (balance < a) throw new Error(`Add at least ${units(a, 6)} USDC to your wallet first (it has ${units(balance, 6)}).`)
+        return NO_HASH
+      },
+    },
+    ...(stopped ? [{
+      id: 'close-stopped', title: 'Close your stopped recurring buys', pending: 'Closing',
+      why: 'Your USDC approval was lowered below what your recurring buys need, so they stopped. This closes them for good (the tokens they bought stay in your wallet) before the new plan is set up, so they can never start again.',
+      run: async (phase) => {
+        const [h, cm] = await Promise.all([readAllowance(c), readCommitted(c)])
+        if (h >= cm) return NO_HASH
+        return c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'closeUnderApproved', args: [c.address] }, phase)
+      },
+    } satisfies StepDef] : []),
+    {
+      id: 'approve', title: `Approve ${units(others + budget, 6)} USDC`, pending: 'Approving USDC',
+      why: others > 0n
+        ? `This plan's ${buys} buys of ${units(a, 6)} (${units(budget, 6)}) plus the ${units(others, 6)} your other recurring buys still need. The recurring-buy contract still takes at most one buy per period for each plan.`
+        : `This plan's ${buys} buys of ${units(a, 6)} USDC, ${units(budget, 6)} in total. The recurring-buy contract takes at most one buy per period.`,
+      run: async (phase) => {
+        const [h, n] = await Promise.all([readAllowance(c), needs(c)])
+        if (h >= UNLIMITED) return NO_HASH
+        const target = n.committed - n.endedLeft + budget
+        if (h === target) return NO_HASH
         return c.tx.write({ address: BANKR.usdc, abi: erc20Abi, functionName: 'approve', args: [c.rb, target] }, phase)
       },
     },
@@ -218,30 +264,38 @@ function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
       id: 'create', title: `Set up ${units(a, 6)} USDC ${f.label.toLowerCase()}`, pending: 'Saving the plan',
       why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${s.symbol} ${f.label.toLowerCase()}, ${buys} buys, at most ${bps(s.cap)} above NAV per buy. Cancel any time.`,
       run: async (phase) => {
+        // A retry after a create that was mined but looked failed (a lost reply, a timeout) must not save a second
+        // plan: reuse the one this flow already created.
+        const ids = await client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plansOf', args: [c.address] })
+        if (ids.length > before) {
+          const last = ids[ids.length - 1]
+          const v = await client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plans', args: [last] })
+          if (!v.cancelled && v.index.toLowerCase() === s.index.toLowerCase() && v.amount === a && v.period === f.seconds) { saved.id = last; return NO_HASH }
+        }
         const r = await c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'createPlan', args: [s.index, a, f.seconds, buys, s.cap, RELAY!, KEEPER_FEE] }, phase)
-        saved.id = planIdFrom(r, c.rb)
+        saved.id = planIdFrom(r, c.rb, c.address)
         return r
       },
     },
     {
       id: 'register', title: 'Turn on automatic buys', pending: 'Saving',
-      why: `Asks Inphinity's keeper to run this plan every ${per(s.freq)}, counted from now. No wallet step.`,
+      why: `Asks Inphinity's keeper to run this plan every ${per(s.freq)}, counted from now. No wallet step. If this fails, the plan is saved: turn it on later from Portfolio.`,
       run: async (phase) => { phase('confirming'); await register({ plan: saved.id.toString() }); return NO_HASH },
     },
     ...(s.firstBuy ? [{
       id: 'first', title: 'First buy now', pending: 'Buying',
-      why: `Runs the first buy from your wallet right away. If it can't run now, Inphinity runs it within 15 minutes.`,
+      why: `Runs the first buy from your wallet right away. If it can't run now (for example while prices refresh), Inphinity runs it later in this period, once prices are fresh.`,
       run: (phase) => c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'buyPlan', args: [saved.id, 0n] }, phase),
     } satisfies StepDef] : []),
-  ])
+  ]
 }
 
 const KEPT = 'The tokens it already bought stay in your wallet.'
 
 /**
- * The steps that stop a recurring buy. An approval plan is cancelled in the contract (only its owner can); with
- * `lowerApproval`, a second step lowers the USDC approval by exactly what that plan still had left, so other plans
- * keep their share (audit, 11 Dec).
+ * The steps that stop a recurring buy. A plan is cancelled in the contract (only its owner can); with
+ * `lowerApproval`, a second step sets the USDC approval to exactly what the wallet's other plans still need, read
+ * after the cancel, so a keeper buy in between can never leave them short (audit, 12 Dec).
  */
 async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolean, title?: string): Promise<StepDef[]> {
   const ended = r.status === 'ended'
@@ -252,15 +306,15 @@ async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolea
         : `Cancels the plan in the recurring-buy contract: no more buys. ${KEPT}`,
     run: (phase) => c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'cancelPlan', args: [r.id!] }, phase),
   }]
-  const left = r.remaining ?? 0n
-  if (lowerApproval && left > 0n) {
+  if (lowerApproval) {
     const have = await readAllowance(c)
     if (have < UNLIMITED && have > 0n) steps.push({
-      id: 'lower-approval', title: `Lower the USDC approval by ${units(left > have ? have : left, 6)}`, pending: 'Lowering the approval',
-      why: `This plan still had ${units(left, 6)} USDC of buys left; the recurring-buy contract no longer needs that. Your other recurring buys keep their share.`,
+      id: 'lower-approval', title: 'Lower the USDC approval', pending: 'Lowering the approval',
+      why: `Sets what the recurring-buy contract may take to exactly what your other recurring buys still need (0 if this was the last one). This plan's ${units(r.remaining ?? 0n, 6)} is no longer needed.`,
       run: async (phase) => {
-        const now = await readAllowance(c)
-        return c.tx.write({ address: BANKR.usdc, abi: erc20Abi, functionName: 'approve', args: [c.rb, now > left ? now - left : 0n] }, phase)
+        const [now, need] = await Promise.all([readAllowance(c), readCommitted(c)])
+        if (now <= need) return NO_HASH
+        return c.tx.write({ address: BANKR.usdc, abi: erc20Abi, functionName: 'approve', args: [c.rb, need] }, phase)
       },
     })
   }
@@ -269,13 +323,14 @@ async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolea
 
 /**
  * Edit = stop the old plan, then set up the new one with the same index and cost cap. Cancelling first means the
- * 5-plan limit never blocks an edit. Like every plan, the new one starts the moment it is saved (Ramit, 12 Dec), so
- * its first buy runs within 15 minutes even if the old plan already bought this period; the edit form says so.
+ * 5-plan limit never blocks an edit; the setup's approve step then sets the approval to exactly what the new plan and
+ * the other plans need. Like every plan, the new one starts the moment it is saved (Ramit, 12 Dec), so its first buy
+ * runs within its first period even if the old plan already bought this period; the edit form says so.
  */
 async function editSteps(c: Ctx, r: Row, symbol: string, amount: bigint, freq: Frequency): Promise<StepDef[]> {
   const stop = await cancelSteps(c, r, symbol, false, `Stop the current ${symbol} plan`)
   const start = await setupSteps(c, { index: r.index, symbol, amount, freq, cap: r.maxCostBps, firstBuy: false })
-  return [...stop, ...start]
+  return [...stop, ...start.filter((x) => x.id !== 'check')]
 }
 
 // ── Your recurring buys (Portfolio, and the index page for that index) ──────────────────────────────────────────
@@ -285,8 +340,12 @@ type Row = {
   hkey: string
   key: string; kind: 'plan'; index: Address; amount: bigint; period: number; next: number | 'now'
   maxCostBps: number
-  /** active: buying; ended: past its end date (an approval plan still holds a slot until removed); cancelled. */
+  /** active: buying; ended: past its end date, or its last buy is done (holds a slot until removed); cancelled. */
   status: 'active' | 'ended' | 'cancelled'
+  /** Closed after its last buy (shown as completed, not cancelled). */
+  completed?: boolean
+  /** Open but not registered with the keeper (its registration failed): shown with "Turn on". */
+  unregistered?: boolean
   /** Why a plan stopped although nobody cancelled it (the USDC approval was lowered below what it needed). */
   stopped?: string
   /** Approval plans: buys left (exact, from the contract) and USDC still to buy. */
@@ -309,8 +368,13 @@ function useRecurringRows() {
       const me = address!.toLowerCase()
       const now = nowSec()
       const rows: Row[] = []
-      // Only this wallet's own plans (plansOf), never a walk over every plan ever created (spam can't hide them).
-      const ids = [...await client.readContract({ address: rb!, abi: RECURRING_ABI, functionName: 'plansOf', args: [address!] })].slice(-50)
+      // Only this wallet's own plans (plansOf), never a walk over every plan ever created (spam can't hide them): every
+      // open one (at most 5), plus the latest 50 for history.
+      const [all, openIds] = await Promise.all([
+        client.readContract({ address: rb!, abi: RECURRING_ABI, functionName: 'plansOf', args: [address!] }),
+        client.readContract({ address: rb!, abi: RECURRING_ABI, functionName: 'openPlansOf', args: [address!] }),
+      ])
+      const ids = [...new Set([...openIds, ...all.slice(-50)])].sort((x, y) => (x < y ? -1 : 1))
       const plans = ids.length ? await client.multicall({ contracts: ids.map((id) => ({ address: rb!, abi: RECURRING_ABI, functionName: 'plans', args: [id] }) as const), allowFailure: true }) : []
       const [allowance, committed] = await Promise.all([
         client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'allowance', args: [address!, rb!] }),
@@ -322,19 +386,26 @@ function useRecurringRows() {
         const v = r.result
         if (v.owner.toLowerCase() !== me) return
         const nextAt = v.start + v.nextWindow * v.period
-        const open = !v.cancelled && now < v.end
+        // Buys that can still happen: periods left, never more than the budget left (skipped periods are gone).
+        const periodsLeft = Math.max(0, Math.floor((v.end - v.start) / v.period) - v.nextWindow)
+        const buysLeft = Math.min(Number(v.remaining / v.amount), periodsLeft)
+        const open = !v.cancelled && now < v.end && nextAt < v.end
         rows.push({
           hkey: planKey(ids[i]), key: `plan-${ids[i]}`, kind: 'plan', id: ids[i], index: v.index, amount: v.amount, period: v.period, maxCostBps: v.maxCostBps,
-          next: nextAt <= now ? 'now' : nextAt, buysLeft: Number(v.remaining / v.amount), remaining: v.remaining,
+          next: nextAt <= now ? 'now' : nextAt, buysLeft, remaining: v.remaining,
           status: v.cancelled || (open && underApproved) ? 'cancelled' : open ? 'active' : 'ended',
+          completed: v.cancelled && v.remaining === 0n,
           stopped: open && underApproved ? 'stopped: the USDC approval was lowered' : undefined,
         })
       })
-      type Paused = { paused?: { until: number; reason: string } | null }
-      const res: Paused = await fetch(`/api/recurring?account=${address}`)
-        .then((x) => (x.ok ? (x.json() as Promise<Paused>) : {}))
+      type Status = { paused?: { until: number; reason: string } | null; registered?: string[] }
+      const res: Status = await fetch(`/api/recurring?account=${address}`)
+        .then((x) => (x.ok ? (x.json() as Promise<Status>) : {}))
         .catch(() => ({}))
-      if (res.paused) for (const r of rows) r.paused = res.paused
+      for (const r of rows) {
+        if (res.paused) r.paused = res.paused
+        if (res.registered && r.status === 'active' && !res.registered.includes(r.hkey)) r.unregistered = true
+      }
       return rows
     },
   })
@@ -385,6 +456,10 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
   if (onlyIndex && live.length === 0) return null
 
   const cancel = (r: Row) => void flow.go(() => cancelSteps(c, r, symbolOf(r.index), true), refresh)
+  // A plan whose registration failed (e.g. the wallet had no USDC yet): register it again, no wallet step.
+  const turnOn = (r: Row) => void register({ plan: r.id!.toString() })
+    .then(() => { toast.success('Automatic buys are on for this plan.'); refresh() })
+    .catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not turn it on. Try again.'))
   const saveEdit = (r: Row, amount: bigint, freq: Frequency) => void flow.go(() => editSteps(c, r, symbolOf(r.index), amount, freq), refresh)
   const row = (r: Row) => {
     const f = frequencyOf(r.period)
@@ -401,8 +476,8 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
         {bought.length} bought{bought.length ? ` · ${units(spent, 6)} USDC in` : ''} · {opened ? 'hide' : 'history'}
       </button>
     )
-    const next = r.stopped ?? (r.status === 'cancelled' ? 'cancelled' : r.status === 'ended' ? 'ended' : r.paused ? `paused until ${when(r.paused.until)}`
-      : r.next === 'now' ? 'due now' : when(r.next))
+    const next = r.stopped ?? (r.completed ? 'completed' : r.status === 'cancelled' ? 'cancelled' : r.status === 'ended' ? 'ended'
+      : r.unregistered ? 'not turned on' : r.paused ? `paused until ${when(r.paused.until)}` : r.next === 'now' ? 'due now' : when(r.next))
     const pausedNote = r.status === 'active' && r.paused && (
       <div className="hint bad" data-testid="recurring-paused">
         Inphinity paused buys from this wallet until {when(r.paused.until)}: {r.paused.reason}.
@@ -410,6 +485,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     )
     const actions = (
       <>
+        {r.unregistered && <button className="btn solid" disabled={flow.busy} data-testid="recurring-turn-on" onClick={() => turnOn(r)}>Turn on</button>}{' '}
         {r.status === 'active' && (
           <button className="btn" disabled={flow.busy} data-testid="recurring-edit"
             onClick={() => setEdit(editing ? null : { key: r.key, amount: formatUnits(r.amount, 6), freq: frequencyOf(r.period) ?? 'weekly' })}>
@@ -432,7 +508,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
         {editBad && <div className="hint bad">Between 5 and 10,000 USDC per buy.</div>}
         <div className="note">
           Saving stops this plan and sets up the new one (cancel, approve, then save), same index and price guard.
-          The new plan starts when you save it: its first buy runs within 15 minutes{r.next === 'now' ? '' : ', even though this plan already bought this period'}. {KEPT}
+          The new plan starts when you save it: {editing.freq === frequencyOf(r.period) ? '' : 'a new schedule, '}{DEFAULT_BUYS[editing.freq]} buys, approving {units((editAmt > 0n ? editAmt : r.amount) * BigInt(DEFAULT_BUYS[editing.freq]), 6)} USDC for them. Its first buy runs in its first period{r.next === 'now' ? '' : ', even though this plan already bought this period'}. {KEPT}
         </div>
         <button className="btn solid" data-testid="recurring-edit-save" disabled={flow.busy || editBad || editAmt === 0n || unchanged}
           onClick={() => saveEdit(r, editAmt, editing.freq)}>
@@ -442,7 +518,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     )
     const history = opened && (
       <div className="rec-hist" data-testid="recurring-history">
-        {timeline.length === 0 && <div className="muted">No buys yet. The first runs within 15 minutes of setting up the plan.</div>}
+        {timeline.length === 0 && <div className="muted">{r.unregistered ? 'Not turned on yet: press Turn on to let Inphinity run it.' : 'No buys yet. The first runs in its first period, once prices are fresh (usually within 15 minutes).'}</div>}
         {timeline.map((e) => (
           <div key={`${e.kind}-${e.at}`}>
             <span className="mono">{when(e.at)}</span>{' '}
@@ -509,7 +585,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
       </div>
       {gone.length > 0 && (
         <details className="rec-gone" data-testid="recurring-cancelled">
-          <summary>Cancelled ({gone.length})</summary>
+          <summary>Finished and cancelled ({gone.length})</summary>
           <div className="scroll-x">
             <table className="board">{head}<tbody>{gone.map(row)}</tbody></table>
           </div>

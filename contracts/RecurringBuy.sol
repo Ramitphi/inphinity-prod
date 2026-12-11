@@ -37,8 +37,9 @@ interface IUniversalRouter {
 /// One way to fund a plan, the same for every wallet (MetaMask, Rabby, Coinbase Wallet, a Coinbase Smart Wallet): the
 /// user approves USDC to this contract and calls `createPlan` for a fixed number of buys. This contract enforces one
 /// buy per period, the number of buys (the plan's budget) and `cancelPlan`. The approval must cover every open plan's
-/// remaining budget (`committed`): if the owner lowers or revokes it below that, all their plans close for good
-/// (`closeUnderApproved`), so a revoke is a real cancel and a later approval for a new plan can't revive an old one.
+/// remaining budget (`committed`): if the owner lowers or revokes it below that, all their plans stop at once (no buy
+/// can run) and anyone may close them for good with `closeUnderApproved` (Inphinity's keeper does on its next run, and
+/// the app before a new plan), so a revoke is a real cancel. `createPlan` itself never closes other plans.
 /// A buy never runs the owner's own code (it only moves USDC and the index token), so a simulation predicts it.
 /// (Spend permissions were dropped on 12 Dec: DECISIONS §50.)
 ///
@@ -170,10 +171,11 @@ contract RecurringBuy {
     // ── Approval plans ────────────────────────────────────────────────────────────────────────────────────────────
 
     /// @notice Buys `amount` USDC of `index` every `period` seconds, `buys` times, starting now: the first period opens
-    /// at this block (Ramit, 12 Dec: a plan starts the moment it is set up), pulling USDC from the caller's approval. Approve first: the approval must cover this plan's
-    /// budget (`amount × buys`) on top of the caller's other open plans, or those plans close (the approval was
-    /// lowered since they were made). `executor` (the app's keeper relay, or zero for anyone) has each period to
-    /// itself, shared with the owner, until its last `OPEN_WINDOW`.
+    /// at this block (Ramit, 12 Dec: a plan starts the moment it is set up), pulling USDC from the caller's approval.
+    /// Approve first: the approval must cover this plan's budget (`amount × buys`) on top of what the caller's open
+    /// plans still need (`committed`), or this reverts with `NotApproved` (no other plan is touched). `executor` (the
+    /// app's keeper relay, or zero for anyone) has each period to itself, shared with the owner, until its last
+    /// `OPEN_WINDOW`.
     function createPlan(
         address index,
         uint256 amount,
@@ -286,18 +288,18 @@ contract RecurringBuy {
 
         IERC20(USDC).safeTransferFrom(owner, address(this), amount);
         uint256 fee = _payFee(owner, p.keeperFee);
-        shares = _buyAndSend(owner, p.index, amount - fee, p.maxCostBps, minShares);
+        // The floor is on the full amount, so a keeper fee counts against the user's cost cap (audit, 12 Dec).
+        shares = _buyAndSend(owner, p.index, amount - fee, navFloor(p.index, amount, p.maxCostBps), minShares);
         emit RecurringBought(owner, p.index, id, amount, shares, fee);
     }
 
-    /// @notice Before a new plan: closes the owner's ended plans, closes all their open plans if the approval no longer
-    /// covers them plus `budget` (it was lowered since), then requires the approval to cover `budget`, the open-plan
-    /// cap, and commits `budget`.
+    /// @notice Before a new plan: closes the owner's ended plans, then requires the approval to cover what the owner's
+    /// open plans still need plus `budget`, and the open-plan cap, and commits `budget`.
     function _reserve(address owner, uint256 budget) internal {
         _closeEnded(owner);
-        uint256 approved = IERC20(USDC).allowance(owner, address(this));
-        if (approved < committed[owner] + budget) _closeAll(owner, CLOSED_UNDER_APPROVED);
-        if (approved < budget) revert NotApproved();
+        // Never closes the owner's other plans implicitly: a short approval (an edited spending cap, two tabs) reverts.
+        // Plans whose approval was lowered are closed only on purpose, by `closeUnderApproved` (audit, 12 Dec, M-1).
+        if (IERC20(USDC).allowance(owner, address(this)) < committed[owner] + budget) revert NotApproved();
         if (_openOf[owner].length >= MAX_PLANS_PER_OWNER) revert TooManyPlans();
         committed[owner] += budget;
     }
@@ -318,7 +320,10 @@ contract RecurringBuy {
 
     function _closeAll(address owner, uint8 reason) internal {
         uint256[] storage open = _openOf[owner];
-        while (open.length > 0) _close(open[open.length - 1], reason);
+        while (open.length > 0) {
+            uint256 id = open[open.length - 1];
+            _close(id, block.timestamp >= _plans[id].end ? CLOSED_ENDED : reason);
+        }
     }
 
     function _closeEnded(address owner) internal {
@@ -358,12 +363,13 @@ contract RecurringBuy {
         return (usdcIn * 1e12 * 1e18 / navPerShareE18) * (10_000 - maxCostBps) / 10_000;
     }
 
-    function _buyAndSend(address to, address index, uint256 usdcIn, uint16 maxCostBps, uint256 minShares)
+    /// @notice Swaps `usdcIn` for `index` and delivers it to `to`, getting at least `floor` (the NAV floor of the whole
+    /// buy, fee included) or `minShares`, whichever is higher.
+    function _buyAndSend(address to, address index, uint256 usdcIn, uint256 floor, uint256 minShares)
         internal
         returns (uint256 shares)
     {
         PoolKey memory key = _poolKey(index);
-        uint256 floor = navFloor(index, usdcIn, maxCostBps);
         if (minShares > floor) floor = minShares;
         if (floor > type(uint128).max) revert BadPlan();
 

@@ -85,14 +85,27 @@ export async function scanEvents(sql: Sql, client: PublicClient, spender: Addres
   }
 }
 
-/** One more failed try per plan and period, with the latest reason. */
+/**
+ * One more failed try per plan and period, with the latest reason. One statement for the whole run (audit, 12 Dec: a
+ * row-by-row loop over thousands of rows could use up the cron's time).
+ */
 export async function recordAttempts(sql: Sql, contract: Address, attempts: Attempt[], at: number) {
+  if (!attempts.length) return
+  // The same plan and period twice in one run (two reasons) is folded into one row: one insert can't touch a row twice.
+  const byKey = new Map<string, { a: Attempt; n: number }>()
   for (const a of attempts) {
-    await sql`insert into rec_attempts (contract, plan_key, period_start, account, tries, last_reason, last_at)
-      values (${contract.toLowerCase()}, ${a.key}, ${a.periodStart}, ${a.account.toLowerCase()}, 1, ${a.reason.slice(0, 300)}, to_timestamp(${at}))
-      on conflict (contract, plan_key, period_start) do update
-        set tries = rec_attempts.tries + 1, last_reason = excluded.last_reason, last_at = excluded.last_at`
+    const k = `${a.key}:${a.periodStart}`
+    const prev = byKey.get(k)
+    byKey.set(k, { a, n: (prev?.n ?? 0) + 1 })
   }
+  const rows = [...byKey.values()]
+  await sql`insert into rec_attempts (contract, plan_key, period_start, account, tries, last_reason, last_at)
+    select ${contract.toLowerCase()}, k, p, acct, n, r, to_timestamp(${at})
+    from unnest(${rows.map((x) => x.a.key)}::text[], ${rows.map((x) => x.a.periodStart)}::bigint[],
+      ${rows.map((x) => x.a.account.toLowerCase())}::text[], ${rows.map((x) => x.n)}::int[],
+      ${rows.map((x) => x.a.reason.slice(0, 300))}::text[]) as t(k, p, acct, n, r)
+    on conflict (contract, plan_key, period_start) do update
+      set tries = rec_attempts.tries + excluded.tries, last_reason = excluded.last_reason, last_at = excluded.last_at`
 }
 
 export type History = {

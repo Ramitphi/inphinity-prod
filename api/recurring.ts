@@ -1,6 +1,6 @@
 /**
  * /api/recurring: registering recurring buys made in the app, and their history (src/lib/recurring-server.ts).
- *   GET  ?account=0x…              whether the keeper paused that wallet (plans themselves are read from the contract)
+ *   GET  ?account=0x…              which of that wallet's plans the keeper runs, and whether it paused the wallet
  *   GET  ?account=0x…&history=1    that wallet's recurring-buy history (server/recurring-log.ts): buys and failed tries
  *   POST { plan: "<id>" }          register a plan the app just created; checks location, the plan onchain and that the
  *                                  wallet holds the first buy
@@ -51,8 +51,11 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const sql = db()
     await migrate(sql)
-    // A wallet the keeper paused (a real buy burned its gas after its simulation passed), so Portfolio can say why.
-    return json({ paused: await pausedUntil(sql, account, Math.floor(Date.now() / 1000)).catch(() => null) })
+    // A wallet the keeper paused (a real buy burned its gas after its simulation passed), so Portfolio can say why;
+    // and which of the wallet's plans the keeper runs, so a plan whose registration failed shows "Turn on".
+    const paused = await pausedUntil(sql, account, Math.floor(Date.now() / 1000)).catch(() => null)
+    const registered = (await pgRegistrationStore(sql, spender).listFor(account)).map((r) => r.key)
+    return json({ paused, registered })
   } catch (e) {
     console.error(`recurring list failed: ${short(e)}`)
     return json({ paused: null, error: 'Recurring buys are unavailable right now.' }, 503)

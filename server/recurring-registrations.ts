@@ -49,17 +49,22 @@ export function pgRegistrationStore(sql: Sql, contract: string): RegistrationSto
 const LEASE = (c: string) => `recurring_run_lease:${c.toLowerCase()}`
 
 /**
- * Takes the keeper's run lease for `contract` until `now + seconds`, if no other run holds it. One atomic statement
- * (works through the transaction pooler, unlike a session advisory lock). True when this run may go ahead.
+ * Takes the keeper's run lease for `contract` until `until`, if no other run holds it. One atomic statement (works
+ * through the transaction pooler, unlike a session advisory lock). Returns whether this run may go ahead, and the
+ * expiry currently stored (to spot a lease stuck in the far future).
  */
-export async function takeRunLease(sql: Sql, contract: string, now: number, seconds: number): Promise<boolean> {
+export async function takeRunLease(sql: Sql, contract: string, now: number, until: number): Promise<{ ok: boolean; heldUntil: number }> {
   const rows = await sql<{ key: string }[]>`
-    insert into idx_state (key, value) values (${LEASE(contract)}, ${String(now + seconds)})
-    on conflict (key) do update set value = excluded.value where idx_state.value::bigint <= ${now}
+    insert into idx_state (key, value) values (${LEASE(contract)}, ${String(until)})
+    on conflict (key) do update set value = excluded.value
+      where idx_state.value !~ '^[0-9]+$' or idx_state.value::bigint <= ${now}
     returning key`
-  return rows.length > 0
+  if (rows.length) return { ok: true, heldUntil: until }
+  const [row] = await sql<{ value: string }[]>`select value from idx_state where key = ${LEASE(contract)}`
+  return { ok: false, heldUntil: Number(row?.value) || 0 }
 }
 
-export async function releaseRunLease(sql: Sql, contract: string) {
-  await sql`update idx_state set value = '0' where key = ${LEASE(contract)}`
+/** Frees the lease only if this run still holds it (`until` is what it took), never a later run's (audit, 12 Dec). */
+export async function releaseRunLease(sql: Sql, contract: string, until: number) {
+  await sql`update idx_state set value = '0' where key = ${LEASE(contract)} and value = ${String(until)}`
 }

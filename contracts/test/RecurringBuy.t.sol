@@ -432,16 +432,51 @@ contract RecurringBuyTest is Test {
         assertEq(rb.openPlans(user), 1);
     }
 
-    function test_newPlan_afterARevoke_closesTheOldOnes_insteadOfReviving() public {
+    function test_newPlan_afterARevoke_mustCloseTheOldOnesFirst_neverRevivesThem() public {
         uint256 old = _planExact(25e6, 4);
         vm.prank(user);
         IERC20(USDC).approve(address(rb), 0); // revoked in a wallet tool; nobody closed the plan yet
-        uint256 fresh = _planExact(25e6, 4); // the app approves 0 + 100: not enough for both
+        // A short approval for a new plan is refused and touches nothing (audit 12 Dec, M-1).
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), 100e6);
+        vm.expectRevert(RecurringBuy.NotApproved.selector);
+        rb.createPlan(MAG7, 25e6, WEEK, 4, 300, address(0), 0);
+        vm.stopPrank();
+        assertFalse(rb.plans(old).cancelled);
+        // The app closes stopped plans first, on purpose (the approval is back to 0 here), then approves the new budget.
+        vm.prank(user);
+        IERC20(USDC).approve(address(rb), 0);
+        rb.closeUnderApproved(user);
         assertTrue(rb.plans(old).cancelled);
-        assertEq(rb.openPlans(user), 1);
+        uint256 fresh = _planExact(25e6, 4);
         rb.buyPlan(fresh, 0);
         vm.expectRevert(RecurringBuy.BadPlan.selector);
         rb.buyPlan(old, 0);
+    }
+
+    function test_shortApprovalForASecondPlan_reverts_andKeepsTheFirst() public {
+        uint256 a = _planExact(20e6, 52);
+        rb.buyPlan(a, 0);
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), 600e6); // a spending cap edited down to "this plan's" 600
+        vm.expectRevert(RecurringBuy.NotApproved.selector);
+        rb.createPlan(MAG7, 50e6, WEEK, 12, 300, address(0), 0);
+        vm.stopPrank();
+        assertFalse(rb.plans(a).cancelled);
+        assertEq(rb.openPlans(user), 1);
+    }
+
+    function test_twoTabs_secondSetupReverts_insteadOfClosingTheFirst() public {
+        uint256 old = _planExact(20e6, 52);
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), 1_040e6 + 300e6); // tab 1
+        IERC20(USDC).approve(address(rb), 1_040e6 + 500e6); // tab 2 overwrites (approve is absolute)
+        uint256 p1 = rb.createPlan(MAG7, 25e6, WEEK, 12, 300, address(0), 0);
+        vm.expectRevert(RecurringBuy.NotApproved.selector);
+        rb.createPlan(MAG7, 50e6, WEEK, 10, 300, address(0), 0);
+        vm.stopPrank();
+        assertFalse(rb.plans(old).cancelled);
+        assertFalse(rb.plans(p1).cancelled);
     }
 
     function test_cancel_freesItsBudget_forTheAppToUnapprove() public {
@@ -501,6 +536,22 @@ contract RecurringBuyTest is Test {
         vm.prank(user);
         rb.buyPlan(id, 0);
         assertEq(IERC20(USDC).balanceOf(keeper), 50_000); // the owner pays no fee to itself
+    }
+
+    function test_keeperFee_countsAgainstTheCostCap() public {
+        // A $5 plan with a 1% cap and the 0.10 USDC maximum fee: 2% would go to the fee alone, so the buy is refused
+        // rather than costing the user more than their cap (audit, 12 Dec).
+        router.set(0, NAV); // a perfect fill: the fee is the only cost
+        vm.startPrank(user);
+        IERC20(USDC).approve(address(rb), 5e6 * 52);
+        uint256 id = rb.createPlan(MAG7, 5e6, WEEK, 52, 100, keeper, 100_000);
+        vm.stopPrank();
+        vm.prank(keeper);
+        vm.expectRevert();
+        rb.buyPlan(id, 0);
+        // The owner triggering pays no fee, so the same buy fits the cap.
+        vm.prank(user);
+        rb.buyPlan(id, 0);
     }
 
     // ── KeeperRelay: the executor plans name, with keys that can be rotated ──────────────────────────────────────

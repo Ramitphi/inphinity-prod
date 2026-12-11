@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Address, PublicClient } from 'viem'
 import { DEFAULT_BUYS, RECURRING_KEEPER, buildTimeline, defaultMaxCostBps, friendlyReason, planEnd, type RecurringHistory } from './recurring'
 import {
-  MAX_PER_ACCOUNT, configuredKeeper, impliedCostBps, memoryRegistrationStore, noPauseList, parseKeeperKey, registerPlan, runRecurring,
+  INDEX_CLONE_CODE, MAX_PER_ACCOUNT, configuredKeeper, impliedCostBps, memoryRegistrationStore, noPauseList, parseKeeperKey, registerPlan, runRecurring,
   type PlanView, type Registration,
 } from './recurring-server'
 
@@ -28,6 +28,7 @@ type Call = { functionName: string; args: unknown[] }
 type Chain = {
   planCount?: bigint; plan?: (id: bigint) => PlanView | null; isDue?: (id: bigint) => boolean; balance?: (a: Address) => bigint
   allowance?: (a: Address) => bigint; committed?: (a: Address) => bigint
+  buysPaused?: (index: Address) => boolean; navComplete?: (index: Address) => boolean; code?: (index: Address) => string
 }
 function client(chain: Chain = {}, over: Partial<Record<string, unknown>> = {}): PublicClient {
   const answer = (x: Call) => {
@@ -38,6 +39,8 @@ function client(chain: Chain = {}, over: Partial<Record<string, unknown>> = {}):
       case 'balanceOf': return { status: 'success', result: (chain.balance ?? (() => 1_000_000_000n))(a as Address) }
       case 'allowance': return { status: 'success', result: (chain.allowance ?? (() => 10n ** 30n))(a as Address) }
       case 'committed': return { status: 'success', result: (chain.committed ?? (() => 0n))(a as Address) }
+      case 'buysPaused': return { status: 'success', result: (chain.buysPaused ?? (() => false))(a as Address) }
+      case 'navUsdE18': return { status: 'success', result: [1n, 1n, 2n * 10n ** 18n, (chain.navComplete ?? (() => true))(a as Address)] }
       default: return { status: 'failure' }
     }
   }
@@ -47,6 +50,7 @@ function client(chain: Chain = {}, over: Partial<Record<string, unknown>> = {}):
         : functionName === 'plans' ? (chain.plan ?? (() => view()))(args[0] as bigint)
           : functionName === 'balanceOf' ? (chain.balance ?? (() => 1_000_000_000n))(args[0] as Address) : 0n),
     multicall: ({ contracts }: { contracts: Call[] }) => Promise.resolve(contracts.map(answer)),
+    getCode: ({ address }: { address: Address }) => Promise.resolve((chain.code ?? (() => INDEX_CLONE_CODE))(address)),
     simulateContract: () => Promise.resolve({ request: {} }),
     estimateContractGas: () => Promise.resolve(1_000_000n),
     ...over,
@@ -89,6 +93,10 @@ describe('registerPlan', () => {
     expect(await go({}, { plan: () => view({ index: TOKENS }) })).toMatchObject({ error: 'Recurring buys are for stock indexes only.' })
     // spam: a plan in a wallet that can't pay its first buy costs nothing to create, so it isn't registered
     expect(await go({}, { balance: () => 24_999_999n })).toMatchObject({ status: 400, error: "Add the first buy's USDC to your wallet, then try again." })
+    // an index that isn't Bankr's standard clone (a future implementation could call the owner's code)
+    expect(await go({}, { code: () => '0x6001' })).toMatchObject({ status: 400 })
+    // Bankr's API down: "try again", not "stock indexes only" (audit, 12 Dec)
+    expect(await go({ allowedIndex: () => Promise.reject(new Error('502')) })).toMatchObject({ status: 503 })
   })
   test('caps plans per wallet, but an edit at the limit clears the wallet\'s closed plans first', async () => {
     const store = memoryRegistrationStore(Array.from({ length: MAX_PER_ACCOUNT }, (_, i) => reg(`plan:${i + 1}`)))
@@ -106,7 +114,7 @@ describe('runRecurring', () => {
     const c = client({ planCount: 9n }, { simulateContract: (x: { address: string; functionName: string; args: unknown[] }) => { sims.push(x); return Promise.resolve({ request: {} }) } })
     const r = await run(c, { wallet: fakeWallet(sent) as never, registrations: [reg('plan:3')] })
     expect(sims.map((s) => [s.address, s.functionName, s.args[0]])).toEqual([[RELAY, 'buyPlan', 3n]]) // plan 3 only, though 9 exist
-    expect(r.sent).toEqual([{ id: '3', hash: '0xabc', account: WALLET }])
+    expect(r.sent).toEqual([{ id: '3', hash: '0xabc', account: WALLET, key: 'plan:3', periodStart: NOW - 100 }])
     expect((sent[0] as { gas: bigint }).gas).toBe(1_350_000n) // our estimate + 35% (DECISIONS §40)
   })
   test('closed and ended plans are reported so their registrations are removed', async () => {
@@ -127,13 +135,43 @@ describe('runRecurring', () => {
     expect(r3.sent).toEqual([])
     const r2 = await run(client({ planCount: 2n, isDue: () => false, balance: () => 1n }), { registrations: [reg('plan:1')] })
     expect(r2.attempts.map((a) => a.reason)).toEqual(['not enough USDC in the wallet'])
+    // logged once per period, not every 15 minutes
+    const r4 = await run(client({ planCount: 2n, isDue: () => false, balance: () => 1n }), { registrations: [reg('plan:1')], tries: new Map([[`plan:1:${NOW - 100}`, 1]]) })
+    expect(r4.attempts).toEqual([])
+  })
+  test('unfunded registrations are dropped: never bought, or two periods in a row without USDC (spam recycling $5)', async () => {
+    const never = await run(client({ planCount: 1n, isDue: () => false, balance: () => 1n }), { registrations: [reg('plan:1')] })
+    expect(never.closed).toEqual(['plan:1'])
+    // bought before, one period missed: kept; two missed: dropped
+    const W = 604_800
+    const oneMissed = await run(client({ planCount: 1n, isDue: () => false, balance: () => 1n, plan: () => view({ start: NOW - 2 * W, nextWindow: 1 }) }), { registrations: [reg('plan:1')] })
+    expect(oneMissed.closed).toEqual([])
+    const twoMissed = await run(client({ planCount: 1n, isDue: () => false, balance: () => 1n, plan: () => view({ start: NOW - 3 * W, nextWindow: 1 }) }), { registrations: [reg('plan:1')] })
+    expect(twoMissed.closed).toEqual(['plan:1'])
+  })
+  test('one check per index: paused buys, stale prices or a non-standard index skip all its plans without simulating', async () => {
+    for (const [chain, why] of [
+      [{ buysPaused: () => true }, 'Bankr has paused buys of this index'],
+      [{ navComplete: () => false }, 'NavUnavailable: prices not fresh'],
+      [{ code: () => '0x6001' }, 'this index is not a standard Bankr index'],
+    ] as const) {
+      let simulated = 0
+      const r = await run(client({ planCount: 3n, ...chain }, { simulateContract: () => { simulated++; return Promise.resolve({ request: {} }) } }), { registrations: regs(3) })
+      expect(simulated).toBe(0)
+      expect(r.skipped.map((x) => x.why)).toEqual([why, why, why])
+      expect(r.attempts).toHaveLength(3)
+    }
+  })
+  test('a lowered approval closes the owner\'s plans even right after a buy this period', async () => {
+    const r = await run(client({ planCount: 1n, plan: () => view({ nextWindow: 1 }), allowance: () => 0n, committed: () => 100n }), { registrations: [reg('plan:1')], wallet: fakeWallet([]) as never })
+    expect(r.closedOnchain).toEqual([{ owner: WALLET, hash: '0xabc' }])
   })
   test('a plan already bought this period is left alone', async () => {
     const r = await run(client({ planCount: 1n, plan: () => view({ nextWindow: 1 }) }), { registrations: [reg('plan:1')] })
     expect(r.due).toBe(0)
     expect(r.attempts).toEqual([])
   })
-  test('without the database: the newest plans, only those naming the relay', async () => {
+  test('without the database: every plan id is a candidate (rotating), only those naming the relay run', async () => {
     const sims: string[] = []
     const c = client({ planCount: 3n, plan: (id) => view({ executor: id === 2n ? KEEPER : RELAY }) }, {
       simulateContract: ({ args }: Call) => { sims.push(String(args[0])); return Promise.resolve({ request: {} }) },

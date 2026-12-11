@@ -44,6 +44,9 @@ export function friendlyReason(raw: string): string {
   if (r.includes('transfer amount exceeds') || r.includes('insufficient') || r.includes('allowance') || r.includes('not enough usdc')) return 'not enough USDC or approval'
   if (r.includes('wrappederror') || r.includes('paused')) return 'a token in the basket could not trade'
   if (r.includes('executoronly')) return 'waiting for the keeper'
+  if (r.includes('paused buys')) return 'Bankr paused buys of this index'
+  if (r.includes('more gas')) return 'the buy needs more gas than the keeper allows'
+  if (r.includes('failed onchain')) return 'the buy failed onchain (the price moved, or a token could not trade)'
   if (r.includes('underapproved')) return 'the USDC approval was lowered, so the plan stopped'
   const cost = /cost about ([\d.]+)% .*cap ([\d.]+)%/.exec(raw)
   if (cost) return `today's cost (about ${cost[1]}%) is above your ${cost[2]}% cost cap`

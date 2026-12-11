@@ -17,8 +17,8 @@
  * above a NAV floor.
  */
 import { Attribution } from 'ox/erc8021'
-import { erc20Abi, getAddress, isAddress, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
-import { BANKR } from './bankr.js'
+import { erc20Abi, getAddress, isAddress, parseAbi, type Address, type Hex, type PublicClient, type WalletClient } from 'viem'
+import { BANKR, lensAbi } from './bankr.js'
 import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
 import { RECURRING_ABI, RECURRING_BUY, RECURRING_KEEPER, RECURRING_RELAY, RELAY_ABI, planKey } from './recurring.js'
@@ -42,8 +42,18 @@ export const OPEN_WINDOW_S = 2 * 3600
 export const MAX_SIMULATIONS_PER_RUN = 120
 /** Stop starting new work after this long: the cron function may run 120 s (vercel.json) and then waits up to 20 s for receipts. */
 export const RUN_BUDGET_MS = 80_000
-/** Without the database, how many of the newest plans the keeper reads (it can't know which were registered). */
-export const FALLBACK_PLAN_SCAN = 2_000
+/**
+ * Every Bankr index on Base is a minimal clone (EIP-1167) of one implementation, a plain ERC-20 with no receiver hooks
+ * (checked 12 Dec for all 17 live indexes). The keeper only runs plans on indexes with exactly this code, so "a buy
+ * never runs the owner's code" keeps holding if Bankr ever ships a different implementation (audit, 12 Dec).
+ */
+export const INDEX_CLONE_CODE = '0x363d3d373d3d3d363d73569e3d9c25cf181be5e3f636ce2bdd17ac13cac65af43d82803e903d91602b57fd5bf3'
+const HOOK_ABI = parseAbi(['function buysPaused(address vault) view returns (bool)'])
+
+/** The plan scan's share of the run budget, so buys always get time (audit, 12 Dec). */
+export const SCAN_BUDGET_MS = 30_000
+/** A registered plan that has bought before is dropped after this many periods in a row without the USDC for a buy. */
+export const UNFUNDED_PERIODS_TO_DROP = 2
 
 /**
  * A plan registered through the app (`rec_registrations`, key `plan:<id>`). Losing or tampering with a row can at most
@@ -154,7 +164,12 @@ export async function registerPlan(args: {
   if (!plan || /^0x0+$/.test(plan.owner)) return { ok: false, status: 404, error: 'No such plan.' }
   if (plan.cancelled || plan.end <= args.now) return { ok: false, status: 400, error: 'This plan has ended.' }
   if (args.relay && !same(plan.executor, args.relay)) return { ok: false, status: 400, error: 'This plan does not name Inphinity\'s keeper.' }
-  if (!(await args.allowedIndex(plan.index).catch(() => false))) return { ok: false, status: 400, error: 'Recurring buys are for stock indexes only.' }
+  const code = await args.client.getCode({ address: plan.index }).catch(() => null)
+  if (code === null) return { ok: false, status: 503, error: 'Could not check this index right now. Try again in a minute.' }
+  if ((code ?? '0x').toLowerCase() !== INDEX_CLONE_CODE) return { ok: false, status: 400, error: 'Recurring buys are for standard Bankr stock indexes only.' }
+  const stock = await args.allowedIndex(plan.index).catch(() => null)
+  if (stock === null) return { ok: false, status: 503, error: 'Could not check this index right now. Try again in a minute.' }
+  if (!stock) return { ok: false, status: 400, error: 'Recurring buys are for stock indexes only.' }
   const balance = await args.client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [plan.owner] })
   if (balance < plan.amount) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
   const item: Registration = { key: planKey(id), account: plan.owner.toLowerCase(), index: plan.index.toLowerCase(), createdAt: new Date(args.now * 1000).toISOString() }
@@ -172,13 +187,17 @@ export async function registerPlan(args: {
 export type Attempt = { key: string; account: Address; periodStart: number; reason: string }
 
 export type RunReport = {
-  plans: number; due: number; sent: { id: string; hash: Hex; account: Address }[]
+  plans: number; due: number; sent: { id: string; hash: Hex; account: Address; key: string; periodStart: number }[]
   skipped: { id: string; why: string }[]
   /** Failed simulations and unfunded periods, one per plan and run. */
   attempts: Attempt[]
-  /** Registrations whose plan can never buy again (closed or ended): the cron removes them. */
+  /**
+   * Registrations to remove: plans that can never buy again (closed or ended), and unfunded ones (never bought and no
+   * USDC now, or two periods in a row without USDC). The app shows those as "not turned on" with a button to turn
+   * them on again, so spam that moved the same $5 from wallet to wallet doesn't stay (audit, 12 Dec).
+   */
   closed: string[]
-  /** The time budget ran out during the plan scan; the rest is read next run (from a different start). */
+  /** The scan's share of the time budget ran out; the rest is read next run (from a different start). */
   scanStopped: boolean
   /** Ran without the database's registrations (fallback: plans naming the relay). */
   fallback: boolean
@@ -242,6 +261,7 @@ export async function runRecurring(args: {
   const { client, wallet, spender, relay } = args
   const clock = args.clock ?? Date.now
   const deadline = clock() + (args.budgetMs ?? RUN_BUDGET_MS)
+  const scanDeadline = clock() + Math.min(SCAN_BUDGET_MS, args.budgetMs ?? RUN_BUDGET_MS)
   const report: RunReport = { plans: 0, due: 0, sent: [], skipped: [], attempts: [], closed: [], scanStopped: false, fallback: args.registrations === null, closedOnchain: [] }
   const keeper = wallet?.account?.address ?? args.operator ?? null
   const dataSuffix = args.builderCode ? Attribution.toDataSuffix({ codes: [args.builderCode] }) : undefined
@@ -252,6 +272,8 @@ export async function runRecurring(args: {
   const run = Math.floor(args.now / 900)
   const hourly = run % 4 === 0
   const allowed = (index: Address) => args.allowedIndex?.(index) !== false
+  /** Logs a reason for a plan's period once (not every 15 minutes): unfunded periods and skips that need no simulation. */
+  const noteOnce = (a: Attempt) => { if (!args.tries?.has(`${a.key}:${a.periodStart}`)) report.attempts.push(a) }
   /** Why a due buy isn't worth simulating now, or null. */
   const notNow = (key: string, periodStart: number, index: Address, capBps: number): string | null => {
     const fee = args.feeBps?.(index)
@@ -269,11 +291,13 @@ export async function runRecurring(args: {
   const count = Number(await client.readContract({ address: spender, abi: RECURRING_ABI, functionName: 'planCount' }))
   report.plans = count
   const registered = new Set((args.registrations ?? []).map((r) => r.key))
+  // Without the database every plan id is a candidate (only those naming the relay are run); the scan starts at a
+  // different place each run, so no number of plans, registered or not, keeps any plan from being read.
   const ids = rotate(args.registrations
     ? [...registered].filter((k) => /^plan:[1-9][0-9]*$/.test(k)).map((k) => BigInt(k.slice(5))).filter((id) => id <= BigInt(count))
-    : Array.from({ length: Math.min(count, FALLBACK_PLAN_SCAN) }, (_, i) => BigInt(count - i)), SCAN_CHUNK)
+    : Array.from({ length: count }, (_, i) => BigInt(count - i)), SCAN_CHUNK)
   for (let from = 0; from < ids.length; from += SCAN_CHUNK) {
-    if (clock() > deadline) { report.scanStopped = true; break }
+    if (clock() > scanDeadline) { report.scanStopped = true; break }
     const chunk = ids.slice(from, from + SCAN_CHUNK)
     const plans = await client.multicall({
       contracts: chunk.map((id) => ({ address: spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] }) as const), allowFailure: true,
@@ -299,28 +323,67 @@ export async function runRecurring(args: {
       if (!same(plan.executor, relay) || !allowed(plan.index)) return // not a plan Inphinity's keeper runs
       if (args.now < plan.start) return
       const window = Math.floor((args.now - plan.start) / plan.period)
-      if (window < plan.nextWindow) return // bought this period
       const periodStart = plan.start + window * plan.period
       const log = { key, account: plan.owner, periodStart }
       const [due, balance, allowance, committed] = [0, 1, 2, 3].map((k) => reads[4 * i + k])
+      // A lowered approval stops every plan of the owner at once; close them onchain right away, whether or not this
+      // period has bought, so raising the approval later can't bring a revoked plan back (audit, 12 Dec, L-1).
+      if (allowance?.status === 'success' && committed?.status === 'success' && (allowance.result as bigint) < (committed.result as bigint)) {
+        noteOnce({ ...log, reason: 'UnderApproved' })
+        closeFor.set(plan.owner.toLowerCase(), {
+          id: `close ${plan.owner}`, functionName: 'closeUnderApproved', args: [plan.owner], log, index: plan.index, capBps: 1_000, periodEnd: 0,
+        })
+        return
+      }
+      if (window < plan.nextWindow) return // bought this period
       if (due?.status !== 'success' || due.result !== true) {
-        if (allowance?.status === 'success' && committed?.status === 'success' && (allowance.result as bigint) < (committed.result as bigint)) {
-          report.attempts.push({ ...log, reason: 'UnderApproved' })
-          closeFor.set(plan.owner.toLowerCase(), {
-            id: `close ${plan.owner}`, functionName: 'closeUnderApproved', args: [plan.owner], log, index: plan.index, capBps: 1_000, periodEnd: 0,
-          })
-        } else if (balance?.status === 'success' && (balance.result as bigint) < plan.amount) {
-          report.attempts.push({ ...log, reason: 'not enough USDC in the wallet' })
+        if (balance?.status === 'success' && (balance.result as bigint) < plan.amount) {
+          noteOnce({ ...log, reason: 'not enough USDC in the wallet' })
+          // Never bought and no USDC now, or two periods in a row without it: stop serving it until the owner turns
+          // it on again from the app (spam that recycles one $5 between wallets drops out within a run).
+          if (registered.has(key) && (plan.nextWindow === 0 || window - plan.nextWindow >= UNFUNDED_PERIODS_TO_DROP)) report.closed.push(key)
         }
         return
       }
       if (args.paused?.has(plan.owner.toLowerCase())) {
-        report.skipped.push({ id: String(id), why: 'paused: a real buy from this wallet burned its gas after its simulation passed' }); return
+        report.skipped.push({ id: String(id), why: 'paused: a real buy from this wallet burned its gas after its simulation passed' })
+        noteOnce({ ...log, reason: 'paused: a buy from this wallet failed in a way that cost gas' }); return
       }
       const skip = notNow(key, periodStart, plan.index, plan.maxCostBps)
-      if (skip) { report.skipped.push({ id: String(id), why: skip }); return }
+      if (skip) {
+        report.skipped.push({ id: String(id), why: skip })
+        if (!skip.startsWith('failed repeatedly')) noteOnce({ ...log, reason: skip })
+        return
+      }
       jobs.push({ id: String(id), functionName: 'buyPlan', args: [id, 0n], log, index: plan.index, capBps: plan.maxCostBps, periodEnd: periodStart + plan.period })
     })
+  }
+
+  // One check per index, not one failed simulation per plan: Bankr paused buys, prices not fresh, or an index that is
+  // not the standard clone (audit, 12 Dec). Every plan on such an index is skipped this run with one reason.
+  const indexes = [...new Set(jobs.map((j) => j.index.toLowerCase()))] as Address[]
+  const badIndex = new Map<string, string>()
+  if (indexes.length) {
+    const checks = await client.multicall({
+      contracts: indexes.flatMap((index) => [
+        { address: BANKR.hook, abi: HOOK_ABI, functionName: 'buysPaused', args: [index] },
+        { address: BANKR.lens, abi: lensAbi, functionName: 'navUsdE18', args: [index] },
+      ] as const),
+      allowFailure: true,
+    }).catch(() => [])
+    const codes = await Promise.all(indexes.map((index) => client.getCode({ address: index }).catch(() => undefined)))
+    indexes.forEach((index, i) => {
+      const paused = checks[2 * i], nav = checks[2 * i + 1]
+      if (codes[i] !== undefined && (codes[i] ?? '0x').toLowerCase() !== INDEX_CLONE_CODE) badIndex.set(index, 'this index is not a standard Bankr index')
+      else if (paused?.status === 'success' && paused.result === true) badIndex.set(index, 'Bankr has paused buys of this index')
+      else if (nav?.status === 'success' && (nav.result as readonly unknown[])[3] === false) badIndex.set(index, 'NavUnavailable: prices not fresh')
+    })
+  }
+  for (let i = jobs.length - 1; i >= 0; i--) {
+    const why = badIndex.get(jobs[i].index.toLowerCase())
+    if (!why) continue
+    report.skipped.push({ id: jobs[i].id, why }); noteOnce({ ...jobs[i].log, reason: why })
+    jobs.splice(i, 1)
   }
 
   report.due = jobs.length
@@ -359,10 +422,14 @@ export async function runRecurring(args: {
       const estimate = await client.estimateContractGas({
         account: keeper, address: relay, abi: RELAY_ABI, functionName: job.functionName, args: job.args as never, dataSuffix, ...feeArgs,
       })
-      if (estimate > MAX_BUY_GAS) { report.skipped.push({ id: job.id, why: `gas ${estimate} above the cap` }); continue }
+      if (estimate > MAX_BUY_GAS) {
+        report.skipped.push({ id: job.id, why: `gas ${estimate} above the cap` })
+        if (job.functionName === 'buyPlan') noteOnce({ ...job.log, reason: 'the buy needs more gas than the keeper allows' })
+        continue
+      }
       const hash = await wallet.writeContract({ ...(request as object), account: wallet.account!, chain: wallet.chain, dataSuffix, gas: withGasBuffer(estimate) } as never)
       if (job.functionName === 'closeUnderApproved') { report.closedOnchain.push({ owner: job.log.account, hash }); continue }
-      report.sent.push({ id: job.id, hash, account: job.log.account })
+      report.sent.push({ id: job.id, hash, account: job.log.account, key: job.log.key, periodStart: job.log.periodStart })
     } catch (e) {
       const implied = impliedCostBps(e, job.capBps)
       let reason = why(e)

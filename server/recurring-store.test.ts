@@ -43,18 +43,47 @@ describe.skipIf(!url)('registrations and the run lease against Postgres (TEST_DA
     await sql.end()
   })
 
-  test('the run lease: one run at a time per contract, freed on release or when it runs out', async () => {
+  test('the run lease: one run at a time per contract, released only by its holder, never stuck on a bad value', async () => {
     const sql = postgres(url!, { prepare: false, max: 4, onnotice: () => {} })
     await migrate(sql)
     await sql`delete from idx_state where key like 'recurring_run_lease:%'`
     const T = 1_800_000_000
-    const both = await Promise.all([takeRunLease(sql, RB, T, 150), takeRunLease(sql, RB, T, 150)])
-    expect(both.filter(Boolean)).toHaveLength(1) // two runs at once: only one goes ahead
-    expect(await takeRunLease(sql, OTHER, T, 150)).toBe(true) // another deployment has its own lease
-    expect(await takeRunLease(sql, RB, T + 100, 150)).toBe(false)
-    expect(await takeRunLease(sql, RB, T + 151, 150)).toBe(true) // a crashed run's lease runs out
-    await releaseRunLease(sql, RB)
-    expect(await takeRunLease(sql, RB, T + 152, 150)).toBe(true)
+    const both = await Promise.all([takeRunLease(sql, RB, T, T + 150), takeRunLease(sql, RB, T, T + 150)])
+    expect(both.filter((x) => x.ok)).toHaveLength(1) // two runs at once: only one goes ahead
+    expect((await takeRunLease(sql, OTHER, T, T + 150)).ok).toBe(true) // another deployment has its own lease
+    expect(await takeRunLease(sql, RB, T + 100, T + 250)).toEqual({ ok: false, heldUntil: T + 150 })
+    // A crashed run's lease runs out; the late run A can't then free run B's lease (audit, 12 Dec).
+    expect((await takeRunLease(sql, RB, T + 151, T + 301)).ok).toBe(true) // B
+    await releaseRunLease(sql, RB, T + 150) // A, late
+    expect((await takeRunLease(sql, RB, T + 160, T + 310)).ok).toBe(false) // B still holds it
+    await releaseRunLease(sql, RB, T + 301) // B
+    expect((await takeRunLease(sql, RB, T + 170, T + 320)).ok).toBe(true)
+    // A value that isn't a number (a bad write) is taken over instead of stopping the keeper or failing the run.
+    await sql`update idx_state set value = 'junk' where key = ${`recurring_run_lease:${RB.toLowerCase()}`}`
+    expect((await takeRunLease(sql, RB, T + 180, T + 330)).ok).toBe(true)
+    // A far-future value is reported so the cron can say it is stuck.
+    await sql`update idx_state set value = '99999999999' where key = ${`recurring_run_lease:${RB.toLowerCase()}`}`
+    expect(await takeRunLease(sql, RB, T + 200, T + 350)).toEqual({ ok: false, heldUntil: 99_999_999_999 })
+    await sql.end()
+  })
+
+  test('recordAttempts writes a whole run in one statement and folds repeats of one plan and period', async () => {
+    const sql = postgres(url!, { prepare: false, max: 1, onnotice: () => {} })
+    await migrate(sql)
+    await sql`delete from rec_attempts where contract = ${RB.toLowerCase()}`
+    const { recordAttempts } = await import('./recurring-log')
+    const A = '0x00000000000000000000000000000000000000a1' as Address
+    const many = Array.from({ length: 5_000 }, (_, i) => ({ key: `plan:${i + 1}`, account: A, periodStart: 100, reason: 'not enough USDC in the wallet' }))
+    const t0 = performance.now()
+    await recordAttempts(sql, RB, [...many, { key: 'plan:1', account: A, periodStart: 100, reason: 'the buy failed onchain' }], 1_800_000_000)
+    expect(performance.now() - t0).toBeLessThan(5_000)
+    const rows = await sql<{ tries: number; last_reason: string }[]>`select tries, last_reason from rec_attempts where contract = ${RB.toLowerCase()} and plan_key = 'plan:1'`
+    expect([...rows]).toEqual([{ tries: 2, last_reason: 'the buy failed onchain' }])
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from rec_attempts where contract = ${RB.toLowerCase()}`
+    expect(n).toBe(5_000)
+    await recordAttempts(sql, RB, [many[1]], 1_800_000_900)
+    const [r2] = await sql<{ tries: number }[]>`select tries from rec_attempts where contract = ${RB.toLowerCase()} and plan_key = 'plan:2'`
+    expect(r2.tries).toBe(2)
     await sql.end()
   })
 

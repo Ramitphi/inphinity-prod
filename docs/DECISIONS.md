@@ -2384,6 +2384,44 @@ start that could wrap the end date. Consequence, shown in the edit form: an edit
 so its first buy runs within 15 minutes even if the old plan already bought this period (before, the new plan waited
 for the old plan's next slot). The keeper ignores Ramit's approval-size note: kept as it is (12 Dec).
 
+**Update, 12 Dec (asked by Ramit): full audit of v2 before deploy.** Four reviewers, each applying the QuillShield
+methods through one lens (contract logic and state; integrations and money flows on live Base; keeper, API and
+operations; app flows against the contract), with the product's promises, wrote 31 proof-of-concept tests and
+scripts. Every finding was checked here; fixes below were re-tested against the reviewers' own PoCs. No critical or
+high issue in the contracts' state machine; a randomized invariant test (now in the repo,
+`contracts/test/RecurringBuy.Invariant.t.sol`: `committed` always equals what open plans still need, at most 5 open
+plans, never two buys in a period, never more than the plan's buys, a third party can't make an owner under-approved,
+the contract holds nothing) ran 45,000+ random calls with no violation. Nothing can move a user's money anywhere but
+into their chosen index in their own wallet.
+- **Fixed in the contract (not deployed, so free):**
+  - `createPlan` never closes the owner's other plans any more: a short approval (an edited spending cap in the
+    wallet, two tabs, a retried setup) reverts with `NotApproved`. Closing stopped plans is always explicit
+    (`closeUnderApproved`).
+  - The keeper fee, if ever turned on, now counts against the user's cost cap (the NAV floor is on the full amount).
+  - A plan closed by `closeUnderApproved` after its end is labelled ended, not under-approved.
+- **Fixed in the app:** cancel sets the approval to exactly what the other plans need, read after the cancel (a keeper
+  buy in between could leave them short and closed); setup checks the wallet holds the first buy before any wallet
+  step, closes stopped plans first only when needed, approves exactly what open plans need plus this plan (not ended
+  plans' leftovers), never saves a second plan on a retry, and reads the plan id for this wallet only; a plan whose
+  registration failed shows "not turned on" with a Turn on button; Portfolio lists every open plan (not only the last
+  50), shows completed plans as completed and counts only buys that can still happen; edit shows the new approval and
+  number of buys; timing copy no longer promises "15 minutes".
+- **Fixed in the keeper:** unfunded registrations are dropped (never bought and no USDC, or two periods without it),
+  so recycling one $5 across wallets can't fill the list for long; unfunded periods and skips are logged once per
+  period, in one batched statement; the plan scan gets at most 30 s of the 80 s budget and rotates (also without the
+  database, over all plans); a lowered approval closes the owner's plans on the next run even right after a buy; one
+  check per index per run (Bankr paused buys, prices not fresh, an index that isn't Bankr's standard clone) instead of
+  a failing simulation per plan; registration also requires the standard clone code and answers "try again" when
+  Bankr's API is down; sends that revert onchain count as tries (history and back-off); receipts are recorded before
+  tries; one nonce counter per run; the run lease is released only by its holder, dry runs don't take it, a
+  non-numeric value is taken over and a stuck far-future value is reported; Bankr calls time out after 5 s.
+- **Accepted / for Ramit:** the approval covers a plan's whole budget (Ramit: keep); spam can still register
+  plans briefly (each is dropped on the keeper's next run); the NAV floor and the fill use the same Bankr oracle;
+  Bankr's guardian can pause buys of an index (the period is skipped, no money moves); while Circle pauses USDC,
+  revoking in the wallet doesn't work but Cancel does; staging and production share the database, contract and key
+  after deploy, so keep `RECURRING_KEEPER_KEY` and `CRON_SECRET` scoped to Production; never switch the app to
+  EIP-2612 `permit` approvals (an old permit could lower an approval later and close plans).
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
