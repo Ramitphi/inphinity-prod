@@ -106,23 +106,23 @@ describe('POST /api/campaign-check', () => {
     expect((await handle(req(body('0x905040585a59c5b0e83be2b247fc15a81ff4e533'), 'https://www.inphinity.trade/api/campaign-check?exclude=test-rule'), deps())).status).toBe(200)
     delete CAMPAIGN_RULES['test-rule']
   })
-  test('round 2 (exclude=winners-2026-12): nobody is excluded, and only buys after round 1 closed count', async () => {
-    expect(CAMPAIGN_RULES['winners-2026-12'].exclude).toEqual([])
-    // The saved task URL says since=2026-12-10 (midnight); the rule moves it to round 1's close.
+  test('round 2 (exclude=winners-2026-12): nobody is excluded; buys count from the URL\'s since (10 Dec 00:00 UTC)', async () => {
+    expect(CAMPAIGN_RULES['winners-2026-12']).toEqual({ exclude: [] })
     const p = checkParams(new URL('https://www.inphinity.trade/api/campaign-check?since=2026-12-10&exclude=winners-2026-12'))
-    expect('error' in p ? null : [p.since?.toISOString(), p.excluded.size]).toEqual(['2026-12-10T15:11:00.000Z', 0])
-    // A later `since` in the URL still wins.
-    const later = checkParams(new URL('https://x/?since=2026-12-12&exclude=winners-2026-12'))
+    expect('error' in p ? null : [p.since?.toISOString(), p.excluded.size]).toEqual(['2026-12-10T00:00:00.000Z', 0])
+    // A round 1 winner with a buy since then passes.
+    buys['0x70d9b2084d24823789073d3732a327b2c18a7e6f'] = 5
+    const r = await handle(req(body('0x70d9b2084d24823789073d3732a327b2c18a7e6f'), 'https://www.inphinity.trade/api/campaign-check?since=2026-12-10&exclude=winners-2026-12'), deps())
+    expect(r.status).toBe(200)
+  })
+  test('a rule\'s countsFrom moves the start later, never earlier; the message then names the time', () => {
+    CAMPAIGN_RULES['test-from'] = { exclude: [], countsFrom: '2026-12-10T15:11:00Z' }
+    const p = checkParams(new URL('https://x/?since=2026-12-10&exclude=test-from'))
+    expect('error' in p ? null : p.since?.toISOString()).toBe('2026-12-10T15:11:00.000Z')
+    if (!('error' in p)) expect(notYetMessage(p)).toContain('since 2026-12-10 15:11 UTC')
+    const later = checkParams(new URL('https://x/?since=2026-12-12&exclude=test-from'))
     expect('error' in later ? null : later.since?.toISOString()).toBe('2026-12-12T00:00:00.000Z')
-    // The query gets that moment: a round 1 winner who bought on 10 Dec at 05:40 UTC must buy again.
-    const winner = '0x70d9b2084d24823789073d3732a327b2c18a7e6f'
-    const lastBuy = new Date('2026-12-10T05:40:00Z')
-    const since = ((_: TemplateStringsArray, ...vals: unknown[]) =>
-      Promise.resolve([{ usd: vals[1] && lastBuy < (vals[1] as Date) ? null : 5 }])) as unknown as Sql
-    const d = { ...deps(), sql: () => since }
-    const r = await handle(req(body(winner), 'https://www.inphinity.trade/api/campaign-check?since=2026-12-10&exclude=winners-2026-12'), d)
-    expect(r.status).toBe(400)
-    expect(((await r.json()) as { message: string }).message).toContain('since 2026-12-10 15:11 UTC')
+    delete CAMPAIGN_RULES['test-from']
   })
   test('a task URL naming a rule that doesn\'t exist is a 500 (the campaign is misconfigured), not a failed task', async () => {
     expect((await handle(req(body(), 'https://x/api/campaign-check?exclude=nope'), deps())).status).toBe(500)

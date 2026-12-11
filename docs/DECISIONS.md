@@ -2064,8 +2064,10 @@ excluding earlier participants is something we shouldn't do. Ramit asked for:
 As built:
 - **Rules instead of lists.** `server/campaign-lists.ts` holds named rules (`CAMPAIGN_RULES`), and the task URL's `?exclude=<name>` picks one.
 - **`winners-2026-12` keeps its name** (round 2's saved URL uses it) but excludes nobody now.
-- **It also sets `countsFrom` = round 1's close (2026-12-10T15:11:00Z).** The saved URL's `since=2026-12-10` means midnight UTC, which would have let round 1 buys made earlier that day count again (seven round 1 winners bought on 10 Dec between 04:56 and 14:03 UTC). A later `since` in a URL still wins.
-- **The "not yet" message now shows the time when the start isn't midnight** ("since 2026-12-10 15:11 UTC"), so someone who bought that morning sees why it doesn't count.
+- **Buys count from the saved URL's `since=2026-12-10` (00:00 UTC)**, Ramit's choice: anyone with a buy through Inphinity since then passes, including round 1 buys made that day.
+  - A stricter start (round 1's close, 15:11 UTC) was considered and dropped to keep it simple.
+  - A rule can still set `countsFrom` for a later campaign; a later `since` in a URL still wins.
+  - The "not yet" message names the time when a start isn't midnight.
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
