@@ -2227,6 +2227,38 @@ the other way round), and plan ids, history and scan positions would have mixed.
 purpose: a wallet that griefed one deployment is paused on both. Tables from before this change can only hold test
 data, so `migrate` drops and recreates an old-layout table.
 
+**Update, 11 Dec (asked by Ramit): business-logic audit before production.** Four reviewers, each a senior-auditor
+persona applying the QuillShield methods through one lens (contract business logic; economics and Bankr integration;
+keeper, API and operations; app flows vs the contract), each with the product's business promises, not just the code.
+Every finding below was re-checked against the code, and their proof-of-concept tests (25) were re-run and pass.
+No critical issue in the contract's own state machine; the gaps are where its rules meet the app, the keeper and
+Inphinity's position. RecurringBuy has **0 plans** onchain (11 Dec), so a redeploy now costs ~$0.03 and affects no one.
+- **Blockers before production (keeper/ops, no redeploy):** (1) a stored permission's signature is checked one by one
+  before the time budget, so ~1,000 never-approved permissions (~$1,000 parked, recoverable) stall every run and no one
+  is bought for; (2) the keeper buys for **any** plan on the contract, including wallets that never passed the geo
+  check, sanctioned addresses and non-stock indexes, with Inphinity's key and Builder Code, and pays the gas (a free DCA
+  service, up to ~$150–250/day at 2,400 sends); (3) the permission store can still be filled for ~$5 by moving the
+  same USDC between wallets; (4) funded plans whose cap is above the fee but below the natural cost never fill and
+  crowd out retries; (5) a database error stops approval plans too, and one failed migration poisons the instance;
+  (6) staging and production share the database, the contract and the keeper key, with no run lock, and `migrate`'s
+  drop block runs on every cold start; (7) the quarantine counts ordinary price reverts and can pause a real wallet
+  for 7 days.
+- **Decide before the first plan:** the executor is a plain EOA fixed in every plan forever (a leaked or rotated key
+  keeps the 2-hour head start for a year); option: a small forwarder contract with rotatable operators. Contract
+  changes worth weighing while a redeploy is free: reverse the window (executor-only except the last 2 hours of a
+  period, closing the batch-sandwich after outages and weekends), `plansOf(owner)`, a per-plan budget (so revoking the
+  approval is a real cancel), a keeper fee.
+- **App bugs that hurt users:** a second plan reuses the shared approval (both run out early; "N buys left" double
+  counts); Edit can buy twice in one period when the row is stale; a second edit of a not-yet-started permission is
+  silently dropped (same storage key); editing a permission at 5 revokes it, then gets "full"; unfunded periods never
+  show as skipped; Cancel's approval reset can cut off another live plan; Portfolio reads every plan ever created
+  (spam hides plans); a failed first buy invites a duplicate plan; **revoking the USDC approval only pauses a plan** (it
+  resumes on the next approval: the runbook above was wrong to call it a cancel); "for one year" buys 13 monthly / 53
+  weekly; several copy fixes.
+- **Accepted / monitor:** the floor is measured against Bankr's own reference price (stock feeds accepted up to 25 h
+  old; weekend prices are pool averages); Bankr or an index creator can pause, re-gate or rebalance an index under
+  existing plans; a new Bankr hook version needs a redeploy.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
