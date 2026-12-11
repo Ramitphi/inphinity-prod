@@ -144,3 +144,23 @@ closes the signature path.
 Open questions before building: who pays the gas and how to stop farming (caps, contract allowlist, geo gate); Privy's
 Builder Code plugin does not work with its wagmi adapter, and the app is built on wagmi; whether either provider keeps
 the code in batched calls must be tested.
+
+## 9. Who adds the Builder Code
+
+![Who adds the Builder Code](flows/09-who-adds-the-builder-code.svg)
+
+Base counts a trade only if `bc_c8vbycik` is the very last bytes of what the wallet sends.
+
+1. Through Privy's own send function: the app asks Privy to send the swap.
+2. Privy's Builder Code plugin (a setting in `PrivyProvider`) adds the code at the very end.
+3. The wallet signs; for a smart account the code goes at the end of the user operation.
+4. The code is the last bytes, so Base counts it.
+5. Through wagmi, which is how our app sends: Privy's plugin is not in the path.
+6. Nothing adds the code, so the trade is not counted.
+7. Workaround: the app adds the code itself, as it does today for MetaMask.
+8. A plain wallet sends it as is; the code is last, so it counts.
+9. A smart account wraps our call in its own `execute(...)`.
+10. Our code is now inside, not last, so it is not counted.
+
+**For smart accounts the wallet has to add the code. With Privy, embedded-wallet trades must go through Privy's own
+send function, not wagmi.**

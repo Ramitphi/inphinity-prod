@@ -200,6 +200,24 @@ FLOWS = {
    dict(section='Base app / Coinbase Smart Wallet (already a smart account)'),
    dict(**{'from': 1, 'to': 3}, label='wallet_sendCalls + dataSuffix (+ paymaster): one pop-up', popup='tx'),
   ], ['Email: 1 confirm, no gas, Builder Code counted from the user operation. MetaMask: 1 to 3 pop-ups, as today.', '!Open: who pays gas and how to stop farming; Privy\'s Builder Code plugin doesn\'t work with its wagmi adapter.']),
+
+ '09-who-adds-the-builder-code': diagram(
+  'Who adds the Builder Code', 'Base counts a trade only if bc_c8vbycik is the very last bytes of what the wallet sends',
+  ['Inphinity', 'Privy SDK\n+ plugin', 'Embedded\nwallet', 'Base\n(attribution)'], [
+   dict(section='Through Privy\'s own send function: plugin works'),
+   dict(**{'from': 0, 'to': 1}, label='sendTransaction(swap)'),
+   dict(**{'from': 1, 'to': 1}, label='plugin adds the code at the very end'),
+   dict(**{'from': 1, 'to': 2}, label='wallet signs (smart account: in the user op)'),
+   dict(**{'from': 2, 'to': 3}, label='code is the last bytes: counted'),
+   dict(section='Through wagmi (how our app sends): plugin skipped', red=True),
+   dict(**{'from': 0, 'to': 2}, label='wagmi sendTransaction, Privy\'s plugin not in the path', red=True),
+   dict(**{'from': 2, 'to': 3}, label='no code at the end: not counted', red=True),
+   dict(section='Workaround: the app adds it, like today for MetaMask'),
+   dict(**{'from': 0, 'to': 0}, label='swap data + bc_c8vbycik, built by us'),
+   dict(**{'from': 0, 'to': 2}, label='plain wallet: sent as is, code last: counted'),
+   dict(**{'from': 2, 'to': 2}, label='smart account wraps it in execute(...)', red=True),
+   dict(**{'from': 2, 'to': 3}, label='code not last: not counted', red=True),
+  ], ['Plugin = a setting in PrivyProvider; Privy appends the code to everything its wallet sends.', '!So for smart accounts the wallet must add it: use Privy\'s own send function, not wagmi.']),
 }
 
 if __name__ == '__main__':

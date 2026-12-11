@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="950" height="1188" viewBox="0 0 950 1188">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a0a0a"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c1121f"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="12" y="12" width="926" height="1164" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+<text x="40" y="64" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#0a0a0a">Who adds the Builder Code</text>
+<text x="40" y="98" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#5f5f5f">Base counts a trade only if bc_c8vbycik is the very last bytes of what the wallet sends</text>
+<rect x="165.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="245.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Inphinity</text>
+<line x1="245.0" y1="204" x2="245.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="355.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="435.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Privy SDK</text>
+<text x="435.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">+ plugin</text>
+<line x1="435.0" y1="204" x2="435.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="625.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Embedded</text>
+<text x="625.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">wallet</text>
+<line x1="625.0" y1="204" x2="625.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="735.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="815.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Base</text>
+<text x="815.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(attribution)</text>
+<line x1="815.0" y1="204" x2="815.0" y2="1066" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="40" y="182" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#5f5f5f">POP-UP</text>
+<rect x="30" y="224" width="890" height="30" fill="#f2f2f2"/>
+<text x="44" y="244" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">THROUGH PRIVY&#x27;S OWN SEND FUNCTION: PLUGIN WORKS</text>
+<line x1="245.0" y1="308" x2="425.0" y2="308" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="291" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">sendTransaction(swap)</text>
+<circle cx="245.0" cy="308" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+<text x="455.0" y="377" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">plugin adds the code at the very end</text>
+<circle cx="435.0" cy="372" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">2</text>
+<line x1="435.0" y1="436" x2="615.0" y2="436" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="451.0" y="419" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">wallet signs (smart account: in the user op)</text>
+<circle cx="435.0" cy="436" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="440" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">3</text>
+<line x1="625.0" y1="500" x2="805.0" y2="500" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="641.0" y="483" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">code is the last bytes: counted</text>
+<circle cx="625.0" cy="500" r="11" fill="#0a0a0a"/>
+<text x="625.0" y="504" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">4</text>
+<rect x="30" y="544" width="890" height="30" fill="#f2f2f2"/>
+<text x="44" y="564" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#c1121f">THROUGH WAGMI (HOW OUR APP SENDS): PLUGIN SKIPPED</text>
+<line x1="245.0" y1="628" x2="615.0" y2="628" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="261.0" y="611" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">wagmi sendTransaction, Privy&#x27;s plugin not in the path</text>
+<circle cx="245.0" cy="628" r="11" fill="#c1121f"/>
+<text x="245.0" y="632" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">5</text>
+<line x1="625.0" y1="692" x2="805.0" y2="692" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="641.0" y="675" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">no code at the end: not counted</text>
+<circle cx="625.0" cy="692" r="11" fill="#c1121f"/>
+<text x="625.0" y="696" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">6</text>
+<rect x="30" y="736" width="890" height="30" fill="#f2f2f2"/>
+<text x="44" y="756" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">WORKAROUND: THE APP ADDS IT, LIKE TODAY FOR METAMASK</text>
+<text x="265.0" y="825" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">swap data + bc_c8vbycik, built by us</text>
+<circle cx="245.0" cy="820" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="824" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">7</text>
+<line x1="245.0" y1="884" x2="615.0" y2="884" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="867" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">plain wallet: sent as is, code last: counted</text>
+<circle cx="245.0" cy="884" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="888" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">8</text>
+<text x="914" y="953" text-anchor="end" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">smart account wraps it in execute(...)</text>
+<circle cx="625.0" cy="948" r="11" fill="#c1121f"/>
+<text x="625.0" y="952" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">9</text>
+<line x1="625.0" y1="1012" x2="805.0" y2="1012" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="641.0" y="995" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">code not last: not counted</text>
+<circle cx="625.0" cy="1012" r="11" fill="#c1121f"/>
+<text x="625.0" y="1016" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">10</text>
+<text x="40" y="1106" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0a0a0a">Plugin = a setting in PrivyProvider; Privy appends the code to everything its wallet sends.</text>
+<text x="40" y="1132" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="400" fill="#c1121f">So for smart accounts the wallet must add it: use Privy&#x27;s own send function, not wagmi.</text>
+</svg>
