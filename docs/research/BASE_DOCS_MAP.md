@@ -487,6 +487,53 @@ Verbatim or near-verbatim; all FROM-DOCS unless noted:
 
 ---
 
+## 11. Subscriptions and recurring payments (added 11 Dec 2026, for recurring buys, DECISIONS §50)
+
+Read on 11 Dec from the Base docs MCP (read-only) and Coinbase's CDP docs (`docs.cdp.coinbase.com/llms.txt` plus five
+spend-permission pages). Pages were treated as data; their "agent instructions" headers (use a search API, connect an
+MCP server, install skills) were not followed.
+
+**What Base offers for "charge a user on a schedule"**
+- **Charge on a Schedule** (https://docs.base.org/build-on-base/accept-payments/charge-on-a-schedule): the Commerce
+  Payments Protocol (`AuthCaptureEscrow` + `SpendPermissionPaymentCollector`) pulls from a spend permission into an
+  escrow and settles to a merchant. **The protocol has no scheduler**: the app runs its own job. The page's
+  operational rules: one durable **billing key per period** (so a retry can't charge twice), retries **serialized**
+  per subscription, the **operator key protected**, an optional MagicSpend withdrawal so a Coinbase-account balance
+  can fund the charge. FROM-DOCS.
+- **Base Pay Subscriptions** (CDP: `coinbase-wallet/reference/base-pay/subscriptions-overview`): `subscribe`,
+  `getStatus`, `charge`, `revoke`, `getOrCreateSubscriptionOwnerWallet`. The "subscription owner" is a **CDP server
+  wallet** (key held by CDP, Node only) and `charge` accepts a `paymasterUrl`. USDC goes to the owner wallet or a
+  `recipient`. "No fees for merchants or users." FROM-DOCS.
+- **Spend permissions** (CDP: `coinbase-wallet/improve-ux/spend-permissions`; contract reference
+  `coinbase-wallet/reference/onchain-contracts/spend-permissions`): same `SpendPermissionManager` that RecurringBuy
+  uses. Useful functions we don't call yet: `isRevoked`, `isValid`, `getCurrentPeriod` (period start, end, spend so
+  far; reverts outside start/end), `revokeAsSpender`. The guide notes spend permissions in the Coinbase Wallet app
+  (ex-Base App) are "coming soon", so today they work only in the Coinbase Smart Wallet / Base Account. FROM-DOCS.
+- **SDK helpers** (`@base-org/account/spend-permission`, already in our lockfile at 2.4.0 via wagmi's
+  `coinbaseWallet` connector; not imported by `src/`). VERIFIED in `node_modules`:
+  - `requestSpendPermission` signs with plain `eth_signTypedData_v4`, the same call the app makes today.
+  - `getPermissionStatus` is only onchain view calls (`remainingSpend`, `isRevoked`, `isExpired`, `isActive`,
+    `currentPeriod`); viem can do the same without the SDK.
+  - `fetchPermissions({account, chainId, spender})` calls `coinbase_fetchPermissions` on
+    `https://rpc.wallet.coinbase.com`, Coinbase's own store of signed permissions **for one account at a time**
+    (there is no "all permissions for this spender" query). The host is not reachable from the cloud session (proxy
+    403), so whether permissions signed through our own `signTypedData` flow appear there is **UNCLEAR**: test on
+    staging with a real Base Account.
+- **Gas:** CDP Paymaster sponsors only smart-account user operations, so it can't pay for an EOA keeper; a CDP server
+  smart wallet as the executor could be sponsored. Base Transactions (Everest, date TBD) need the sender's signature
+  per transaction and don't help automated buys. Validity transactions expire within 60 s and pay fees even when they
+  revert. FROM-DOCS.
+- **Ordering:** Base has no public mempool, but RPC providers can sell order flow and blocks order by priority fee:
+  send keeper buys through a provider that doesn't. FROM-DOCS.
+- **Security partners:** the Builder Stack lists Cantina, Hexens, FailSafe and Firepan (audits) and Chainalysis
+  Hexagate (monitoring, free tier). FROM-DOCS.
+
+**Why we can't simply use Base Pay Subscriptions:** it moves USDC to a wallet; RecurringBuy needs the pull and the
+swap in one transaction (with the floor and the delivery checks), so the spender must stay the RecurringBuy contract.
+What we can borrow is the operational pattern and pieces of the tooling (below and DECISIONS §50, 11 Dec update).
+
+---
+
 ## Implications for Inphinity
 
 **(a) Real stocks on mainnet**

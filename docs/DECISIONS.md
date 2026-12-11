@@ -2259,6 +2259,28 @@ Inphinity's position. RecurringBuy has **0 plans** onchain (11 Dec), so a redepl
   old; weekend prices are pool averages); Bankr or an index creator can pause, re-gate or rebalance an index under
   existing plans; a new Bankr hook version needs a redeploy.
 
+**Update, 11 Dec (asked by Ramit): what Base's and Coinbase's docs say about subscriptions.** Details and sources in
+`docs/research/BASE_DOCS_MAP.md` §11. Base's own subscription stack (Commerce Payments "Charge on a Schedule", Base Pay
+Subscriptions) moves USDC to a wallet and has no scheduler, so it can't replace RecurringBuy, whose spender must do the
+pull and the swap in one transaction. Actionables, mapped to the audit above:
+- **Do (no decision needed):**
+  1. *Billing key per period + run lock* (Base's rule): one row per `(contract, plan or permission, period)` claimed
+     before sending, and a Postgres advisory lock per run. Fixes blocker 6 (no run lock) and the double-buy risk.
+  2. *Cheap onchain pre-filter* with `isValid` / `getCurrentPeriod` (one multicall) before any signature check or
+     simulation: skips revoked, unapproved, expired and already-spent permissions. Fixes blocker 1 (serial signature
+     checks) and most of blocker 3's cost.
+  3. *Send keeper buys through an RPC that doesn't sell order flow* and keep `minShares` from the simulation.
+  4. *Chainalysis Hexagate* free monitoring on RecurringBuy and the keeper before production.
+- **Try on staging:** `coinbase_fetchPermissions` (Coinbase's store of signed permissions, per account) as the source
+  of truth for Coinbase-wallet plans, so our database keeps only which accounts to ask about and never signatures.
+  Unverified: whether permissions signed through our own flow appear there (the host is blocked from the session).
+- **Feeds the pending decisions:** (a) *executor*: Base says protect the operator key; options are a rotatable
+  forwarder contract with an EOA, or a CDP server smart wallet (key held by CDP, gas sponsorable by CDP Paymaster);
+  either way the executor fixed in each plan should be a contract or account we can rotate behind. (b) *Keeper fee*:
+  no Base feature pays automated gas (Base Transactions need the user's signature; paymasters cover only smart-account
+  user operations), so a fee needs the v2 contract. (c) *MagicSpend* (fund a plan from a Coinbase balance): later.
+- **Not useful now:** validity transactions (pay fees even when they revert), Base Pay `charge` (wrong recipient model).
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
