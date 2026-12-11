@@ -232,6 +232,24 @@ FLOWS = {
    dict(**{'from': 2, 'to': 2}, label='no batch with the code (5700), you pay gas', red=True),
    dict(**{'from': 1, 'to': 1}, label='Privy smart accounts: email wallets only', red=True),
   ], ['Privy only connects MetaMask: same pop-ups, same gas, same plain route as today.', '!Unconfirmed: whether Privy\'s plugin also adds the code here; check first so it isn\'t added twice.']),
+
+ '11-email-login-as-built': diagram(
+  'Email login, as built (preview, PR #98)', 'Privy sends from your email wallet with gas paid by us; no pop-ups, one click',
+  ['You', 'Inphinity', 'Privy\n(pays gas)', 'Your email\nwallet', 'USDC, Permit2,\nrouter', 'Base\n(attribution)'], [
+   dict(section='Log in, once'),
+   dict(**{'from': 0, 'to': 2}, label='email + one-time code'),
+   dict(**{'from': 2, 'to': 3}, label='creates your wallet, key in a secure enclave'),
+   dict(section='A buy'),
+   dict(**{'from': 0, 'to': 1}, label='one click on Buy: no wallet pop-up'),
+   dict(**{'from': 1, 'to': 1}, label='simulates each step first'),
+   dict(**{'from': 1, 'to': 2}, label='missing approvals, then the swap: sponsored'),
+   dict(**{'from': 2, 'to': 3}, label='signs as your wallet, adds bc_c8vbycik'),
+   dict(**{'from': 3, 'to': 4}, label='approvals land, then router.execute'),
+   dict(**{'from': 4, 'to': 3}, label='index tokens land in your wallet'),
+   dict(**{'from': 1, 'to': 5}, label='app checks the code is last: counted'),
+   dict(section='MetaMask and other wallets (unchanged)'),
+   dict(**{'from': 1, 'to': 0}, label='as today: 1 to 3 pop-ups, you pay gas', popup='tx'),
+  ], ['Email: one click, no pop-ups, no gas. Not atomic: approvals land before the swap.', '!Before launch: a Privy sponsorship policy limited to our contracts, with a daily cap per user.']),
 }
 
 if __name__ == '__main__':

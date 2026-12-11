@@ -179,3 +179,21 @@ send function, not wagmi.**
 
 **Privy only connects MetaMask: same pop-ups, same gas, same plain route as today.** Unconfirmed: whether Privy's
 Builder Code plugin also adds the code for external wallets; check before adding ours so it isn't added twice.
+
+## 11. Email login, as built (preview, PR #98)
+
+![Email login as built](flows/11-email-login-as-built.svg)
+
+1. You log in with your email and a one-time code.
+2. Privy creates your wallet; its key sits in a secure enclave.
+3. A buy is one click on Buy, with no wallet pop-up.
+4. The app simulates each step first, as for every wallet.
+5. It asks Privy to send any missing approvals, then the swap, all with gas sponsored by us.
+6. Privy signs as your wallet and adds `bc_c8vbycik` at the end.
+7. The approvals land, then `router.execute`.
+8. The index tokens land in your wallet.
+9. The app checks the code is the last bytes of each transaction (`email_suffix_missing` if not).
+10. MetaMask and the other wallets are unchanged: one to three pop-ups, and you pay gas (pop-up, transaction).
+
+**Email: one click, no pop-ups, no gas. Not atomic: approvals land before the swap.** Before launch: a Privy
+sponsorship policy limited to our contracts, with a daily cap per user.
