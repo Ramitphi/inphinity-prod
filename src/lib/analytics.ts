@@ -31,6 +31,9 @@ export const EVENTS = {
   trade_completed: ['side', 'usd'],
   trade_failed: ['side', 'reason'],
   trade_cancelled: ['side', 'step'],
+  // Batching with our Builder Code required (DECISIONS §56): which wallets refuse it, and any that sent it without the code.
+  batch_suffix_refused: ['connector'],
+  batch_suffix_missing: ['connector'],
 
   // Creating an index
   create_preset_used: ['preset'],
