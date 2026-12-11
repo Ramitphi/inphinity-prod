@@ -169,8 +169,8 @@ contract RecurringBuy {
 
     // ── Approval plans ────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// @notice Buys `amount` USDC of `index` every `period` seconds, `buys` times, from `start` (the past means now),
-    /// pulling USDC from the caller's approval to this contract. Approve first: the approval must cover this plan's
+    /// @notice Buys `amount` USDC of `index` every `period` seconds, `buys` times, starting now: the first period opens
+    /// at this block (Ramit, 12 Dec: a plan starts the moment it is set up), pulling USDC from the caller's approval. Approve first: the approval must cover this plan's
     /// budget (`amount × buys`) on top of the caller's other open plans, or those plans close (the approval was
     /// lowered since they were made). `executor` (the app's keeper relay, or zero for anyone) has each period to
     /// itself, shared with the owner, until its last `OPEN_WINDOW`.
@@ -178,7 +178,6 @@ contract RecurringBuy {
         address index,
         uint256 amount,
         uint32 period,
-        uint40 start,
         uint32 buys,
         uint16 maxCostBps,
         address executor,
@@ -188,7 +187,7 @@ contract RecurringBuy {
             amount < MIN_AMOUNT || amount > type(uint128).max || period < MIN_PERIOD || maxCostBps > MAX_COST_BPS
                 || buys == 0 || keeperFee > MAX_KEEPER_FEE || uint256(buys) * period > MAX_DURATION
         ) revert BadPlan();
-        if (start < block.timestamp) start = uint40(block.timestamp);
+        uint40 start = uint40(block.timestamp);
         _poolKey(index); // reverts with NotIndex unless `index` is a Bankr index with a USDC pool
         uint256 budget = amount * buys;
         _reserve(msg.sender, budget);

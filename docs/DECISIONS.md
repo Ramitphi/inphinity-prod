@@ -2377,6 +2377,13 @@ still needed for every wallet: nothing on Base sends a transaction on a schedule
   first (bounded: a few cents of gas, hourly after four failures); the relay's owner is a hot keystore until moved to a
   hardware wallet or Safe; no address-level sanctions screening yet.
 
+**Update, 12 Dec (decided by Ramit): a plan starts the moment it is set up.** `createPlan` no longer takes a start
+time: the first period opens at the block that creates the plan, and each later buy opens exactly one period after
+that moment (a weekly plan made on Thursday at 15:20 buys every Thursday from 15:20). It also removes the far-future
+start that could wrap the end date. Consequence, shown in the edit form: an edit saves a new plan that starts at once,
+so its first buy runs within 15 minutes even if the old plan already bought this period (before, the new plan waited
+for the old plan's next slot). The keeper ignores Ramit's approval-size note: kept as it is (12 Dec).
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains

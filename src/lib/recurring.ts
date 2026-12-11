@@ -117,7 +117,7 @@ const RECURRING_ERRORS = [
 ] as const
 
 export const RECURRING_ABI = parseAbi([
-  'function createPlan(address index, uint256 amount, uint32 period, uint40 start, uint32 buys, uint16 maxCostBps, address executor, uint32 keeperFee) returns (uint256 id)',
+  'function createPlan(address index, uint256 amount, uint32 period, uint32 buys, uint16 maxCostBps, address executor, uint32 keeperFee) returns (uint256 id)',
   'function cancelPlan(uint256 id)',
   'function closeUnderApproved(address owner)',
   'function closeEnded(uint256 id)',

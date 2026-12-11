@@ -80,15 +80,15 @@ try {
   check(false, 'an impossible minShares should revert')
 } catch { check(true, 'a minShares above what the pool gives reverts') }
 try {
-  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 0, 1, 300, keeper, 0], stateOverride: overrides(300, usdc(25)) })
+  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [fake, usdc(25), 86_400, 1, 300, keeper, 0], stateOverride: overrides(300, usdc(25)) })
   check(false, 'a fake index should be refused')
 } catch { check(true, 'createPlan refuses an address that is not a Bankr index') }
 // A fresh contract (no plan 1) and an approval that covers the 30 buys' budget.
 const approve30 = [{ address: X, code }, { address: BANKR.usdc, stateDiff: [{ slot: allowanceSlot, value: word(usdc(25 * 30)) }] }]
-const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, 30, 300, keeper, 0], stateOverride: approve30 })
+const real = await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 30, 300, keeper, 0], stateOverride: approve30 })
 check(real.result === 1n, 'createPlan accepts a real index with an approval for its 30 buys (plan id 1)')
 try {
-  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 0, 31, 300, keeper, 0], stateOverride: approve30 })
+  await client.simulateContract({ account: user, address: X, abi: RECURRING_ABI, functionName: 'createPlan', args: [index, usdc(25), 86_400, 31, 300, keeper, 0], stateOverride: approve30 })
   check(false, 'a plan bigger than the approval should be refused')
 } catch (e) { check(/NotApproved|reverted/.test((e as Error).message), 'createPlan refuses a budget above the approval (NotApproved)') }
 

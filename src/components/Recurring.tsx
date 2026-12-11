@@ -132,6 +132,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
             {amt > 0n && !tooSmall && !tooBig && (
               <>
                 <KV k="You buy">{units(amt, 6)} USDC of {d.symbol}, {f.label.toLowerCase()}</KV>
+                <KV k="Starts">now: the first buy right away, then every {per(freq)} from this moment</KV>
                 <KV k="For">{buys} buys (about a year), or until you cancel</KV>
                 <KV k="Price guard">at most {bps(cap)} above NAV per buy</KV>
                 <KV k="How">Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</KV>
@@ -176,11 +177,6 @@ function planIdFrom(r: Done, rb: Address): bigint {
 type Ctx = { tx: ReturnType<typeof useTx>; rb: Address; address: Address }
 type Setup = {
   index: Address; symbol: string; amount: bigint; freq: Frequency; cap: number
-  /**
-   * When the first period starts (unix seconds; now when absent or past). Read when the step runs, not when the steps
-   * are built, so an edit starts after whatever the old plan bought up to the moment it was stopped.
-   */
-  start?: () => Promise<number | undefined>
   /** Add a "First buy now" step from the user's own wallet. */
   firstBuy: boolean
 }
@@ -200,8 +196,6 @@ function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
   const f = FREQUENCIES[s.freq]
   const a = s.amount
   const buys = DEFAULT_BUYS[s.freq]
-  const begin = async () => { const now = nowSec(); const t = await s.start?.(); return t && t > now ? t : now }
-  const later = (t: number) => (t > nowSec() + 60 ? `, starting ${when(t)}` : '')
   const budget = a * BigInt(buys)
   const saved = { id: 0n }
   return Promise.resolve([
@@ -224,15 +218,14 @@ function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
       id: 'create', title: `Set up ${units(a, 6)} USDC ${f.label.toLowerCase()}`, pending: 'Saving the plan',
       why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${s.symbol} ${f.label.toLowerCase()}, ${buys} buys, at most ${bps(s.cap)} above NAV per buy. Cancel any time.`,
       run: async (phase) => {
-        const start = await begin()
-        const r = await c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'createPlan', args: [s.index, a, f.seconds, start, buys, s.cap, RELAY!, KEEPER_FEE] }, phase)
+        const r = await c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'createPlan', args: [s.index, a, f.seconds, buys, s.cap, RELAY!, KEEPER_FEE] }, phase)
         saved.id = planIdFrom(r, c.rb)
         return r
       },
     },
     {
       id: 'register', title: 'Turn on automatic buys', pending: 'Saving',
-      why: `Asks Inphinity's keeper to run this plan every ${per(s.freq)}${later(nowSec())}. No wallet step.`,
+      why: `Asks Inphinity's keeper to run this plan every ${per(s.freq)}, counted from now. No wallet step.`,
       run: async (phase) => { phase('confirming'); await register({ plan: saved.id.toString() }); return NO_HASH },
     },
     ...(s.firstBuy ? [{
@@ -276,17 +269,12 @@ async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolea
 
 /**
  * Edit = stop the old plan, then set up the new one with the same index and cost cap. Cancelling first means the
- * 5-plan limit never blocks an edit. The new plan starts after the old one's last buy, read when the new plan is
- * saved (after the stop), so a period is never bought twice even if the keeper bought a moment ago.
+ * 5-plan limit never blocks an edit. Like every plan, the new one starts the moment it is saved (Ramit, 12 Dec), so
+ * its first buy runs within 15 minutes even if the old plan already bought this period; the edit form says so.
  */
 async function editSteps(c: Ctx, r: Row, symbol: string, amount: bigint, freq: Frequency): Promise<StepDef[]> {
   const stop = await cancelSteps(c, r, symbol, false, `Stop the current ${symbol} plan`)
-  const client = c.tx.client!
-  const nextFree = async (): Promise<number> => {
-    const v = await client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plans', args: [r.id!] })
-    return v.start + v.nextWindow * v.period
-  }
-  const start = await setupSteps(c, { index: r.index, symbol, amount, freq, cap: r.maxCostBps, start: nextFree, firstBuy: false })
+  const start = await setupSteps(c, { index: r.index, symbol, amount, freq, cap: r.maxCostBps, firstBuy: false })
   return [...stop, ...start]
 }
 
@@ -444,7 +432,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
         {editBad && <div className="hint bad">Between 5 and 10,000 USDC per buy.</div>}
         <div className="note">
           Saving stops this plan and sets up the new one (cancel, approve, then save), same index and price guard.
-          It starts after this plan's last buy, so no period buys twice. {KEPT}
+          The new plan starts when you save it: its first buy runs within 15 minutes{r.next === 'now' ? '' : ', even though this plan already bought this period'}. {KEPT}
         </div>
         <button className="btn solid" data-testid="recurring-edit-save" disabled={flow.busy || editBad || editAmt === 0n || unchanged}
           onClick={() => saveEdit(r, editAmt, editing.freq)}>
@@ -454,7 +442,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     )
     const history = opened && (
       <div className="rec-hist" data-testid="recurring-history">
-        {timeline.length === 0 && <div className="muted">No buys yet. The first runs at the start of the next period, within 15 minutes.</div>}
+        {timeline.length === 0 && <div className="muted">No buys yet. The first runs within 15 minutes of setting up the plan.</div>}
         {timeline.map((e) => (
           <div key={`${e.kind}-${e.at}`}>
             <span className="mono">{when(e.at)}</span>{' '}
