@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Attribution } from 'ox/erc8021'
-import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useSendCalls, type Connector } from 'wagmi'
+import { useConfig, usePublicClient, useWriteContract, useSendTransaction, useAccount, useSwitchChain, useSendCalls, useCapabilities, type Connector } from 'wagmi'
 import { waitForCallsStatus } from 'wagmi/actions'
 import { concat, encodeFunctionData, erc20Abi, type Abi, type Address, type Hex, type Log } from 'viem'
 import { appChain } from '../config'
 import { BANKR, permit2Abi } from './bankr'
 import { friendlyError, type ErrorContext } from './errors'
-import { approvalsNeeded, PERMIT2_LIFETIME, withGasBuffer } from './funding'
+import { approvalsNeeded, batchRefused, canBatch, carriesSuffix, PERMIT2_LIFETIME, withGasBuffer } from './funding'
 import { createTxLock, IDLE, type TxPhase } from './txlock'
 import { failureReason, track, type EventName, type Props } from './analytics'
 import { activityKind, reportActivity } from './activity'
@@ -21,6 +21,12 @@ export const BUILDER_SUFFIX: Hex | undefined = (() => {
   const code = import.meta.env.VITE_BUILDER_CODE?.trim()
   return code ? Attribution.toDataSuffix({ codes: [code] }) : undefined
 })()
+
+/**
+ * Wallets (connector + address) that refused a batch with our Builder Code required, or sent one without it, in this
+ * page session (DECISIONS §56). They get plain transactions from then on.
+ */
+const noSuffixBatches = new Set<string>()
 
 // ── WalletConnect relay after the page was in the background (DECISIONS §41) ────────────────────────────────────────
 let wcConnector: Connector | undefined
@@ -60,12 +66,14 @@ export function useTx() {
   const { writeContractAsync } = useWriteContract()
   const { sendTransactionAsync } = useSendTransaction()
   const { sendCallsAsync } = useSendCalls()
-  const { address, chainId } = useAccount()
+  const { address, chainId, connector } = useAccount()
+  const capabilities = useCapabilities({ account: address, query: { enabled: !!address } })
   const { switchChainAsync } = useSwitchChain()
-  // Batching (EIP-5792) is off for now (DECISIONS §40): wallets that don't support the `dataSuffix` capability, MetaMask
-  // among them, dropped the Builder Code from batches, and size a batch's gas themselves. Every flow sends plain
-  // transactions, each with the code at the end of its calldata and an app-set gas limit. `writeBatch` stays for later.
-  const batching = false as boolean
+  // Batching (EIP-5792) comes back with the Builder Code *required* (DECISIONS §56, revising §40): `dataSuffix` is sent
+  // without `optional`, so a wallet that can't append it must refuse the batch instead of dropping the code (Base
+  // Builder Codes docs). Only for wallets that say they can batch atomically now, and not for one that refused before.
+  const walletKey = `${connector?.id ?? ''}:${address ?? ''}`
+  const batching = !!BUILDER_SUFFIX && canBatch(capabilities.data, appChain.id) && !noSuffixBatches.has(walletKey)
 
   async function onBase(phase: Phase) {
     if (!client || !address) throw new Error('Connect your wallet first.')
@@ -111,22 +119,46 @@ export function useTx() {
   /**
    * Several calls as one atomic EIP-5792 batch (one wallet prompt). Not simulated here: later calls depend on the
    * approvals earlier in the batch, and the wallet simulates the whole batch itself. The Builder Code goes in the
-   * `dataSuffix` capability, which the wallet appends to the batch's own calldata (Base Builder Codes docs).
+   * `dataSuffix` capability **without `optional`** (DECISIONS §56): a wallet that can't append it refuses the batch,
+   * and the same calls then go as plain transactions (each simulated, with our gas limit and the code at the end), so
+   * no trade leaves without attribution. A wallet that accepted the batch but sent it without the code is noted and
+   * gets plain transactions next time.
    */
   async function writeBatch(calls: Raw[], phase: Phase): Promise<Done> {
     await onBase(phase)
     phase('wallet')
-    const { id } = await sendCallsAsync({
-      calls: calls.map((c) => ({ to: c.to, data: c.data, value: c.value })),
-      chainId: appChain.id,
-      forceAtomic: true,
-      capabilities: BUILDER_SUFFIX ? { dataSuffix: { value: BUILDER_SUFFIX, optional: true } } : undefined,
-    })
+    let id: string
+    try {
+      ({ id } = await sendCallsAsync({
+        calls: calls.map((c) => ({ to: c.to, data: c.data, value: c.value })),
+        chainId: appChain.id,
+        forceAtomic: true,
+        capabilities: BUILDER_SUFFIX ? { dataSuffix: { value: BUILDER_SUFFIX } } : undefined,
+      }))
+    } catch (e) {
+      if (!batchRefused(e)) throw e
+      noSuffixBatches.add(walletKey)
+      track('batch_suffix_refused', { connector: connector?.name ?? 'unknown' })
+      toast.info('Your wallet can\'t batch these with our attribution, so they go one at a time.', { duration: 6000 })
+      const done: Done[] = []
+      for (const c of calls) done.push(await writeRaw(c, phase))
+      return { hash: done[done.length - 1].hash, logs: done.flatMap((d) => d.logs) }
+    }
     phase('confirming')
     const res = await waitForCallsStatus(config, { id, timeout: 180_000 })
     const receipts = res.receipts ?? []
     if (res.status !== 'success' || receipts.some((r) => r.status !== 'success')) throw new Error('The batch reverted onchain.')
-    return { hash: receipts[receipts.length - 1]?.transactionHash ?? (id as Hex), logs: receipts.flatMap((r) => r.logs as unknown as Log[]) }
+    const hash = receipts[receipts.length - 1]?.transactionHash ?? (id as Hex)
+    // Did the code make it onchain? The transaction's input carries it at the end (EOA) or inside the user operation.
+    if (BUILDER_SUFFIX && receipts.length) {
+      void client!.getTransaction({ hash }).then((t) => {
+        if (!carriesSuffix(t.input, BUILDER_SUFFIX)) {
+          noSuffixBatches.add(walletKey)
+          track('batch_suffix_missing', { connector: connector?.name ?? 'unknown' })
+        }
+      }).catch(() => undefined)
+    }
+    return { hash, logs: receipts.flatMap((r) => r.logs as unknown as Log[]) }
   }
 
   /**

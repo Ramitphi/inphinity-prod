@@ -139,6 +139,30 @@ export function canBatch(capabilities: unknown, chainId: number): boolean {
   return c?.atomic?.status === 'supported' || c?.atomicBatch?.supported === true
 }
 
+/**
+ * EIP-5792 error codes that mean "this wallet can't run this batch" rather than "the user said no" (DECISIONS §56):
+ * 5700 a required capability (our `dataSuffix`) isn't supported, 5710 chain not supported, 5740 batch too large,
+ * 5750 atomic batch not ready, 4200 / -32601 `wallet_sendCalls` isn't supported at all.
+ */
+const BATCH_REFUSED = new Set([5700, 5710, 5740, 5750, 4200, -32601])
+
+/**
+ * True when a `wallet_sendCalls` error means the wallet refused the batch itself (so the same calls can go as plain
+ * transactions), not that the user rejected it (4001) or the calls would fail. Walks the error's `cause` chain.
+ */
+export function batchRefused(e: unknown): boolean {
+  for (let x = e as { code?: unknown; cause?: unknown; message?: unknown } | undefined, i = 0; x && i < 8; x = x.cause as typeof x, i++) {
+    const code = typeof x.code === 'number' ? x.code : undefined
+    if (code === 4001) return false
+    if (code !== undefined && BATCH_REFUSED.has(code)) return true
+    if (code === -32602 && typeof x.message === 'string' && /capabilit|datasuffix/i.test(x.message)) return true
+  }
+  return false
+}
+
+/** True when `input` carries `suffix` (our Builder Code) anywhere: at the end of a transaction, or inside a user operation. */
+export const carriesSuffix = (input: string, suffix: string) => input.toLowerCase().includes(suffix.toLowerCase().replace(/^0x/, ''))
+
 // ── Receipts ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Sum of `token` transferred to `to` in `logs` (what a trade paid out). */
 export function received(logs: readonly Log[], token: Address, to: Address): bigint {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { encodeAbiParameters, pad, toEventSelector, type Address, type Log } from 'viem'
 import {
-  approvalsNeeded, canBatch, COINBASE_BUY_USDC_URL, ethNeeded, GAS_BUFFER_PCT, withGasBuffer, ethText, fundingNeeds, gasUnits, onrampUrl, received,
+  approvalsNeeded, batchRefused, canBatch, carriesSuffix, COINBASE_BUY_USDC_URL, ethNeeded, GAS_BUFFER_PCT, withGasBuffer, ethText, fundingNeeds, gasUnits, onrampUrl, received,
   SHARE_ORIGIN, shareIntent, shareLink, shareText,
 } from './funding'
 
@@ -133,3 +133,28 @@ describe('share', () => {
     expect(f.searchParams.getAll('embeds[]')).toEqual(['https://a.b/c'])
   })
 })
+
+describe('batchRefused (DECISIONS §56)', () => {
+  test('the wallet refusing the batch itself: falls back to plain transactions', () => {
+    expect(batchRefused({ code: 5700, message: 'Unsupported non-optional capability: dataSuffix' })).toBe(true)
+    expect(batchRefused({ message: 'wrapped', cause: { code: 4200 } })).toBe(true)
+    expect(batchRefused({ cause: { cause: { code: -32601 } } })).toBe(true)
+    expect(batchRefused({ code: -32602, message: 'Invalid capabilities: dataSuffix' })).toBe(true)
+  })
+  test('the user saying no, or anything else: no fallback', () => {
+    expect(batchRefused({ code: 4001, cause: { code: 5700 } })).toBe(false)
+    expect(batchRefused({ code: -32602, message: 'invalid address' })).toBe(false)
+    expect(batchRefused(new Error('execution reverted'))).toBe(false)
+    expect(batchRefused(undefined)).toBe(false)
+  })
+})
+
+describe('carriesSuffix', () => {
+  const suffix = '0x62635f633876627963696b0b0080218021802180218021802180218021'
+  test('finds the code at the end of a transaction or inside a user operation', () => {
+    expect(carriesSuffix(`0xa9059cbb${'00'.repeat(64)}${suffix.slice(2)}`, suffix)).toBe(true)
+    expect(carriesSuffix(`0x765e827f${'00'.repeat(32)}${suffix.slice(2).toUpperCase()}${'00'.repeat(40)}`, suffix)).toBe(true)
+    expect(carriesSuffix(`0xa9059cbb${'00'.repeat(64)}`, suffix)).toBe(false)
+  })
+})
+
