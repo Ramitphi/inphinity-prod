@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1330" height="932" viewBox="0 0 1330 932">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a0a0a"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c1121f"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="12" y="12" width="1306" height="908" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+<text x="40" y="64" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#0a0a0a">Today: a buy in MetaMask</text>
+<text x="40" y="98" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#5f5f5f">exact-amount approvals, used up by each trade, so up to 3 pop-ups every time</text>
+<rect x="165.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="245.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">You</text>
+<text x="245.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(MetaMask)</text>
+<line x1="245.0" y1="204" x2="245.0" y2="810" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="355.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="435.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Inphinity</text>
+<line x1="435.0" y1="204" x2="435.0" y2="810" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="625.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">USDC</text>
+<line x1="625.0" y1="204" x2="625.0" y2="810" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="735.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="815.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Permit2</text>
+<line x1="815.0" y1="204" x2="815.0" y2="810" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="925.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1005.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Uniswap</text>
+<text x="1005.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Router</text>
+<line x1="1005.0" y1="204" x2="1005.0" y2="810" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="1115.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1195.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Index pool</text>
+<line x1="1195.0" y1="204" x2="1195.0" y2="810" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="40" y="182" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#5f5f5f">POP-UP</text>
+<rect x="26" y="230" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="249" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#1 tx</text>
+<line x1="435.0" y1="244" x2="255.0" y2="244" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="227" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">asks: approve exactly 25 USDC to Permit2</text>
+<circle cx="435.0" cy="244" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+<line x1="245.0" y1="308" x2="615.0" y2="308" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="291" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">USDC.approve(Permit2, 25)</text>
+<circle cx="245.0" cy="308" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">2</text>
+<rect x="26" y="358" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="377" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#2 tx</text>
+<line x1="435.0" y1="372" x2="255.0" y2="372" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="355" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">asks: let the router use 25 USDC for 30 min</text>
+<circle cx="435.0" cy="372" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">3</text>
+<line x1="245.0" y1="436" x2="805.0" y2="436" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="419" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">Permit2.approve(router, 25, +30 min)</text>
+<circle cx="245.0" cy="436" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="440" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">4</text>
+<rect x="26" y="486" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="505" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#3 tx</text>
+<line x1="435.0" y1="500" x2="255.0" y2="500" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="483" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">asks: buy, Builder Code at the end</text>
+<circle cx="435.0" cy="500" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="504" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">5</text>
+<line x1="245.0" y1="564" x2="995.0" y2="564" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="547" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">router.execute(swap) + bc_c8vbycik</text>
+<circle cx="245.0" cy="564" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="568" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">6</text>
+<line x1="1005.0" y1="628" x2="825.0" y2="628" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="831.0" y="611" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">pulls 25 USDC from you (allowance used up)</text>
+<circle cx="1005.0" cy="628" r="11" fill="#0a0a0a"/>
+<text x="1005.0" y="632" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">7</text>
+<line x1="1005.0" y1="692" x2="1185.0" y2="692" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="1021.0" y="675" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">USDC in, index tokens out</text>
+<circle cx="1005.0" cy="692" r="11" fill="#0a0a0a"/>
+<text x="1005.0" y="696" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">8</text>
+<line x1="1195.0" y1="756" x2="255.0" y2="756" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="739" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">index tokens land in your wallet</text>
+<circle cx="1195.0" cy="756" r="11" fill="#0a0a0a"/>
+<text x="1195.0" y="760" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">9</text>
+<text x="40" y="850" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0a0a0a">Up to 3 pop-ups, again on the next trade.</text>
+<text x="40" y="876" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="400" fill="#0a0a0a">Skips a step when an approval is already in place (you: 2, from an old Uniswap approval).</text>
+</svg>

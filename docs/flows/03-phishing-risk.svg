@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1330" height="868" viewBox="0 0 1330 868">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a0a0a"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c1121f"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="12" y="12" width="1306" height="844" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+<text x="40" y="64" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#0a0a0a">The risk: a phishing site uses the same router</text>
+<text x="40" y="98" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#5f5f5f">why &quot;approve once&quot; is opt-in, capped and revocable</text>
+<rect x="165.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="245.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">You</text>
+<text x="245.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(MetaMask)</text>
+<line x1="245.0" y1="204" x2="245.0" y2="746" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="355.0" y="150" width="160" height="54" fill="#c1121f" stroke="#c1121f" stroke-width="2"/>
+<text x="435.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Phishing site</text>
+<line x1="435.0" y1="204" x2="435.0" y2="746" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="625.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">USDC</text>
+<line x1="625.0" y1="204" x2="625.0" y2="746" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="735.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="815.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Permit2</text>
+<line x1="815.0" y1="204" x2="815.0" y2="746" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="925.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1005.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Uniswap</text>
+<text x="1005.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Router</text>
+<line x1="1005.0" y1="204" x2="1005.0" y2="746" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="1115.0" y="150" width="160" height="54" fill="#c1121f" stroke="#c1121f" stroke-width="2"/>
+<text x="1195.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Attacker</text>
+<line x1="1195.0" y1="204" x2="1195.0" y2="746" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="40" y="182" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#5f5f5f">POP-UP</text>
+<rect x="30" y="224" width="1270" height="30" fill="#f2f2f2"/>
+<text x="44" y="244" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">ALLOWANCE ALREADY IN PLACE (CAP $200, 30 DAYS)</text>
+<rect x="26" y="294" width="124" height="28" rx="0" fill="#c1121f"/>
+<text x="88" y="313" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#1 tx</text>
+<line x1="435.0" y1="308" x2="255.0" y2="308" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="261.0" y="291" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">&quot;Claim your airdrop&quot; (really router.execute)</text>
+<circle cx="435.0" cy="308" r="11" fill="#c1121f"/>
+<text x="435.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+<line x1="245.0" y1="372" x2="995.0" y2="372" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="261.0" y="355" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">you confirm: one click, no approval step first</text>
+<circle cx="245.0" cy="372" r="11" fill="#c1121f"/>
+<text x="245.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">2</text>
+<line x1="1005.0" y1="436" x2="825.0" y2="436" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="831.0" y="419" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">pulls your USDC under the standing allowance</text>
+<circle cx="1005.0" cy="436" r="11" fill="#c1121f"/>
+<text x="1005.0" y="440" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">3</text>
+<line x1="1005.0" y1="500" x2="1185.0" y2="500" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="1294" y="483" text-anchor="end" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">sends it to the attacker (up to the cap)</text>
+<circle cx="1005.0" cy="500" r="11" fill="#c1121f"/>
+<text x="1005.0" y="504" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">4</text>
+<rect x="30" y="544" width="1270" height="30" fill="#f2f2f2"/>
+<text x="44" y="564" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">WHAT STILL PROTECTS YOU</text>
+<text x="265.0" y="633" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">MetaMask simulates it: &quot;You send 200 USDC&quot;, Blockaid warns</text>
+<circle cx="245.0" cy="628" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="632" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">5</text>
+<text x="835.0" y="697" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">cap limits the loss; expiry or Revoke ends it</text>
+<circle cx="815.0" cy="692" r="11" fill="#0a0a0a"/>
+<text x="815.0" y="696" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">6</text>
+<text x="40" y="786" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#c1121f">Only works if you confirm a transaction on that site.</text>
+<text x="40" y="812" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="400" fill="#0a0a0a">With an unlimited USDC approval to Permit2, a fake &quot;sign message&quot; can do the same: that risk exists anyway.</text>
+</svg>

@@ -1,0 +1,157 @@
+"""Transaction-flow diagrams in the house style (docs/TRANSACTION_FLOWS.md, AGENTS.md): white page, black lanes and
+arrows, red for risk. Each step is one numbered arrow with a one-line label; wallet pop-ups are marked on the left.
+
+Usage: python3 scripts/flows.py docs/flows   (writes one SVG per entry in FLOWS)"""
+import html, os, sys
+
+INK, PAPER, RED, MUTED, WASH = '#0a0a0a', '#ffffff', '#c1121f', '#5f5f5f', '#f2f2f2'
+FONT = "'Space Grotesk', 'Helvetica Neue', Arial, sans-serif"
+MONO = "'JetBrains Mono', 'SFMono-Regular', Menlo, monospace"
+
+LANE_W, LEFT, TOP, ROW, HEAD = 190, 150, 150, 64, 54
+
+
+def esc(s):
+    return html.escape(s, quote=True)
+
+
+def diagram(title, subtitle, lanes, steps, footer=None):
+    """steps: dicts with from, to (lane index; equal = note on a lane), label, popup ('tx'|'sign'|None),
+    red (bool), section (str: a divider row instead of an arrow)."""
+    width = LEFT + LANE_W * len(lanes) + 40
+    rows = len(steps)
+    foot_lines = footer or []
+    height = TOP + HEAD + 30 + rows * ROW + 40 + len(foot_lines) * 26 + 30
+    x = lambda i: LEFT + LANE_W * i + LANE_W / 2
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+           f'<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{INK}"/></marker>'
+           f'<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{RED}"/></marker></defs>',
+           f'<rect width="100%" height="100%" fill="{PAPER}"/>',
+           f'<rect x="12" y="12" width="{width-24}" height="{height-24}" fill="none" stroke="{INK}" stroke-width="3"/>',
+           f'<text x="40" y="64" font-family="{FONT}" font-size="30" font-weight="700" fill="{INK}">{esc(title)}</text>',
+           f'<text x="40" y="98" font-family="{MONO}" font-size="15" fill="{MUTED}">{esc(subtitle)}</text>']
+    lane_bottom = TOP + HEAD + 30 + rows * ROW
+    for i, name in enumerate(lanes):
+        cx = x(i)
+        red = name.startswith('!')
+        label = name.lstrip('!')
+        col = RED if red else INK
+        out.append(f'<rect x="{cx-80}" y="{TOP}" width="160" height="{HEAD}" fill="{col if red else INK}" stroke="{col}" stroke-width="2"/>')
+        for k, part in enumerate(label.split('\n')):
+            out.append(f'<text x="{cx}" y="{TOP+23+k*18}" text-anchor="middle" font-family="{MONO}" font-size="13" font-weight="700" fill="{PAPER}">{esc(part)}</text>')
+        out.append(f'<line x1="{cx}" y1="{TOP+HEAD}" x2="{cx}" y2="{lane_bottom}" stroke="{col}" stroke-width="1.5" stroke-dasharray="4 5"/>')
+    out.append(f'<text x="40" y="{TOP+32}" font-family="{MONO}" font-size="12" font-weight="700" fill="{MUTED}">POP-UP</text>')
+    n = 0
+    popups = 0
+    for r, s in enumerate(steps):
+        y = TOP + HEAD + 40 + r * ROW
+        if 'section' in s:
+            out.append(f'<rect x="30" y="{y-20}" width="{width-60}" height="30" fill="{WASH}"/>')
+            out.append(f'<text x="44" y="{y}" font-family="{MONO}" font-size="13" font-weight="700" fill="{RED if s.get("red") else INK}">{esc(s["section"].upper())}</text>')
+            continue
+        n += 1
+        col = RED if s.get('red') else INK
+        a, b = s['from'], s['to']
+        if s.get('popup'):
+            popups += 1
+            kind = 'tx' if s['popup'] == 'tx' else 'sign · free'
+            out.append(f'<rect x="26" y="{y-14}" width="124" height="28" rx="0" fill="{col}"/>')
+            out.append(f'<text x="88" y="{y+5}" text-anchor="middle" font-family="{MONO}" font-size="12" font-weight="700" fill="{PAPER}">#{popups} {kind}</text>')
+        est = len(s['label']) * 8.0
+        if a == b:
+            lx, anchor = x(a) + 20, 'start'
+            ty = y + 5
+        else:
+            x1, x2 = x(a), x(b)
+            d = 10 if x2 > x1 else -10
+            out.append(f'<line x1="{x1}" y1="{y}" x2="{x2-d}" y2="{y}" stroke="{col}" stroke-width="2.5" marker-end="url(#{"r" if s.get("red") else "a"})"/>')
+            lx, anchor = min(x1, x2) + 16, 'start'
+            ty = y - 17
+        if anchor == 'start' and lx + est > width - 36:
+            lx, anchor = width - 36, 'end'
+        # White halo so lane lines don't run through the words; label sits above the arrow, clear of the number.
+        out.append(f'<text x="{lx}" y="{ty}" text-anchor="{anchor}" font-family="{FONT}" font-size="15" font-weight="500" fill="{col}" stroke="{PAPER}" stroke-width="6" paint-order="stroke" stroke-linejoin="round">{esc(s["label"])}</text>')
+        out.append(f'<circle cx="{x(a)}" cy="{y}" r="11" fill="{col}"/>')
+        out.append(f'<text x="{x(a)}" y="{y+4}" text-anchor="middle" font-family="{MONO}" font-size="11" font-weight="700" fill="{PAPER}">{n}</text>')
+    fy = lane_bottom + 40
+    for i, line in enumerate(foot_lines):
+        red = line.startswith('!')
+        out.append(f'<text x="40" y="{fy + i*26}" font-family="{FONT}" font-size="16" font-weight="{700 if i == 0 else 400}" fill="{RED if red else INK}">{esc(line.lstrip("!"))}</text>')
+    out.append('</svg>')
+    return '\n'.join(out)
+
+
+LANES = ['You\n(MetaMask)', 'Inphinity', 'USDC', 'Permit2', 'Uniswap\nRouter', 'Index pool']
+U, APP, USDC, P2, R, POOL = range(6)
+
+FLOWS = {
+ '01-today-first-buy': diagram(
+  'Today: a buy in MetaMask', 'exact-amount approvals, used up by each trade, so up to 3 pop-ups every time',
+  LANES, [
+   dict(**{'from': APP, 'to': U}, label='asks: approve exactly 25 USDC to Permit2', popup='tx'),
+   dict(**{'from': U, 'to': USDC}, label='USDC.approve(Permit2, 25)'),
+   dict(**{'from': APP, 'to': U}, label='asks: let the router use 25 USDC for 30 min', popup='tx'),
+   dict(**{'from': U, 'to': P2}, label='Permit2.approve(router, 25, +30 min)'),
+   dict(**{'from': APP, 'to': U}, label='asks: buy, Builder Code at the end', popup='tx'),
+   dict(**{'from': U, 'to': R}, label='router.execute(swap) + bc_c8vbycik'),
+   dict(**{'from': R, 'to': P2}, label='pulls 25 USDC from you (allowance used up)'),
+   dict(**{'from': R, 'to': POOL}, label='USDC in, index tokens out'),
+   dict(**{'from': POOL, 'to': U}, label='index tokens land in your wallet'),
+  ], ['Up to 3 pop-ups, again on the next trade.', 'Skips a step when an approval is already in place (you: 2, from an old Uniswap approval).']),
+
+ '02-approve-once': diagram(
+  'Approve once (opt-in, capped, 30 days)', 'set up once, then every trade is a single pop-up',
+  LANES, [
+   dict(section='Setup, once'),
+   dict(**{'from': APP, 'to': U}, label='asks: approve USDC to Permit2 (skipped if done on Uniswap)', popup='tx'),
+   dict(**{'from': U, 'to': USDC}, label='USDC.approve(Permit2, unlimited)'),
+   dict(**{'from': APP, 'to': U}, label='asks: sign "router may use up to $200 for 30 days"', popup='sign'),
+   dict(section='Every trade for 30 days'),
+   dict(**{'from': APP, 'to': U}, label='asks: buy (first time carries the signature inside)', popup='tx'),
+   dict(**{'from': U, 'to': R}, label='router.execute(swap) + bc_c8vbycik'),
+   dict(**{'from': R, 'to': P2}, label='pulls USDC within the $200 cap'),
+   dict(**{'from': POOL, 'to': U}, label='index tokens land in your wallet'),
+  ], ['1 pop-up per trade after setup. Builder Code on every trade (a plain transaction we build).', 'Revoke any time from Portfolio: one transaction sets the router allowance to 0.']),
+
+ '03-phishing-risk': diagram(
+  'The risk: a phishing site uses the same router', 'why "approve once" is opt-in, capped and revocable',
+  ['You\n(MetaMask)', '!Phishing site', 'USDC', 'Permit2', 'Uniswap\nRouter', '!Attacker'], [
+   dict(section='Allowance already in place (cap $200, 30 days)'),
+   dict(**{'from': 1, 'to': U}, label='"Claim your airdrop" (really router.execute)', popup='tx', red=True),
+   dict(**{'from': U, 'to': R}, label='you confirm: one click, no approval step first', red=True),
+   dict(**{'from': R, 'to': P2}, label='pulls your USDC under the standing allowance', red=True),
+   dict(**{'from': R, 'to': 5}, label='sends it to the attacker (up to the cap)', red=True),
+   dict(section='What still protects you'),
+   dict(**{'from': U, 'to': U}, label='MetaMask simulates it: "You send 200 USDC", Blockaid warns'),
+   dict(**{'from': P2, 'to': P2}, label='cap limits the loss; expiry or Revoke ends it'),
+  ], ['!Only works if you confirm a transaction on that site.', 'With an unlimited USDC approval to Permit2, a fake "sign message" can do the same: that risk exists anyway.']),
+
+ '04-signature-per-trade': diagram(
+  'Signature per trade (safer default)', 'no allowance left standing between trades: 2 pop-ups per trade',
+  LANES, [
+   dict(**{'from': APP, 'to': U}, label='asks: sign "router may use exactly 25 USDC, 30 min"', popup='sign'),
+   dict(**{'from': APP, 'to': U}, label='asks: buy, the signature travels inside', popup='tx'),
+   dict(**{'from': U, 'to': R}, label='router.execute(permit + swap) + bc_c8vbycik'),
+   dict(**{'from': R, 'to': P2}, label='uses the signature, pulls exactly 25 USDC'),
+   dict(**{'from': POOL, 'to': U}, label='index tokens land in your wallet'),
+  ], ['2 pop-ups per trade (1 free signature + 1 transaction), nothing left to misuse.', 'Needs USDC approved to Permit2 once (skipped if done before, e.g. on Uniswap).']),
+
+ '05-batching-and-builder-code': diagram(
+  'One-pop-up batch: who keeps the Builder Code', 'wallet_sendCalls with dataSuffix required (tested 11 Dec)',
+  ['Inphinity', 'You\n(MetaMask)', '!MetaMask\nrefuses', 'Base app /\nSmart Wallet', 'Base\n(attribution)'], [
+   dict(section='MetaMask'),
+   dict(**{'from': 0, 'to': 1}, label='wallet_sendCalls(approve, swap) + dataSuffix required'),
+   dict(**{'from': 1, 'to': 2}, label='error 5700: unsupported capability, nothing sent', red=True),
+   dict(**{'from': 1, 'to': 1}, label='so MetaMask stays on plain transactions (code kept)'),
+   dict(section='Coinbase Smart Wallet / Base app (to test)'),
+   dict(**{'from': 0, 'to': 3}, label='wallet_sendCalls(...) + dataSuffix required', popup='tx'),
+   dict(**{'from': 3, 'to': 4}, label='code inside the user operation: counted'),
+  ], ['MetaMask only accepts auxiliaryFunds as a required capability (MetaMask/core source).', '!With dataSuffix optional, MetaMask silently dropped the code (28 Nov).']),
+}
+
+if __name__ == '__main__':
+    out = sys.argv[1]
+    os.makedirs(out, exist_ok=True)
+    for name, svg in FLOWS.items():
+        open(os.path.join(out, f'{name}.svg'), 'w').write(svg)
+    print('\n'.join(FLOWS))
