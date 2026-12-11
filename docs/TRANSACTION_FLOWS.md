@@ -164,3 +164,18 @@ Base counts a trade only if `bc_c8vbycik` is the very last bytes of what the wal
 
 **For smart accounts the wallet has to add the code. With Privy, embedded-wallet trades must go through Privy's own
 send function, not wagmi.**
+
+## 10. MetaMask connected through Privy
+
+![MetaMask through Privy](flows/10-metamask-through-privy.svg)
+
+1. The app starts the buy through Privy's wallet object (or through wagmi with Privy's adapter).
+2. Privy passes the request on to MetaMask as it is; Privy holds no key for an external wallet.
+3. You confirm in MetaMask, as today (pop-up, transaction).
+4. MetaMask sends a plain `router.execute` with `bc_c8vbycik` at the end.
+5. The code is the last bytes, so Base counts it.
+6. Unchanged: MetaMask still refuses a batch carrying the code (5700), and you pay the gas.
+7. Unchanged: Privy's smart accounts and gas sponsorship are for its email (embedded) wallets only.
+
+**Privy only connects MetaMask: same pop-ups, same gas, same plain route as today.** Unconfirmed: whether Privy's
+Builder Code plugin also adds the code for external wallets; check before adding ours so it isn't added twice.

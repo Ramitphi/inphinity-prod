@@ -218,6 +218,20 @@ FLOWS = {
    dict(**{'from': 2, 'to': 2}, label='smart account wraps it in execute(...)', red=True),
    dict(**{'from': 2, 'to': 3}, label='code not last: not counted', red=True),
   ], ['Plugin = a setting in PrivyProvider; Privy appends the code to everything its wallet sends.', '!So for smart accounts the wallet must add it: use Privy\'s own send function, not wagmi.']),
+
+ '10-metamask-through-privy': diagram(
+  'MetaMask connected through Privy', 'Privy starts the request; MetaMask still signs, pays gas and shows the pop-up',
+  ['Inphinity', 'Privy\n(connection)', 'MetaMask', 'Uniswap\nRouter', 'Base\n(attribution)'], [
+   dict(section='A buy with MetaMask, logged in through Privy\'s window'),
+   dict(**{'from': 0, 'to': 1}, label='send via Privy\'s wallet object (or wagmi)'),
+   dict(**{'from': 1, 'to': 2}, label='passes it on as is: Privy has no key'),
+   dict(**{'from': 2, 'to': 2}, label='you confirm in MetaMask, as today', popup='tx'),
+   dict(**{'from': 2, 'to': 3}, label='plain router.execute + bc_c8vbycik'),
+   dict(**{'from': 3, 'to': 4}, label='code is last: counted'),
+   dict(section='What Privy cannot change for MetaMask', red=True),
+   dict(**{'from': 2, 'to': 2}, label='no batch with the code (5700), you pay gas', red=True),
+   dict(**{'from': 1, 'to': 1}, label='Privy smart accounts: email wallets only', red=True),
+  ], ['Privy only connects MetaMask: same pop-ups, same gas, same plain route as today.', '!Unconfirmed: whether Privy\'s plugin also adds the code here; check first so it isn\'t added twice.']),
 }
 
 if __name__ == '__main__':
