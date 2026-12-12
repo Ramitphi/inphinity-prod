@@ -2172,8 +2172,10 @@ No critical or high findings. What we measured and changed:
 a cap below the index fee is still accepted (the app always sets fee + 1.5%); no pause (by design, runbook below).
 The hosted QuillShield scan was not run.
 
-**If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: unset
-`RECURRING_KEEPER_KEY` in Vercel (the cron then only does dry runs); (2) hide the feature: unset
+**If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: the relay owner calls
+`KeeperRelay.setOperator(<keeper>, false)`, which works from the next block (corrected 12 Dec: unsetting
+`RECURRING_KEEPER_KEY` in Vercel only affects new deployments, so running ones keep sending), then remove the key
+from Vercel and redeploy; (2) hide the feature: unset
 `VITE_RECURRING_ADDRESS` / clear `RECURRING_BUY` and redeploy the app; (3) tell users, with steps: approval plans,
 cancel in Portfolio or set the USDC approval to the contract to 0 (any revoke tool); spend permissions, revoke in the
 wallet's settings or with Portfolio's Cancel; (4) after the executor window anyone can still trigger due
@@ -2498,6 +2500,22 @@ simulates fine. Its retry asked for the same real swap again.
   "first buy within ~15 min" until it happens.
 - Vercel runs scheduled jobs only on Production. To test on staging, Ramit calls staging's `/api/cron/recurring` by
   hand, with `CRON_SECRET` and `RECURRING_KEEPER_KEY` scoped to the `staging` branch for the test.
+
+**Update, 12 Dec: security review of the live system** (asked by Ramit; full report in
+`docs/security/2026-12-12-recurring-buys-review.md`).
+- **Method:** three independent reviews (onchain, server and keeper, app) with PoCs. 11 onchain PoCs are now in
+  `contracts/test/attack/LiveAttack.t.sol`.
+- **Result:** no way found for anyone, including every key we hold together, to take USDC approved to RecurringBuy.
+  The catastrophic path is control of the website (Vercel, GitHub, DNS, npm), which can ask new visitors to approve
+  an attacker.
+- **Found:**
+  - the kill switch in this runbook didn't work (corrected above);
+  - the keeper key sat in staging deployments next to a leaked `CRON_SECRET`;
+  - one fee plan can stall the keeper for an index;
+  - the keeper fails open without the database;
+  - an app approval bug closes plans once ended plans hold leftovers;
+  - registration spam, the spender-address override, keeper ETH drain, trust in Bankr's NAV, and compliance gaps.
+- **Fix order** is in the report. Nothing has been fixed yet; the fixes wait for Ramit.
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
