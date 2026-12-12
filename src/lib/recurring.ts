@@ -89,16 +89,17 @@ export const frequencyOf = (seconds: number): Frequency | null =>
   (Object.keys(FREQUENCIES) as Frequency[]).find((f) => FREQUENCIES[f].seconds === seconds) ?? null
 
 /**
- * The RecurringBuy (v2) deployment on Base. Null until Ramit deploys it (contracts/script/DeployRecurringBuy.s.sol); the
- * browser can override it with VITE_RECURRING_ADDRESS and the server with RECURRING_ADDRESS, for staging. v1
+ * The RecurringBuy (v2) deployment on Base: 0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b (deployed 12 Dec 2026). Kept
+ * null here until production, so it shows only where VITE_RECURRING_ADDRESS (browser) and RECURRING_ADDRESS (server)
+ * are set: staging first. v1
  * (0x15b790490547247643717a6ACbBeFab8E6F9B3aC, 0 plans) is retired.
  */
 export const RECURRING_BUY: Address | null = null
 
 /**
  * The KeeperRelay deployed with it: the executor every new plan names (DECISIONS §50, v2). Its owner adds and removes
- * the keeper keys allowed to trigger buys through it. Null until deployed; VITE_RECURRING_RELAY / RECURRING_RELAY
- * override it for staging.
+ * the keeper keys allowed to trigger buys through it: 0xf2EC0e0b1c36d4bb7A77cB9877597A0E1B4EC4E4 (12 Dec 2026).
+ * Null here until production; VITE_RECURRING_RELAY / RECURRING_RELAY set it on staging.
  */
 export const RECURRING_RELAY: Address | null = null
 

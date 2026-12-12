@@ -2453,6 +2453,18 @@ into their chosen index in their own wallet.
   after deploy, so keep `RECURRING_KEEPER_KEY` and `CRON_SECRET` scoped to Production; never switch the app to
   EIP-2612 `permit` approvals (an old permit could lower an approval later and close plans).
 
+**Update, 12 Dec: v2 deployed on Base (Ramit signed, from `phlux-admin`).** Block 69221577, 00:18 UTC.
+- RecurringBuy v2: `0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b` (tx `0x435f3627…0fff`).
+- KeeperRelay: `0xf2EC0e0b1c36d4bb7A77cB9877597A0E1B4EC4E4` (tx `0x3ef6a314…1d80`).
+- Both verified on Sourcify (`exact_match`).
+- Read back from Base:
+  - Both contracts' runtime bytecode is byte-identical to a build of PR #88's head (4eb9157).
+  - The relay's `target` is RecurringBuy and its `owner` is `0x9f90…f967` (the deployer; no pending owner).
+  - The keeper `0xde6e…9Bb6` is an operator, with 0.0054 ETH for gas.
+  - `planCount` is 0.
+- The constants in `src/lib/recurring.ts` stay `null` so the feature shows only where the Vercel variables are set
+  (staging first). They are hard-coded before production (runbook step 4).
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
