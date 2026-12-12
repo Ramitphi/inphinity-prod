@@ -24,13 +24,15 @@ Programmable Stock Markets). It started from the ETHGlobal Mumbai build
 | Page | What it does | How |
 |---|---|---|
 | **Feed** (`/feed`) | Mock-up: news on the interests you follow, each story ending in one action that respects your rules (interests, never-hold list, cap per company): buy a live index that fits, create one, or a refusal naming the rule with one-click fixes. Sample stories for now | `src/lib/mandate.ts` (plain-code weights, overlap, refusals) against live Bankr baskets; tagging via Bankr LLM Gateway decision models (`src/lib/news.ts`, `scripts/news-tag.ts`) |
-| **Landing** (`/`) and **Learn** (`/learn`) | What Inphinity is and how it works, plus guides for search; static HTML | `src/site/` written by `vite build` (DECISIONS §51) |
+| **Landing** (`/`) and **Learn** (`/learn`) | What Inphinity is and how it works, plus guides for search; static HTML in English, Spanish (`/es`), Brazilian Portuguese (`/pt-br`) and Indonesian (`/id`), plus `llms.txt` | `src/site/` written by `vite build` (DECISIONS §51, §52) |
+| **Stock and index pages** (`/tokenized-stocks`, `/stock-indexes`) | A page per tokenized stock and per live stock index, in all four languages, for search | `api/market.ts` renders `src/site/market.ts` from Bankr data, cached at the edge (DECISIONS §53) |
 | **Indexes** (`/indexes`) | Live stock-only indexes on Base (every basket token is a tokenized stock) with NAV, 24h change, volume and Strength (liquidity) | Bankr public API (`kind=stocks`) |
 | **Index** (`/index/<address>`) | Basket with target vs current weights, prices and values; fees; rebalancing; your position | Bankr API + `IndexLens` / vault reads |
 | **Buy / Sell** | USDC → index or index → USDC in one transaction | Quote with Uniswap `V4Quoter` (runs Bankr's hook), then the Universal Router `V4_SWAP` (SETTLE → SWAP_EXACT_IN_SINGLE → TAKE_ALL), with input approved through Permit2; 1% slippage floor; trades costing more than the fee + 1.5% are refused |
 | **Redeem** | Index tokens → your slice of every stock, free, works even when trading is paused | `IndexLens.previewRedeem` then `IndexVault.redeem` |
 | **Create** (`/create`) | Build an index from the eligible stocks: weights, ticker, rebalancing mode, fee, holder share, first buy (≥ $100). Presets: **Mag 7 at live market-cap weights**, Mag 7 equal, equal weights | Bankr `quote-create` (live blockers), then `build-create` (unsigned transactions), signed in your wallet. Live weights = Chainlink price on Base × shares outstanding from SEC filings (`src/lib/mag7.ts`) |
-| **Portfolio** (`/portfolio`) | Your index tokens at NAV, and USDC; cost basis, unrealised and realised P&L (average cost) | `balanceOf` + `IndexLens.navUsdE18`; P&L from `/api/pnl`, built from onchain receipts into Postgres (DECISIONS §27) |
+| **Recurring buy** (index page) | Buy a stock index daily, weekly or monthly. Every wallet the same way (MetaMask, Rabby, Coinbase Wallet, Coinbase Smart Wallet): approve USDC for the plan's buys and save it. Cancel any time from Portfolio, or revoke the approval | `contracts/RecurringBuy.sol` (no owner; NAV price floor) and `contracts/KeeperRelay.sol`, run by `/api/cron/recurring` every 15 minutes for plans made in the app (DECISIONS §50) |
+| **Portfolio** (`/portfolio`) | Your index tokens at NAV, USDC and your recurring buys; cost basis, unrealised and realised P&L (average cost) | `balanceOf` + `IndexLens.navUsdE18`; P&L from `/api/pnl`, built from onchain receipts into Postgres (DECISIONS §27) |
 | **Stocks** (`/stocks`) | The tokenized stocks an index can hold, their price source and pool depth | Bankr component registry |
 
 Every transaction carries the Inphinity **Builder Code** as an ERC-8021 suffix when `VITE_BUILDER_CODE` is set, so
@@ -79,6 +81,14 @@ bun scripts/bankr-simulate.ts
 
 Runs the app's buy, sell and redeem calldata through `eth_call` on Base mainnet from a fresh address, using state
 overrides for its balances and approvals (no key, no funds), and checks that a too-high minimum output reverts.
+
+```bash
+forge build && bun scripts/recurring-simulate.ts
+```
+
+Runs one recurring buy through `RecurringBuy` against live Base state (`eth_call` with state overrides) and checks
+its price floor and index check. The schedule, cap and spend-permission rules are in `forge test --match-contract
+RecurringBuyTest`.
 
 ```bash
 bun scripts/mag7-weights.ts

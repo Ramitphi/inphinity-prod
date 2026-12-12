@@ -1,5 +1,5 @@
 /**
- * POST /api/campaign-check[?since=YYYY-MM-DD&minUsd=N] → Gifted Stock's Partner API task for "buy an Inphinity
+ * POST /api/campaign-check[?since=YYYY-MM-DD&minUsd=N&exclude=<list>] → Gifted Stock's Partner API task for "buy an Inphinity
  * index" (server/campaign-check.ts, DECISIONS §49). 200 when the wallet has a qualifying buy through Inphinity, 400
  * with a message when not yet. With `GIFTEDSTOCK_TASK_KEY` set (the same key saved in the campaign task), every call
  * must carry a valid signature; anything else gets 401, which Gifted Stock shows as "the API did not answer", never
@@ -9,7 +9,7 @@
  */
 import { waitUntil } from '@vercel/functions'
 import { db } from '../server/db.js'
-import { checkParams, inphinityBuy, notYetMessage, signedByGiftedStock, walletOf } from '../server/campaign-check.js'
+import { checkParams, inphinityBuy, NOT_ELIGIBLE_MESSAGE, notYetMessage, signedByGiftedStock, walletOf } from '../server/campaign-check.js'
 import { maybeSync } from '../server/sync.js'
 import { createLimiter, tooMany } from '../src/lib/ratelimit.js'
 import type { Sql } from '../server/db.js'
@@ -37,6 +37,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   try { body = JSON.parse(raw) } catch { return answer(400, { message: 'Send the wallet as accounts.wallet.' }) }
   const wallet = walletOf(body)
   if (!wallet) return answer(400, { message: 'Send the wallet as accounts.wallet.' })
+  // An earlier campaign's winners can't take part (the task URL's ?exclude=): answered before any database work.
+  if (params.excluded.has(wallet)) return answer(400, { message: NOT_ELIGIBLE_MESSAGE })
   try {
     const sql = deps.sql()
     let usd = await inphinityBuy(sql, wallet, params)

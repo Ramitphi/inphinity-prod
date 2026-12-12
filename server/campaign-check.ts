@@ -10,6 +10,7 @@
  * The wallet is the one that received the index shares (from Transfer logs), so smart wallets count correctly.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { campaignRule } from './campaign-lists.js'
 import type { Sql } from './db.js'
 
 /** How long a signed call stays valid, in seconds (replays after this are refused). */
@@ -24,11 +25,13 @@ export function signedByGiftedStock(key: string, timestamp: string | null, signa
   return want.length === got.length && timingSafeEqual(want, got)
 }
 
-export type CheckParams = { since: Date | null; minUsd: number }
+export type CheckParams = { since: Date | null; minUsd: number; excluded: ReadonlySet<string> }
 
 /**
  * The task's settings, from the endpoint URL saved in the campaign (so one endpoint serves every campaign):
- * `?since=2026-12-05` (a date or ISO time; buys before it don't count) and `?minUsd=1` (default 1).
+ * `?since=2026-12-05` (a date or ISO time; buys before it don't count), `?minUsd=1` (default 1), and
+ * `?exclude=<name>` (a campaign rule in server/campaign-lists.ts: wallets that can't take part, and the moment buys
+ * start counting, which wins over an earlier `since`).
  */
 export function checkParams(url: URL): CheckParams | { error: string } {
   const s = url.searchParams.get('since')
@@ -37,7 +40,11 @@ export function checkParams(url: URL): CheckParams | { error: string } {
   const m = url.searchParams.get('minUsd')
   const minUsd = m === null ? 1 : Number(m)
   if (!Number.isFinite(minUsd) || minUsd < 0 || minUsd > 100_000) return { error: 'minUsd must be a number from 0 to 100000' }
-  return { since, minUsd }
+  const x = url.searchParams.get('exclude')
+  const rule = x ? campaignRule(x) : { excluded: new Set<string>(), countsFrom: null }
+  if (!rule) return { error: `no campaign rule named ${x}` }
+  const from = rule.countsFrom && (!since || rule.countsFrom > since) ? rule.countsFrom : since
+  return { since: from, minUsd, excluded: rule.excluded }
 }
 
 /** The participant's wallet from a Gifted Stock / Zealy body, lowercased, or null. */
@@ -57,9 +64,14 @@ export async function inphinityBuy(sql: Sql, wallet: string, p: CheckParams): Pr
   return usd !== null && usd !== undefined && usd >= p.minUsd ? usd : null
 }
 
+/** The message a wallet on the task's exclusion list sees (one line, at most 200 characters). */
+export const NOT_ELIGIBLE_MESSAGE = 'This wallet won a prize in an earlier Inphinity campaign, so it can\'t take part in this one. Thanks for joining before!'
+
 /** The message a participant sees when the task isn't done yet (one line, at most 200 characters). */
 export function notYetMessage(p: CheckParams): string {
   const amount = p.minUsd > 1 ? ` of at least $${p.minUsd}` : ''
-  const when = p.since ? ` since ${p.since.toISOString().slice(0, 10)}` : ''
+  const iso = p.since?.toISOString()
+  // A date alone at midnight UTC; otherwise the time too, so a buy earlier that day isn't mistaken for a qualifying one.
+  const when = !iso ? '' : iso.endsWith('T00:00:00.000Z') ? ` since ${iso.slice(0, 10)}` : ` since ${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
   return `No buy of an index${amount} on inphinity.trade from this wallet${when} yet. Bought just now? Wait a minute, then verify again.`.slice(0, 200)
 }
