@@ -2847,3 +2847,29 @@ USDC and on each index token.
 **Also (same day, Ramit):** the recurring box's long note became two lines: "One buy per week, up to 52, sent straight
 to your wallet. / Cancel any time in Portfolio. Each buy pays the 0.50% index fee."
 
+## 60. One click for the email wallet: no step list, a toast when it's done (12 Dec 2026; asked by Ramit)
+
+**Asked:** with the email wallet, buys and recurring setups still showed the three steps (approve, allow the router,
+buy). There's nothing to confirm in between, so: one click, the action happens, and a notification says it worked.
+
+**How:** `useFlow` (src/lib/tx.tsx) has a one-click mode, on when the email wallet is connected, for every action
+(buy, sell, redeem, create, recurring setup, edit and cancel, fee claims, Send out):
+- no step list; the button says what is happening, named by the main step ("Buying…", "Saving the plan…"), with no
+  "(1 of 3)";
+- when it's done, a toast ("Buy MAG7 · done"), except where the action already shows its own (redeem, Send out);
+  buys and creates still show their success card;
+- if a step fails, a toast with the reason and the button back. A new click plans again; approvals that already
+  landed are read onchain and skipped, so nothing is done twice.
+- Wording: the trade box says "One click; the network fee is paid by Inphinity", and the recurring box's How line
+  says "One click: approves … and saves the plan".
+
+MetaMask and other wallets keep the step list: each step is a separate pop-up there.
+
+**Finding, Ramit's first email-wallet trade** (tx `0xf902…2b7d`, sell of COMPUTE for 2.97 USDC): Privy's sponsorship
+arrives as an ERC-4337 bundle, `EntryPoint.handleOps` sent by a bundler, which paid the gas (0.0000143 ETH); the
+user operation shows no paymaster and `actualGasCost` 0. The email wallet is an EIP-7702-delegated address (code
+`0xef0100…`), so it stays the user's own address. The Builder Code is at the end of the user operation's `callData`,
+where Base reads it for smart accounts, not at the end of the bundle's calldata, so the app's check
+(`email_suffix_missing`) would have reported it missing. `carriesBuilderCode` (src/lib/attribution.ts) now checks our
+user operation inside a bundle.
+
