@@ -2776,6 +2776,20 @@ the keeper's transactions, paid by the keeper as for every wallet, pulling USDC 
 user sets up a plan in one click and never needs ETH. The sponsorship policy must also allow USDC `approve` to
 RecurringBuy and RecurringBuy's `createPlan`, `cancelPlan` and `closeUnderApproved`.
 
+**Gas-sponsorship policy (12 Dec, from every write in the app):** sponsor only these, value 0, chain Base (8453).
+| Contract | Address | Functions (selector) | Used for |
+|---|---|---|---|
+| USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | `approve` (`0x095ea7b3`) | buys, create, recurring |
+| Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | `approve` (`0x87517c45`) | buys, sells, create |
+| Universal Router | `0x6fF5693b99212Da76ad316178A184AB56D299b43` | `execute` (`0x3593564c`) | buys, sells |
+| Bankr IndexFactory | `0x49a3A6D33110425099A9f070d22f576f592b46eB` | `createIndex` (`0x0051b3e7`) | create |
+| Bankr fee splitter | `0x9a926c8435074B18D14EC8c11C3912681a112d99` | `claim` (`0x1e83409a`), `claimMany` (`0x80302060`) | creator fees |
+| RecurringBuy | `0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b` | `createPlan` (`0x19e33573`), `cancelPlan` (`0x80d6664c`), `closeUnderApproved` (`0x8ca6db63`) | recurring |
+| Each index token | 17 on 12 Dec (Bankr's list) | `approve` (`0x095ea7b3`), `redeem` (`0x8f69a5f9`) | sells, redeem |
+
+A new index needs adding before its sells and redeems are sponsored. Not on the list: the keeper's buys (it pays its own
+gas) and Bankr's hook and lens (never called directly).
+
 **Before it goes beyond the preview:** a Privy gas-sponsorship policy limited to our contracts (USDC, Permit2, the
 Universal Router, Bankr's factory, fee splitter and index tokens) with a per-user daily cap, so free gas can't be
 farmed; check `email_suffix_missing` stays at zero; decide how email users fund (send USDC to the shown address, or
