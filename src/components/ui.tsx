@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ConnectKitButton } from 'connectkit'
 import { bps, pct, ticker } from '../lib/format'
 import type { TxPhase } from '../lib/txlock'
-import { EmailLoginButton } from './EmailLogin'
+import { LoginButton } from './EmailLogin'
 
 /** Opens the wallet picker. Shown where the next action needs a wallet, in place of a disabled submit button. */
 export function ConnectButton({ className = 'block signal', testId }: { className?: string; testId?: string }) {
-  return (
-    <>
-      <ConnectKitButton.Custom>
-        {({ show }) => <button type="button" className={`btn ${className}`} data-testid={testId} onClick={show}>Connect wallet</button>}
-      </ConnectKitButton.Custom>
-      <EmailLoginButton className={`btn ${className.includes('block') ? 'block' : ''}`} style={{ marginTop: 8 }} testId={testId ? `${testId}-email` : undefined} />
-    </>
-  )
+  return <LoginButton className={`btn ${className}`} testId={testId} />
 }
 
 /**
