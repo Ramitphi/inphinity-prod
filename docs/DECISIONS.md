@@ -2172,9 +2172,12 @@ No critical or high findings. What we measured and changed:
 a cap below the index fee is still accepted (the app always sets fee + 1.5%); no pause (by design, runbook below).
 The hosted QuillShield scan was not run.
 
-**If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: unset
-`RECURRING_KEEPER_KEY` in Vercel (the cron then only does dry runs); (2) hide the feature: unset
-`VITE_RECURRING_ADDRESS` / clear `RECURRING_BUY` and redeploy the app; (3) tell users, with steps: approval plans,
+**If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: the relay owner calls
+`KeeperRelay.setOperator(<keeper>, false)`, which works from the next block (corrected 12 Dec: unsetting
+`RECURRING_KEEPER_KEY` in Vercel only affects new deployments, so running ones keep sending), then remove the key
+from Vercel and redeploy; (2) hide the feature: set
+`RECURRING_BUY` and `RECURRING_RELAY` to `null` in `src/lib/recurring.ts` (a PR; the Vercel variables no longer
+override them, 12 Dec) and redeploy; (3) tell users, with steps: approval plans,
 cancel in Portfolio or set the USDC approval to the contract to 0 (any revoke tool); spend permissions, revoke in the
 wallet's settings or with Portfolio's Cancel; (4) after the executor window anyone can still trigger due
 buys, which stay bounded by each plan's amount, period and cost cap, so step 3 is what stops them; (5) fix, redeploy
@@ -2498,6 +2501,48 @@ simulates fine. Its retry asked for the same real swap again.
   "first buy within ~15 min" until it happens.
 - Vercel runs scheduled jobs only on Production. To test on staging, Ramit calls staging's `/api/cron/recurring` by
   hand, with `CRON_SECRET` and `RECURRING_KEEPER_KEY` scoped to the `staging` branch for the test.
+
+**Update, 12 Dec: security review of the live system** (asked by Ramit; full report in
+`docs/security/2026-12-12-recurring-buys-review.md`).
+- **Method:** three independent reviews (onchain, server and keeper, app) with PoCs. 11 onchain PoCs are now in
+  `contracts/test/attack/LiveAttack.t.sol`.
+- **Result:** no way found for anyone, including every key we hold together, to take USDC approved to RecurringBuy.
+  The catastrophic path is control of the website (Vercel, GitHub, DNS, npm), which can ask new visitors to approve
+  an attacker.
+- **Found:**
+  - the kill switch in this runbook didn't work (corrected above);
+  - the keeper key sat in staging deployments next to a leaked `CRON_SECRET`;
+  - one fee plan can stall the keeper for an index;
+  - the keeper fails open without the database;
+  - an app approval bug closes plans once ended plans hold leftovers;
+  - registration spam, the spender-address override, keeper ETH drain, trust in Bankr's NAV, and compliance gaps.
+- **Fix order** is in the report. Nothing has been fixed yet; the fixes wait for Ramit.
+
+**Update, 12 Dec (Ramit): the keeper's price shortcut is removed; plans with a keeper fee are refused.** The security
+review (finding 2) showed one plan built to be refused could stall every plan on its index: after one refusal, the
+keeper estimated the index's cost and skipped other plans with a lower cap without simulating them.
+- **How the refusal is forced:** a keeper fee (taken before the swap while the floor is on the full amount), or a
+  much larger amount (more price impact).
+- **Options weighed:**
+  - Only reject fee plans. Not enough: the larger-amount variant needs no fee.
+  - Use the shortcut only from fee-free plans no larger than the victim's. Complex, and still couples plans.
+  - **Chosen:** remove the shortcut. Every due plan gets its own free simulation, still bounded by the per-run
+    limits; plans not reached are checked on the next run.
+- **Also:** registration and the keeper refuse plans whose keeper fee isn't the app's (0). Such plans come only
+  from calling the contract directly and can never fill, so they would only use simulation slots. A registered one is
+  dropped.
+
+**Update, 12 Dec (Ramit): ready for production: addresses in code, keeper dry-runs without the database, Edit gated.**
+The three fixes the security review marked as needed before production (findings 6, 4, 9).
+- **Addresses in code:** `RECURRING_BUY` = `0xBbdE…fb1b` and `RECURRING_RELAY` = `0xf2EC…C4E4` in
+  `src/lib/recurring.ts`. The `RECURRING_ADDRESS` / `RECURRING_RELAY` / `VITE_` variables are read only while the
+  constants are null, so changing the contract users approve takes a reviewed PR, not a Vercel setting. This also turns
+  the feature on wherever the build is deployed.
+- **Database down:** the keeper only reports what it would do. Without the database there is no run lease, no
+  registrations (every plan naming the relay would run, skipping the location and stock checks), no pauses and no
+  back-off. Options weighed: run from the chain only (the old behaviour: buys keep going, checks don't) or dry-run
+  (chosen: a missed run is retried 15 minutes later).
+- **Edit:** has the same location and eligibility gate as setting up a plan. Cancel and Remove stay open everywhere.
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 

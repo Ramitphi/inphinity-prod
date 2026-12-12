@@ -1,0 +1,162 @@
+/// <reference types="bun" />
+// Security review PoCs (off-chain recurring buys). Run: TEST_DATABASE_URL=... bun test src/lib/zz-sec-poc.test.ts
+import { describe, expect, test } from 'bun:test'
+import postgres from 'postgres'
+import { createPublicClient, http, type Address, type PublicClient } from 'viem'
+import { base } from 'viem/chains'
+import { RECURRING_ABI } from './recurring'
+import {
+  INDEX_CLONE_CODE, MAX_SENDS_PER_RUN, memoryRegistrationStore, registerPlan, runRecurring, type PlanView, type Registration,
+} from './recurring-server'
+import { migrate } from '../../server/db'
+import { pgRegistrationStore } from '../../server/recurring-registrations'
+import { upstreamFrom } from './rpc-proxy'
+
+const RB = '0x00000000000000000000000000000000000c0de1' as Address
+const RELAY = '0x000000000000000000000000000000000000e1a7' as Address
+const KEEPER = '0x000000000000000000000000000000000000b0b0' as Address
+const MAG7 = '0x4a2f6e708868d503fd6401c24dd13bb44136591f' as Address
+const WALLET = '0x00000000000000000000000000000000000a11ce' as Address
+const NOW = 1_800_000_000 - (1_800_000_000 % 900)
+const view = (over: Partial<PlanView> = {}): PlanView => ({
+  owner: WALLET, start: NOW - 100, end: NOW + 1e7, maxCostBps: 300, index: MAG7, period: 86_400, nextWindow: 0, cancelled: false,
+  amount: 5_000_000n, executor: RELAY, keeperFee: 0, remaining: 250_000_000n, ...over,
+})
+type Call = { functionName: string; args: unknown[] }
+type Chain = { planCount?: bigint; plan?: (id: bigint) => PlanView | null; isDue?: (id: bigint) => boolean; balance?: (a: Address) => bigint }
+function client(chain: Chain = {}, over: Partial<Record<string, unknown>> = {}): PublicClient {
+  const answer = (x: Call) => {
+    const a = x.args[0]
+    switch (x.functionName) {
+      case 'plans': { const v = (chain.plan ?? (() => view()))(a as bigint); return v ? { status: 'success', result: v } : { status: 'failure' } }
+      case 'isDue': return { status: 'success', result: (chain.isDue ?? (() => true))(a as bigint) }
+      case 'balanceOf': return { status: 'success', result: (chain.balance ?? (() => 1_000_000_000n))(a as Address) }
+      case 'allowance': return { status: 'success', result: 10n ** 30n }
+      case 'committed': return { status: 'success', result: 0n }
+      case 'buysPaused': return { status: 'success', result: false }
+      case 'navUsdE18': return { status: 'success', result: [1n, 1n, 2n * 10n ** 18n, true] }
+      default: return { status: 'failure' }
+    }
+  }
+  return {
+    readContract: ({ functionName, args }: Call) => Promise.resolve(
+      functionName === 'planCount' ? chain.planCount ?? 0n
+        : functionName === 'plans' ? (chain.plan ?? (() => view()))(args[0] as bigint)
+          : functionName === 'balanceOf' ? (chain.balance ?? (() => 1_000_000_000n))(args[0] as Address) : 0n),
+    multicall: ({ contracts }: { contracts: Call[] }) => Promise.resolve(contracts.map(answer)),
+    getCode: () => Promise.resolve(INDEX_CLONE_CODE),
+    simulateContract: () => Promise.resolve({ request: {} }),
+    estimateContractGas: () => Promise.resolve(1_000_000n),
+    estimateFeesPerGas: () => Promise.resolve({}),
+    ...over,
+  } as unknown as PublicClient
+}
+const reg = (id: number): Registration => ({ key: `plan:${id}`, account: WALLET.toLowerCase(), index: MAG7, createdAt: '' })
+
+describe('PoC: keeper scan rotation', () => {
+  test('with a slow RPC, a registered plan goes unscanned for ~17 hours (rotation advances 200 ids/run, not the scan size)', async () => {
+    const L = 20_000 // MAX_TOTAL registrations (spam fills it)
+    let t = 0
+    let scanned = new Set<bigint>()
+    // ~1 s per chunk (two multicalls of 0.5 s: an RPC under load or retrying 429s; measured 0.2-0.9 s on a public node)
+    const c = client({ planCount: BigInt(L), isDue: () => false, balance: () => 10n ** 12n }, {
+      multicall: ({ contracts }: { contracts: Call[] }) => {
+        t += 500
+        if (contracts[0]?.functionName === 'plans') for (const x of contracts) scanned.add(x.args[0] as bigint)
+        return Promise.resolve(contracts.map((x) => x.functionName === 'plans' ? { status: 'success', result: view() } : { status: 'success', result: x.functionName === 'isDue' ? false : 10n ** 12n }))
+      },
+    })
+    const registrations = Array.from({ length: L }, (_, i) => reg(i + 1))
+    const TARGET = 12_345n
+    const seenAt: number[] = []
+    let perRun = 0
+    for (let r = 0; r < 160; r++) { // 40 hours of 15-minute runs
+      scanned = new Set(); t = 0
+      await runRecurring({ client: c, wallet: null, spender: RB, relay: RELAY, now: NOW + r * 900, registrations, operator: KEEPER, clock: () => t })
+      perRun = scanned.size
+      if (scanned.has(TARGET)) seenAt.push(r)
+    }
+    const gaps = seenAt.slice(1).map((x, i) => x - seenAt[i])
+    const maxGapRuns = Math.max(...gaps)
+    console.log(`ids scanned per run: ${perRun}; plan ${TARGET} scanned in runs ${seenAt[0]}..${seenAt.at(-1)} (${seenAt.length} runs), longest gap ${maxGapRuns} runs = ${(maxGapRuns * 15 / 60).toFixed(1)} h`)
+    expect(perRun).toBeLessThan(L)
+    expect(maxGapRuns * 15).toBeGreaterThan(12 * 60) // more than 12 hours without being read
+  }, 120_000)
+
+  test('due-job rotation (120/run) vs the 25-send cap, with bought plans leaving the queue: everyone is served (negative)', async () => {
+    const N = 480
+    const bought = new Map<string, number>()
+    for (let r = 0; r < 40 && bought.size < N; r++) {
+      const c = client({ planCount: BigInt(N), plan: (id) => view({ start: NOW - 86_400 * 3 + Number(id), nextWindow: bought.has(String(id)) ? 99 : 0 }) })
+      const wallet = { account: { address: KEEPER }, chain: undefined, writeContract: () => Promise.resolve('0xabc' as const) }
+      const rep = await runRecurring({ client: c, wallet: wallet as never, spender: RB, relay: RELAY, now: NOW + r * 900, registrations: Array.from({ length: N }, (_, i) => reg(i + 1)), clock: () => 0 })
+      for (const s of rep.sent) bought.set(s.id, r)
+    }
+    const last = Math.max(...bought.values())
+    console.log(`${bought.size}/${N} served; last served in run ${last} (minimum possible ${Math.ceil(N / MAX_SENDS_PER_RUN) - 1})`)
+    expect(bought.size).toBe(N)
+  })
+})
+
+describe('PoC: registration spam', () => {
+  test('a plan that bought once is re-registered with an empty wallet right after the keeper drops it', async () => {
+    const store = memoryRegistrationStore()
+    const plan = view({ nextWindow: 1, start: NOW - 3 * 86_400 - 100 }) // bought in period 0, now in period 3
+    const c = client({ planCount: 1n, plan: () => plan, isDue: () => false, balance: () => 0n })
+    const go = () => registerPlan({ store, client: c, spender: RB, relay: RELAY, id: '1', allowedIndex: () => Promise.resolve(true), now: NOW, wait: () => Promise.resolve() })
+    expect(await go()).toEqual({ ok: true }) // no USDC at all, still accepted
+    const r = await runRecurring({ client: c, wallet: null, spender: RB, relay: RELAY, now: NOW, registrations: [...store.rows.values()], operator: KEEPER, clock: () => 0 })
+    expect(r.closed).toEqual(['plan:1']) // the keeper drops it...
+    await store.remove(r.closed)
+    expect(await go()).toEqual({ ok: true }) // ...and it is back at once, forever
+    expect(store.rows.size).toBe(1)
+  })
+
+  test('no binding between who registers and who owns the plan; an unknown country passes the geo check', async () => {
+    const store = memoryRegistrationStore()
+    const c = client({ plan: () => view() })
+    const r = await registerPlan({ store, client: c, spender: RB, relay: RELAY, id: '1', allowedIndex: () => Promise.resolve(true), now: NOW, country: null, region: null, wait: () => Promise.resolve() })
+    expect(r).toEqual({ ok: true })
+  })
+
+  const url = process.env.TEST_DATABASE_URL
+  test.skipIf(!url)('the global cap (MAX_TOTAL) is not serialised: concurrent saves from different wallets overshoot it', async () => {
+    const sql = postgres(url!, { prepare: false, max: 20, onnotice: () => {} })
+    await migrate(sql)
+    const C = '0x00000000000000000000000000000000000c0de9'
+    await sql`delete from rec_registrations where contract = ${C}`
+    const store = pgRegistrationStore(sql, C)
+    const wallets = Array.from({ length: 40 }, (_, i) => `0x${(i + 1).toString(16).padStart(40, '0')}`)
+    const res = await Promise.all(wallets.map((w, i) => store.insert({ key: `plan:${i + 1}`, account: w, index: MAG7, createdAt: new Date().toISOString() }, 5, 10)))
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from rec_registrations where contract = ${C}`
+    console.log(`maxTotal 10, 40 concurrent saves from 40 wallets: ${res.filter((x) => x === 'ok').length} ok, ${n} rows`)
+    expect(n).toBeGreaterThan(10)
+    await sql`delete from rec_registrations where contract = ${C}`
+    await sql.end()
+  })
+})
+
+describe('PoC: secrets in error text (negative result)', () => {
+  test('viem errors from a keyed RPC URL: the first line / shortMessage the keeper stores and returns has no key', async () => {
+    const KEY = 'SUPERSECRETINFURAKEY0123456789'
+    const up = upstreamFrom({ RPC_URL: `http://127.0.0.1:9/v3/${KEY}`, RPC_SECRET: 'RPCSECRETVALUE99' })
+    const c = createPublicClient({ chain: base, transport: http(up.url, { retryCount: 0, fetchOptions: { headers: up.headers } }) })
+    const e = await c.simulateContract({ account: KEEPER, address: RB, abi: RECURRING_ABI, functionName: 'planCount' as never }).then(() => null, (x: unknown) => x)
+    const why = (x: unknown) => (x instanceof Error ? (x as { shortMessage?: string }).shortMessage ?? x.message : String(x)).split('\n')[0].slice(0, 160)
+    const short = (x: unknown) => (x instanceof Error ? x.message : String(x)).split('\n')[0].slice(0, 200)
+    expect(why(e)).not.toContain(KEY)
+    expect(short(e)).not.toContain(KEY)
+    expect((e as Error).message).toContain(KEY) // the full message does carry it: never log e.message whole
+  })
+})
+
+describe('PoC: database down', () => {
+  test('without registrations (DB unreachable) the keeper sends buys for plans nobody registered (no geo/registration gate)', async () => {
+    const sent: unknown[] = []
+    const c = client({ planCount: 3n })
+    const wallet = { account: { address: KEEPER }, chain: undefined, writeContract: (x: unknown) => { sent.push(x); return Promise.resolve('0xabc' as const) } }
+    const r = await runRecurring({ client: c, wallet: wallet as never, spender: RB, relay: RELAY, now: NOW, registrations: null, clock: () => 0 })
+    expect(r.fallback).toBe(true)
+    expect(r.sent.map((s) => s.id).sort()).toEqual(['1', '2', '3']) // none of them registered
+  })
+})
