@@ -105,6 +105,10 @@ export function configuredKeeper(env: Record<string, string | undefined>): Addre
   return RECURRING_KEEPER
 }
 
+/** Extra reads, REGISTER_WAIT_MS apart, of a plan the server's node hasn't seen yet (about 2 Base blocks each). */
+export const REGISTER_READS = 3
+export const REGISTER_WAIT_MS = 1_500
+
 /** Below this the cron warns that the keeper needs ETH: about 50 buys at today's Base fees. */
 export const KEEPER_LOW_WEI = 2_000_000_000_000_000n
 
@@ -155,13 +159,26 @@ async function pruneAccount(store: RegistrationStore, client: PublicClient, spen
 export async function registerPlan(args: {
   store: RegistrationStore; client: PublicClient; spender: Address; relay: Address | null; id: unknown; allowedIndex: IndexCheck
   country?: string | null; region?: string | null; now: number
+  /** Waits between reads of a plan the server's node hasn't seen yet (tests pass a no-op). */
+  wait?: (ms: number) => Promise<void>
 }): Promise<SaveResult> {
   const blocked = restriction(args.country, args.region)
   if (blocked) return { ok: false, status: 403, error: `Recurring buys are not available in ${blocked}.` }
   if (typeof args.id !== 'string' || !/^[1-9][0-9]{0,30}$/.test(args.id)) return { ok: false, status: 400, error: 'Send { plan: "<id>" }.' }
   const id = BigInt(args.id)
-  const plan: PlanView | null = await args.client.readContract({ address: args.spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] }).catch(() => null)
-  if (!plan || /^0x0+$/.test(plan.owner)) return { ok: false, status: 404, error: 'No such plan.' }
+  // The app registers a plan right after its wallet saw the save confirmed; the server's Base node can be a block or
+  // two behind, so an empty plan is read again for a few seconds before it counts as missing (staging, 12 Dec). A
+  // failed read is "try again", never "no such plan".
+  const wait = args.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const read = () => args.client.readContract({ address: args.spender, abi: RECURRING_ABI, functionName: 'plans', args: [id] })
+    .then((v): PlanView => v, (): undefined => undefined)
+  let plan = await read()
+  for (let i = 0; i < REGISTER_READS && plan && /^0x0+$/.test(plan.owner); i++) {
+    await wait(REGISTER_WAIT_MS)
+    plan = await read()
+  }
+  if (!plan) return { ok: false, status: 503, error: 'Could not read the plan right now. Try again in a minute.' }
+  if (/^0x0+$/.test(plan.owner)) return { ok: false, status: 404, error: 'No such plan yet. If you just saved it, try again in a few seconds.' }
   if (plan.cancelled || plan.end <= args.now) return { ok: false, status: 400, error: 'This plan has ended.' }
   if (args.relay && !same(plan.executor, args.relay)) return { ok: false, status: 400, error: 'This plan does not name Inphinity\'s keeper.' }
   const code = await args.client.getCode({ address: plan.index }).catch(() => null)
@@ -171,7 +188,9 @@ export async function registerPlan(args: {
   if (stock === null) return { ok: false, status: 503, error: 'Could not check this index right now. Try again in a minute.' }
   if (!stock) return { ok: false, status: 400, error: 'Recurring buys are for stock indexes only.' }
   const balance = await args.client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [plan.owner] })
-  if (balance < plan.amount) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
+  // Spam guard: the owner holds a buy's USDC now, or the plan has already bought (it paid real USDC; the app registers
+  // in the background, so its first buy can land before the registration does).
+  if (balance < plan.amount && plan.nextWindow === 0) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
   const item: Registration = { key: planKey(id), account: plan.owner.toLowerCase(), index: plan.index.toLowerCase(), createdAt: new Date(args.now * 1000).toISOString() }
   let r = await args.store.insert(item, MAX_PER_ACCOUNT, MAX_TOTAL)
   if (r === 'account-full') {

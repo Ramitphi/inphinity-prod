@@ -2465,6 +2465,22 @@ into their chosen index in their own wallet.
 - The constants in `src/lib/recurring.ts` stay `null` so the feature shows only where the Vercel variables are set
   (staging first). They are hard-coded before production (runbook step 4).
 
+**Update, 12 Dec (Ramit, after the first staging test): registration happens in the background, not as a step.** The
+first plan on staging was saved onchain, but "Turn on automatic buys" failed with "No such plan": the server read
+it from a Base node a block behind the wallet's. Ramit: the user is already transacting, so setup shouldn't depend
+on the server; the plan can be synced from the chain later.
+- Options weighed:
+  - Keep the step and only retry on the server. Simple, but setup still fails if the server or the database is down.
+  - Have the keeper discover plans onchain (`PlanCreated` naming the relay). Fully independent of the app, but it
+    drops "only plans made in the app": there's no location check for a plan created straight on the contract.
+  - **Chosen:** setup is check → approve → save → first buy, all the user's own transactions. The app registers the
+    plan in the background right after the save, with retries (2, 5, 15 and 45 s). Portfolio registers any open plan
+    the keeper doesn't know yet each time it loads: that's the sync from the chain. "Turn on" stays as a fallback.
+- The server also reads an empty plan again 3 times, 1.5 s apart, and answers "try again" on a failed read.
+- It accepts a plan that has already bought even if the wallet now holds less than one buy. The first buy can land
+  before the background registration, and it already paid real USDC, so the spam guard doesn't apply.
+- The location check stays on registration. The app already turns buying off in blocked regions.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
