@@ -1,6 +1,7 @@
 /**
- * The marketing site's only script (DECISIONS §51). The pages are static HTML and work without it; it only loads
- * analytics (src/site/boot.ts) once the page is idle, and reports clicks on calls to action (`data-cta`).
+ * The marketing site's only script (DECISIONS §51). The pages are static HTML and work without it; once the page is
+ * idle it loads analytics (src/site/boot.ts) and the language suggestion (src/site/suggest.ts, DECISIONS §54), and it
+ * reports clicks on calls to action (`data-cta`).
  */
 import './site.css'
 
@@ -8,8 +9,10 @@ let boot: Promise<typeof import('./boot')> | null = null
 const load = () => (boot ??= import('./boot'))
 
 const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
-if (w.requestIdleCallback) w.requestIdleCallback(() => void load(), { timeout: 3000 })
-else window.setTimeout(() => void load(), 1500)
+const idle = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb, { timeout: 3000 }) : window.setTimeout(cb, 1500))
+idle(() => void load())
+// The bar offering this page in the visitor's language (DECISIONS §54). Never a redirect; the HTML stays the same.
+idle(() => void import('./suggest.js').then((m) => m.showSuggestion()).catch(() => undefined))
 
 document.addEventListener('click', (ev) => {
   const el = (ev.target as Element | null)?.closest?.('[data-cta]')

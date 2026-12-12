@@ -4,13 +4,20 @@
  * Bankr for the index and answers a crawler with a small page whose tags name it ("MAG7: an index of 7 tokenized
  * stocks on Base"), so a shared index link unfurls as that index. People get the app as before.
  *
- * Pure and dependency-free: the middleware runs on Vercel's Edge runtime and imports this file directly.
+ * Search engines get the same small page, with its canonical pointing at the index's readable page
+ * (`/stock-indexes/<symbol>`, DECISIONS §53), so the app's address URL and that page count as one.
+ *
+ * Pure (its one import, slugs.ts, has none): the middleware runs on Vercel's Edge runtime and imports this file directly.
  */
+import { APP_PAGES } from './app-pages.js'
+import { indexSlug } from './slugs.js'
 
 /** Where share links and preview images point (AGENTS.md: inphinity.trade in share links and metadata). */
 export const SITE = 'https://inphinity.trade'
 /** The preview image. www serves the app; the apex 308-redirects, which some crawlers don't follow for images. */
 export const OG_IMAGE = 'https://www.inphinity.trade/og.png'
+/** The host search engines index (the apex 308-redirects to it). */
+const CANONICAL_ORIGIN = 'https://www.inphinity.trade'
 
 /** Link-preview and search crawlers. People's browsers never match. */
 const CRAWLER = /bot\b|crawler|spider|facebookexternalhit|facebookcatalog|twitterbot|slackbot|slack-imgproxy|discordbot|telegrambot|whatsapp|linkedinbot|embedly|skypeuripreview|redditbot|applebot|pinterest|vkshare|iframely|bluesky|mastodon|farcaster|warpcast|opengraph|preview/i
@@ -38,18 +45,20 @@ export function indexPreview(i: IndexMeta) {
   const name = i.name && i.name !== i.symbol ? ` (${i.name})` : ''
   const title = `${i.symbol}${name}: an index of ${n} tokenized stock${n === 1 ? '' : 's'} on Base`
   const description = `${shown ? `${shown}. ` : ''}One token holds the basket. Buy, sell, or redeem it for the stocks on Inphinity.`
-  return { title, description, url: `${SITE}/index/${i.address}` }
+  const slug = indexSlug(i.symbol)
+  return { title, description, url: `${SITE}/index/${i.address}`, canonical: slug ? `${CANONICAL_ORIGIN}/stock-indexes/${slug}` : undefined }
 }
 
 /** A minimal page for crawlers: the preview tags, and a link for anything that follows it. */
-export function previewHtml(p: { title: string; description: string; url: string }): string {
+export function previewHtml(p: { title: string; description: string; url: string; canonical?: string }): string {
   const t = escape(p.title)
   const d = escape(p.description)
   const u = escape(p.url)
+  const c = escape(p.canonical ?? p.url)
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${t} · Inphinity</title>
 <meta name="description" content="${d}">
-<link rel="canonical" href="${u}">
+<link rel="canonical" href="${c}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Inphinity">
 <meta property="og:title" content="${t}">
@@ -63,15 +72,15 @@ export function previewHtml(p: { title: string; description: string; url: string
 <meta name="twitter:title" content="${t}">
 <meta name="twitter:description" content="${d}">
 <meta name="twitter:image" content="${OG_IMAGE}">
-</head><body><p><a href="${u}">${t}</a></p><p>${d}</p></body></html>`
+</head><body><p><a href="${c}">${t}</a></p><p>${d}</p></body></html>`
 }
 
 /** The browser tab title for a route (the app sets it on navigation; index pages add their symbol). */
 export function pageTitle(path: string, symbol?: string): string {
   const base = 'Inphinity'
   if (symbol) return `${symbol} · ${base}`
-  if (path === '/indexes' || path === '/' || path === '' || path === '/indices') return `${base} · Build your own index of tokenized stocks`
-  const names: Record<string, string> = { '/feed': 'Feed', '/create': 'Create an index', '/portfolio': 'Portfolio', '/stocks': 'Stocks', '/disclosures': 'Disclosures', '/analytics': 'Analytics' }
-  const name = names[path] ?? (path.startsWith('/index/') ? 'Index' : undefined)
-  return name ? `${name} · ${base}` : base
+  // The same titles as each route's own copy of app.html (app-pages.ts, DECISIONS §55), so the page Google renders agrees.
+  const page = APP_PAGES[path === '/' || path === '' || path === '/indices' ? '/indexes' : path]
+  if (page) return page.title
+  return path.startsWith('/index/') ? `Index · ${base}` : base
 }
