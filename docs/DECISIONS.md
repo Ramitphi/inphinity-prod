@@ -2735,3 +2735,141 @@ The app at `/indexes` is English only, so it shows no bar.
 5. **`/portfolio`** (wallet-specific) and **`/analytics`** (internal numbers) are `noindex`.
 6. The sitemap lists only the indexable routes that are their own canonical: `/indexes`, `/create`, `/feed`, `/disclosures`.
 
+## 57. Email login with gas paid by us, beside the unchanged wallets (11 Dec 2026; asked by Ramit)
+
+**Asked:** MetaMask users face up to three pop-ups and pay gas, and MetaMask can't batch with our Builder Code
+(§56). Ramit: let people choose email or MetaMask; email users should get one-click, gasless trades through Privy;
+MetaMask keeps today's plain route. Build it as a preview on its own branch.
+
+**Options weighed:**
+| Option | For | Against |
+|---|---|---|
+| **Privy embedded wallet, Privy's native gas sponsorship (`sponsor: true`)** (chosen) | Address = the wallet that holds the funds; nothing to deploy; Privy's `dataSuffix` plugin passes the Builder Code to sponsored sends (`experimental_data_suffix`); no confirmation screen with `showWalletUIs: false` | No batching: approvals are separate (silent) transactions; the Builder Code on sponsored sends is marked experimental |
+| Privy smart wallets (Coinbase Smart Wallet type) + paymaster | Approve + swap in one atomic user operation; the plugin puts the code in the user operation | Needs a bundler and paymaster URL per chain in the dashboard and `permissionless`; funds live at a second (smart) address |
+| CDP Embedded Wallets (Coinbase) | Coinbase-native, Builder Codes documented | Ramit asked for Privy; would replace more of the connect flow |
+| Privy for every wallet (its modal replaces ConnectKit) | One login window | Changes MetaMask's path, which works today; bigger change |
+
+**Decision:** Privy, email only, as an extra choice next to "Connect wallet". MetaMask, Rainbow, Coinbase Wallet and
+WalletConnect stay on ConnectKit and the plain route, unchanged.
+
+**How it works:**
+1. `VITE_PRIVY_APP_ID` unset: nothing changes and Privy's code is not in the bundle (checked: same chunk sizes as
+   `main`). Set: "Log in with email" appears in the header ("Email" on phones) and under every "Connect wallet" button.
+2. Privy's SDK loads lazily, beside the app rather than around it (`EmailLoginHost`), so wallet users don't wait for it,
+   and an error boundary turns email login off for the visit if Privy fails (a wrong app id crashed the whole page
+   before the boundary).
+3. The email wallet is a wagmi connector (`src/lib/email-wallet.ts`) that is not in wagmi's list, so ConnectKit doesn't
+   show it; reads (balances, allowances, NAV) work as for any wallet. After a reload it reconnects when Privy still has
+   a session and no other wallet came back.
+4. `useTx` (`src/lib/tx.tsx`) sends email-wallet transactions through Privy: simulated first as always, then
+   `sendTransaction(..., { sponsor: true, uiOptions: { showWalletUIs: false } })`. No suffix or gas limit from us (Privy
+   adds the code; its relayer sets gas). The Buy/Sell click is the only confirmation; steps show in the app.
+5. After each email-wallet transaction the app checks the code is at the end of the calldata and counts misses as
+   `email_suffix_missing`.
+6. CSP: `auth.privy.io` (API and wallet iframe), `base-mainnet.rpc.privy.systems`, `explorer-api.walletconnect.com`
+   (Privy's wallet list). Captcha stays off: Turnstile needs a script host our `script-src 'self'` doesn't allow.
+
+**Recurring buys (§50) with the email wallet (staging, 12 Dec):** no code change. Setup (approve USDC to RecurringBuy,
+save the plan), edit and cancel are ordinary `useTx` writes, so the email wallet sends them through Privy, sponsored
+and without a pop-up; `createPlan`'s `PlanCreated` event still names the user's own address. The buys themselves are
+the keeper's transactions, paid by the keeper as for every wallet, pulling USDC under the user's approval. So an email
+user sets up a plan in one click and never needs ETH. The sponsorship policy must also allow USDC `approve` to
+RecurringBuy and RecurringBuy's `createPlan`, `cancelPlan` and `closeUnderApproved`.
+
+**Gas-sponsorship policy (12 Dec, from every write in the app):** sponsor only these, value 0, chain Base (8453).
+| Contract | Address | Functions (selector) | Used for |
+|---|---|---|---|
+| USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | `approve` (`0x095ea7b3`) | buys, create, recurring |
+| Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | `approve` (`0x87517c45`) | buys, sells, create |
+| Universal Router | `0x6fF5693b99212Da76ad316178A184AB56D299b43` | `execute` (`0x3593564c`) | buys, sells |
+| Bankr IndexFactory | `0x49a3A6D33110425099A9f070d22f576f592b46eB` | `createIndex` (`0x0051b3e7`) | create |
+| Bankr fee splitter | `0x9a926c8435074B18D14EC8c11C3912681a112d99` | `claim` (`0x1e83409a`), `claimMany` (`0x80302060`) | creator fees |
+| RecurringBuy | `0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b` | `createPlan` (`0x19e33573`), `cancelPlan` (`0x80d6664c`), `closeUnderApproved` (`0x8ca6db63`) | recurring |
+| Each index token | 17 on 12 Dec (Bankr's list) | `approve` (`0x095ea7b3`), `redeem` (`0x8f69a5f9`) | sells, redeem |
+
+A new index needs adding before its sells and redeems are sponsored. Not on the list: the keeper's buys (it pays its own
+gas) and Bankr's hook and lens (never called directly).
+
+**Before it goes beyond the preview:** a Privy gas-sponsorship policy limited to our contracts (USDC, Permit2, the
+Universal Router, Bankr's factory, fee splitter and index tokens) with a per-user daily cap, so free gas can't be
+farmed; check `email_suffix_missing` stays at zero; decide how email users fund (send USDC to the shown address, or
+an onramp).
+
+## 58. One "Log in" button with a choice of email or wallet (12 Dec 2026; asked by Ramit)
+
+**Asked:** instead of two buttons ("Log in with email" and "Connect wallet") side by side, one button that opens a
+window where people choose email (Privy) or their own wallet (the existing picker).
+
+**Options weighed:**
+| Option | For | Against |
+|---|---|---|
+| **Our own small chooser, then Privy or ConnectKit** (chosen) | One button; both flows stay as tested; MetaMask's path unchanged | Two windows for wallet users (chooser, then picker) |
+| Privy's window for everything (email and wallets) | One window | Privy would also connect MetaMask, which then needs a second send path; Privy can't sponsor gas for external wallets anyway, so MetaMask gains nothing; rewires the working wallet path |
+| Two buttons (as on staging before this) | No extra click | Two equal-looking buttons, no explanation of the difference |
+
+**How it works:** `LoginButton` (src/components/EmailLogin.tsx) replaces both buttons in the header and in every box
+that needs a wallet (trade, recurring, redeem, create, portfolio). With email login on it says **Log in** and opens
+the chooser: **Email** ("No wallet app needed. We create your wallet and pay the network fee.") starts Privy's flow;
+**Wallet** ("MetaMask, Coinbase Wallet, Rabby or any other wallet you already use.") opens ConnectKit's picker. Side
+by side on desktop, stacked on phones; Escape, the scrim and Cancel close it. With email login off or Privy failed,
+the button says **Connect wallet** and opens ConnectKit directly, as before. Event: `login_option_chosen` (email |
+wallet).
+
+**MetaMask and sponsored gas (asked the same day):** not possible through Privy. MetaMask signs and broadcasts from the
+user's own account, so the gas comes from that account; Privy refuses `sponsor` for external wallets ("Cannot sponsor
+transactions for externally connected wallet", in its SDK). Gasless needs a wallet a relayer can act for: Privy's
+email wallet, or a smart wallet with a paymaster (Base app / Coinbase Smart Wallet).
+
+## 59. A Profile page: add funds, send out, export, log out (12 Dec 2026; asked by Ramit)
+
+**Asked:** email users have no wallet app, so they couldn't see their address to add funds or send funds out. Ramit:
+a Profile button next to the wallet button in the header, opening a Profile page with receive (funding) and withdraw.
+
+**What it has** (`src/pages/Profile.tsx`, route `/profile`, noindex):
+1. **Your wallet:** how they logged in (email, with the address they used, or the wallet's name), who pays network
+   fees (Inphinity for email, the user otherwise), USDC (and ETH for other wallets), a link to Portfolio for index
+   tokens, the address with Copy, and **Export wallet** (email only: Privy's own window shows the private key, on
+   Privy's domain, so the app never sees it) and **Log out** / **Disconnect**.
+2. **Add funds:** the address as a QR code (the `qrcode` library, already in the tree through ConnectKit and Privy,
+   now a direct dependency) and as text, USDC on Base only, with the same three ways as the funding panel (Coinbase
+   Onramp or its guide, an exchange on the Base network, Base's bridges).
+3. **Send out:** USDC or any index token the wallet holds, an amount (Max), and an address on Base. Refused before
+   the wallet opens: an invalid address, the zero address, the wallet itself, and any token contract on the list (funds
+   sent there are lost). One `transfer`, simulated first, through `useTx`: sponsored and without a pop-up for the
+   email wallet, a normal wallet prompt otherwise. Events `withdraw_started/completed/failed/cancelled` (asset: usdc |
+   index, amount bucketed) and `wallet_exported`.
+
+**Header:** once connected, a **Profile** button sits next to the account button.
+
+**Gas-sponsorship policy (§57) needs one more function** for email users to send out: `transfer` (`0xa9059cbb`) on
+USDC and on each index token.
+
+**Also (same day, Ramit):** the recurring box's long note became two lines: "One buy per week, up to 52, sent straight
+to your wallet. / Cancel any time in Portfolio. Each buy pays the 0.50% index fee."
+
+## 60. One click for the email wallet: no step list, a toast when it's done (12 Dec 2026; asked by Ramit)
+
+**Asked:** with the email wallet, buys and recurring setups still showed the three steps (approve, allow the router,
+buy). There's nothing to confirm in between, so: one click, the action happens, and a notification says it worked.
+
+**How:** `useFlow` (src/lib/tx.tsx) has a one-click mode, on when the email wallet is connected, for every action
+(buy, sell, redeem, create, recurring setup, edit and cancel, fee claims, Send out):
+- no step list; the button says what is happening, named by the main step ("Buying…", "Saving the plan…"), with no
+  "(1 of 3)";
+- when it's done, a toast ("Buy MAG7 · done"), except where the action already shows its own (redeem, Send out);
+  buys and creates still show their success card;
+- if a step fails, a toast with the reason and the button back. A new click plans again; approvals that already
+  landed are read onchain and skipped, so nothing is done twice.
+- Wording: the trade box says "One click; the network fee is paid by Inphinity", and the recurring box's How line
+  says "One click: approves … and saves the plan".
+
+MetaMask and other wallets keep the step list: each step is a separate pop-up there.
+
+**Finding, Ramit's first email-wallet trade** (tx `0xf902…2b7d`, sell of COMPUTE for 2.97 USDC): Privy's sponsorship
+arrives as an ERC-4337 bundle, `EntryPoint.handleOps` sent by a bundler, which paid the gas (0.0000143 ETH); the
+user operation shows no paymaster and `actualGasCost` 0. The email wallet is an EIP-7702-delegated address (code
+`0xef0100…`), so it stays the user's own address. The Builder Code is at the end of the user operation's `callData`,
+where Base reads it for smart accounts, not at the end of the bundle's calldata, so the app's check
+(`email_suffix_missing`) would have reported it missing. `carriesBuilderCode` (src/lib/attribution.ts) now checks our
+user operation inside a bundle.
+

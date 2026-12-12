@@ -13,7 +13,7 @@ import {
 } from '../lib/recurring'
 import { useFlow, useTx, type Done, type StepDef } from '../lib/tx'
 import { Link } from '../lib/router'
-import { AmountInput, KV, TxButton } from './ui'
+import { AmountInput, ConnectButton, KV, TxButton } from './ui'
 import { Stepper } from './Flow'
 
 /**
@@ -132,23 +132,26 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
                 <KV k="Starts">now: Inphinity makes the first buy, usually within 15 minutes, then every {per(freq)} from this moment</KV>
                 <KV k="For">{buys} buys (about a year), or until you cancel</KV>
                 <KV k="Price guard">at most {bps(cap)} above NAV per buy</KV>
-                <KV k="How">Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</KV>
+                <KV k="How">{flow.quiet
+                  ? <>One click: approves {units(amt * BigInt(buys), 6)} USDC for its {buys} buys and saves the plan</>
+                  : <>Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</>}</KV>
               </>
             )}
             <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={close} />
-            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !flow.failed && (
+            {/* Not connected: the real wallet picker (and "Log in with email", DECISIONS §57), not a dead button. */}
+            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !address ? <ConnectButton className="block solid" testId="recurring-connect" /> : !flow.failed && (
               <TxButton
                 phase={flow.phase}
                 className="block solid"
                 testId="recurring-submit"
-                disabled={!address || amt === 0n || tooSmall || tooBig || full}
+                disabled={amt === 0n || tooSmall || tooBig || full}
                 onClick={submit}
-                label={!address ? 'Connect wallet' : `Start ${f.label.toLowerCase()} buys`}
+                label={`Start ${f.label.toLowerCase()} buys`}
               />
             )}
-            <div className="note">
-              {`Works with any wallet. The recurring-buy contract takes at most one buy per period, only up to this plan's ${buys} buys, and sends the ${d.symbol} straight to your wallet. Cancel any time from Portfolio; lowering or removing the USDC approval in your wallet also stops your plans for good.`}
-              {' '}Buys run when the market's prices are fresh; a buy that can't run waits and retries within its period. Each buy pays the index fee ({bps(d.feeBps)}), like any buy.
+            <div className="note" data-testid="recurring-note">
+              One buy per {per(freq)}, up to {buys}, sent straight to your wallet.<br />
+              Cancel any time in Portfolio. Each buy pays the {bps(d.feeBps)} index fee.
             </div>
           </>
         )}

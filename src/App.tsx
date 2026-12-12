@@ -12,6 +12,7 @@ import { redirect, usePath, Link } from './lib/router'
 import { Indices, IndexPage } from './pages/Indices'
 import { Create } from './pages/Create'
 import { Portfolio } from './pages/Portfolio'
+import { Profile } from './pages/Profile'
 import { Stocks } from './pages/Stocks'
 import { Disclosures } from './pages/Disclosures'
 import { Feed } from './pages/Feed'
@@ -30,6 +31,7 @@ function Route({ path }: { path: string }) {
   if (m) return <IndexPage key={m[1]} address={m[1]} />
   if (path === '/create') return <Create />
   if (path === '/portfolio') return <Portfolio />
+  if (path === '/profile') return <Profile />
   if (path === '/stocks') return <Stocks />
   if (path === '/disclosures' || path === '/terms' || path === '/risks') return <Disclosures />
   if (path === '/feed') return <Feed />

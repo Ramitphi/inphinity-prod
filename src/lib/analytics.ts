@@ -20,6 +20,9 @@ export const EVENTS = {
   // Wallet and eligibility
   wallet_connected: ['connector', 'kind'], // kind: smart (contract wallet) | plain
   wallet_disconnected: [],
+  login_option_chosen: ['option'], // the Log in chooser (DECISIONS §58): option email | wallet
+  email_login_started: [], // "Log in with email" clicked (DECISIONS §57); success is wallet_connected with connector Email
+  email_suffix_missing: [], // an email-wallet transaction landed without the Builder Code at the end (DECISIONS §57)
   wallet_wait_hint_shown: ['wallet'], // a WalletConnect step waited 20 s with no answer (DECISIONS §41)
   eligibility_confirmed: ['action'], // action: buy | create
   location_blocked: ['action', 'country'],
@@ -44,6 +47,12 @@ export const EVENTS = {
   redeem_started: ['index'],
   redeem_completed: ['index'],
   redeem_failed: ['reason'],
+  // Profile (DECISIONS §59): sending funds out of the connected wallet. asset: usdc | index
+  withdraw_started: ['asset'],
+  withdraw_completed: ['asset', 'usd'],
+  withdraw_failed: ['asset', 'reason'],
+  withdraw_cancelled: ['asset', 'step'],
+  wallet_exported: [], // the email wallet's Export wallet button
   fees_claim_started: ['usd'],
   fees_claim_completed: ['usd'],
   fees_claim_failed: ['reason'],

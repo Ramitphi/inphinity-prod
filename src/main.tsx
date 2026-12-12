@@ -10,6 +10,7 @@ import { capture, startPosthog } from './lib/posthog'
 import { oneDollarEvent, startOneDollarStats } from './lib/onedollarstats'
 import { config } from './config'
 import App from './App'
+import { EmailLoginHost } from './components/EmailLogin'
 import './index.css'
 
 const queryClient = new QueryClient()
@@ -26,6 +27,7 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <ConnectKitProvider>
           <App />
+          <EmailLoginHost />
           <Toaster position="top-center" />
           {/* Page views without query strings (amounts, share tags); see cleanUrl. */}
           <Analytics beforeSend={(e) => ({ ...e, url: cleanUrl(e.url) })} />

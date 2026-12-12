@@ -281,7 +281,9 @@ export function TradeBox({ detail: d }: { detail: IndexDetail }) {
               </div>
             )}
             <div className="note">
-              {side === 'buy' && (tx.batching
+              {side === 'buy' && (flow.quiet
+                ? 'Your USDC buys every stock in the basket at its weight. One click; the network fee is paid by Inphinity.'
+                : tx.batching
                 ? 'Your USDC buys every stock in the basket at its weight. Your wallet supports batching, so a first buy is one confirmation.'
                 : 'Your USDC buys every stock in the basket at its weight. A first buy takes up to three confirmations: approve USDC, allow the Uniswap router (Permit2), then buy.')}
               {side === 'sell' && 'Sells your share of every basket token for USDC. Large sells may be cheaper as a redeem.'}

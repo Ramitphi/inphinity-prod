@@ -12,6 +12,8 @@ import { createTxLock, IDLE, type TxPhase } from './txlock'
 import { failureReason, track, type EventName, type Props } from './analytics'
 import { activityKind, reportActivity } from './activity'
 import { createRelayWake, relayerOf } from './relay-wake'
+import { isEmailConnector, sendEmailTx } from './email-wallet'
+import { carriesBuilderCode } from './attribution'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
 export type Raw = { to: Address; data: Hex; value?: bigint }
@@ -60,7 +62,10 @@ export function useTx() {
   const { writeContractAsync } = useWriteContract()
   const { sendTransactionAsync } = useSendTransaction()
   const { sendCallsAsync } = useSendCalls()
-  const { address, chainId } = useAccount()
+  const { address, chainId, connector } = useAccount()
+  // Email login (DECISIONS §57): Privy sends from the embedded wallet with gas sponsored and adds the Builder Code
+  // itself (its dataSuffix plugin), so these sends skip our suffix and gas limit, and there is no wallet pop-up.
+  const email = isEmailConnector(connector)
   const { switchChainAsync } = useSwitchChain()
   // Batching (EIP-5792) is off for now (DECISIONS §40): wallets that don't support the `dataSuffix` capability, MetaMask
   // among them, dropped the Builder Code from batches, and size a batch's gas themselves. Every flow sends plain
@@ -79,12 +84,31 @@ export function useTx() {
 
   async function exec(go: () => Promise<Hex>, phase: Phase): Promise<Done> {
     await onBase(phase)
-    phase('wallet')
+    // The email wallet has no confirmation screen: the click on Buy/Sell was the confirmation.
+    phase(email ? 'confirming' : 'wallet')
     const hash = await go()
     phase('confirming', hash)
     const receipt = await client!.waitForTransactionReceipt({ hash })
     if (receipt.status !== 'success') throw new Error('The transaction reverted onchain.')
+    if (email && BUILDER_SUFFIX) void checkSuffix(hash)
     return { hash, logs: receipt.logs }
+  }
+
+  /**
+   * Privy's sponsored sends pass the Builder Code to Privy's server (experimental): count any that land without it.
+   * They land as an ERC-4337 bundle, so the code is checked in our user operation (`carriesBuilderCode`).
+   */
+  async function checkSuffix(hash: Hex) {
+    try {
+      const t = await client!.getTransaction({ hash })
+      if (!carriesBuilderCode(t, address!, BUILDER_SUFFIX!)) track('email_suffix_missing')
+    } catch { /* a read failure says nothing about the code */ }
+  }
+
+  /** Simulates at the latest block, then sends from the email wallet (sponsored, Builder Code added by Privy). */
+  async function sendEmail(tx: Raw): Promise<Hex> {
+    await client!.call({ account: address, to: tx.to, data: tx.data, value: tx.value, blockTag: 'latest' })
+    return sendEmailTx(tx)
   }
 
   /**
@@ -92,6 +116,7 @@ export function useTx() {
    * suffix) plus 35% (`withGasBuffer`, DECISIONS §40), so the wallet's own sizing can't leave it short.
    */
   const write = (call: Call, phase: Phase) => exec(async () => {
+    if (email) return sendEmail({ to: call.address, data: encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args }) })
     const { request } = await client!.simulateContract({ ...call, account: address, blockTag: 'latest' } as never)
     const estimate = await client!.estimateContractGas({ ...call, account: address, dataSuffix: BUILDER_SUFFIX })
     return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX, gas: withGasBuffer(estimate) } as never)
@@ -102,6 +127,7 @@ export function useTx() {
    * sent with our gas estimate plus 35% as its limit (DECISIONS §40).
    */
   const writeRaw = (tx: Raw, phase: Phase) => exec(async () => {
+    if (email) return sendEmail(tx)
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
     await client!.call({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })
     const estimate = await client!.estimateGas({ account: address!, to: tx.to, data, value: tx.value })
@@ -165,7 +191,16 @@ export type Step = Omit<StepDef, 'run' | 'pending'> & { status: StepStatus; erro
  * through the allowance reads or Bankr's build call that work the steps out, and through every step, until the action
  * is confirmed, rejected or failed. `phase` drives `<TxButton>` (step text, progress line, aria).
  */
+/** Setup steps around the main action; one-click mode names the action by the step that isn't one of these. */
+const SETUP_STEPS = new Set(['check', 'approve', 'permit2', 'close-stopped', 'lower-approval'])
+/** Flows whose caller already shows its own success toast (no second one in one-click mode). */
+const OWN_TOAST = new Set(['redeem', 'withdraw'])
+
 export function useFlow() {
+  // One-click mode (DECISIONS §60): the email wallet has no pop-ups to step through, so no step list; the button says
+  // what is happening ("Buying…"), a toast says when it's done, and a failure is a toast with the button back.
+  const { connector } = useAccount()
+  const quiet = isEmailConnector(connector)
   const [steps, setSteps] = useState<Step[]>([])
   const [phase, setPhase] = useState<TxPhase>(IDLE)
   // One lock per component, created once (setPhase is stable). Anything a flow throws is shown as a toast.
@@ -183,28 +218,40 @@ export function useFlow() {
   async function runFrom(start: number, count: (n: number) => void): Promise<boolean> {
     const run = ref.current
     count(run.defs.length)
+    const main = [...run.defs].reverse().find((d) => !SETUP_STEPS.has(d.id)) ?? run.defs[run.defs.length - 1]
     // Already-done steps count towards "(2 of 3)" on a retry.
     for (let i = 0; i < start; i++) lock.next()
     for (let i = start; i < run.defs.length; i++) {
       const def = run.defs[i]
       try {
         patch(i, { status: 'wallet', error: undefined, hash: undefined })
-        lock.next()
+        if (quiet) lock.say(`${main.pending}…`)
+        else lock.next()
         run.results[i] = await def.run((p, hash) => {
-          if (p === 'switching') { lock.switching(); return }
-          if (p === 'wallet') lock.confirm()
-          else lock.pending(def.pending)
+          if (p === 'switching') { if (!quiet) lock.switching(); return }
+          if (!quiet) {
+            if (p === 'wallet') lock.confirm()
+            else lock.pending(def.pending)
+          }
           patch(i, { status: p, ...(hash ? { hash } : {}) })
         })
         patch(i, { status: 'done', hash: run.results[i].hash })
       } catch (e) {
         console.error(e)
-        patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
         trackFailure(run.track, def.id, e)
+        if (quiet) {
+          // No step list to retry from: say what went wrong and give the button back. A new click plans again, and
+          // finished approvals are read onchain and skipped.
+          toast.error(friendlyError(e, run.ctx), { duration: 10000 })
+          setSteps([])
+          return false
+        }
+        patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
         return false
       }
     }
     await run.finish(run.results)
+    if (quiet && !(run.track && OWN_TOAST.has(run.track.flow))) toast.success(`${main.title} · done`)
     if (run.track) {
       track(FLOW_EVENTS[run.track.flow].completed, { ...run.track.props, ...run.track.completed?.(run.results) })
       // Creates, redeems and fee claims also go to our own database for the public analytics (DECISIONS §44).
@@ -227,7 +274,7 @@ export function useFlow() {
       if (!list || list.length === 0) return false
       if (flowTrack) track(FLOW_EVENTS[flowTrack.flow].started, flowTrack.props)
       ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx, track: flowTrack }
-      setSteps(list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
+      setSteps(quiet ? [] : list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
       return runFrom(0, count)
     })
 
@@ -242,6 +289,8 @@ export function useFlow() {
 
   return {
     steps, failed, phase, go, retry, reset,
+    /** One-click mode (email wallet): no step list, a toast at the end. */
+    quiet,
     /** True from the first click until the action has ended (and its short success flash is over). */
     busy: phase.state !== 'idle',
     /** Shows an in-between step on the button, e.g. "Getting a fresh quote…". */
@@ -261,6 +310,7 @@ const FLOW_EVENTS = {
   create: { started: 'create_started', completed: 'create_completed', failed: 'create_failed', cancelled: 'create_cancelled' },
   redeem: { started: 'redeem_started', completed: 'redeem_completed', failed: 'redeem_failed', cancelled: undefined },
   fees_claim: { started: 'fees_claim_started', completed: 'fees_claim_completed', failed: 'fees_claim_failed', cancelled: undefined },
+  withdraw: { started: 'withdraw_started', completed: 'withdraw_completed', failed: 'withdraw_failed', cancelled: 'withdraw_cancelled' },
 } as const satisfies Record<string, { started: EventName; completed: EventName; failed: EventName; cancelled: EventName | undefined }>
 
 function trackFailure(t: FlowTrack | undefined, step: string, err: unknown) {
