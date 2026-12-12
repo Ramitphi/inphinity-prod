@@ -2724,6 +2724,13 @@ WalletConnect stay on ConnectKit and the plain route, unchanged.
 6. CSP: `auth.privy.io` (API and wallet iframe), `base-mainnet.rpc.privy.systems`, `explorer-api.walletconnect.com`
    (Privy's wallet list). Captcha stays off: Turnstile needs a script host our `script-src 'self'` doesn't allow.
 
+**Recurring buys (§50) with the email wallet (staging, 12 Dec):** no code change. Setup (approve USDC to RecurringBuy,
+save the plan), edit and cancel are ordinary `useTx` writes, so the email wallet sends them through Privy, sponsored
+and without a pop-up; `createPlan`'s `PlanCreated` event still names the user's own address. The buys themselves are
+the keeper's transactions, paid by the keeper as for every wallet, pulling USDC under the user's approval. So an email
+user sets up a plan in one click and never needs ETH. The sponsorship policy must also allow USDC `approve` to
+RecurringBuy and RecurringBuy's `createPlan`, `cancelPlan` and `closeUnderApproved`.
+
 **Before it goes beyond the preview:** a Privy gas-sponsorship policy limited to our contracts (USDC, Permit2, the
 Universal Router, Bankr's factory, fee splitter and index tokens) with a per-user daily cap, so free gas can't be
 farmed; check `email_suffix_missing` stays at zero; decide how email users fund (send USDC to the shown address, or
