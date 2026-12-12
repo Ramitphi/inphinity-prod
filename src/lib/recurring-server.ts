@@ -188,7 +188,9 @@ export async function registerPlan(args: {
   if (stock === null) return { ok: false, status: 503, error: 'Could not check this index right now. Try again in a minute.' }
   if (!stock) return { ok: false, status: 400, error: 'Recurring buys are for stock indexes only.' }
   const balance = await args.client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [plan.owner] })
-  if (balance < plan.amount) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
+  // Spam guard: the owner holds a buy's USDC now, or the plan has already bought (it paid real USDC; the app registers
+  // in the background, so its first buy can land before the registration does).
+  if (balance < plan.amount && plan.nextWindow === 0) return { ok: false, status: 400, error: 'Add the first buy\'s USDC to your wallet, then try again.' }
   const item: Registration = { key: planKey(id), account: plan.owner.toLowerCase(), index: plan.index.toLowerCase(), createdAt: new Date(args.now * 1000).toISOString() }
   let r = await args.store.insert(item, MAX_PER_ACCOUNT, MAX_TOTAL)
   if (r === 'account-full') {

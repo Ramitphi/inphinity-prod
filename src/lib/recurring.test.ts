@@ -93,6 +93,8 @@ describe('registerPlan', () => {
     expect(await go({}, { plan: () => view({ index: TOKENS }) })).toMatchObject({ error: 'Recurring buys are for stock indexes only.' })
     // spam: a plan in a wallet that can't pay its first buy costs nothing to create, so it isn't registered
     expect(await go({}, { balance: () => 24_999_999n })).toMatchObject({ status: 400, error: "Add the first buy's USDC to your wallet, then try again." })
+    // …unless the plan already bought: the app registers in the background, after or during the first buy (12 Dec)
+    expect(await go({}, { balance: () => 0n, plan: () => view({ nextWindow: 1 }) })).toEqual({ ok: true })
     // an index that isn't Bankr's standard clone (a future implementation could call the owner's code)
     expect(await go({}, { code: () => '0x6001' })).toMatchObject({ status: 400 })
     // Bankr's API down: "try again", not "stock indexes only" (audit, 12 Dec)

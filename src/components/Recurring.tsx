@@ -195,6 +195,22 @@ async function register(body: unknown) {
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'Could not save the recurring buy.')
 }
 
+/** Plans Portfolio already tried to register in this page load. */
+const synced = new Set<string>()
+
+/**
+ * Registers a just-saved plan in the background, with retries, so setup never waits on it or fails because of it
+ * (Ramit, 12 Dec: the server's Base node can lag the wallet's by a block). Portfolio registers any open plan that is
+ * still missing when it loads (useRecurringRows), so a plan is synced from the chain even if every retry here fails.
+ */
+function registerInBackground(id: bigint) {
+  const delays = [2_000, 5_000, 15_000, 45_000]
+  const attempt = (i: number) => setTimeout(() => {
+    register({ plan: id.toString() }).catch(() => { if (i + 1 < delays.length) attempt(i + 1) })
+  }, delays[i])
+  attempt(0)
+}
+
 /** What the wallet's open plans still need (`committed`), and how much of it belongs to plans already past their end. */
 async function needs(c: Ctx): Promise<{ committed: bigint; endedLeft: bigint }> {
   const client = c.tx.client!
@@ -209,8 +225,8 @@ async function needs(c: Ctx): Promise<{ committed: bigint; endedLeft: bigint }> 
 
 /**
  * The steps that set up a recurring buy: check the wallet, close plans stopped by a lowered approval (only then),
- * approve exactly what all open plans need, save the plan (once, even on a retry), register it with the keeper, and
- * optionally buy now. Every amount is read when its step runs, so an edit's stop step or a keeper buy in between is
+ * approve exactly what all open plans need, save the plan (once, even on a retry), and optionally buy now. The plan
+ * is registered with the keeper in the background, not as a step. Every amount is read when its step runs, so an edit's stop step or a keeper buy in between is
  * accounted for (audit, 12 Dec).
  */
 async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
@@ -262,7 +278,7 @@ async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
     },
     {
       id: 'create', title: `Set up ${units(a, 6)} USDC ${f.label.toLowerCase()}`, pending: 'Saving the plan',
-      why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${s.symbol} ${f.label.toLowerCase()}, ${buys} buys, at most ${bps(s.cap)} above NAV per buy. Cancel any time.`,
+      why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${s.symbol} ${f.label.toLowerCase()}, ${buys} buys, at most ${bps(s.cap)} above NAV per buy. Inphinity's keeper then runs it every ${per(s.freq)}, counted from now. Cancel any time.`,
       run: async (phase) => {
         // A retry after a create that was mined but looked failed (a lost reply, a timeout) must not save a second
         // plan: reuse the one this flow already created.
@@ -270,17 +286,17 @@ async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
         if (ids.length > before) {
           const last = ids[ids.length - 1]
           const v = await client.readContract({ address: c.rb, abi: RECURRING_ABI, functionName: 'plans', args: [last] })
-          if (!v.cancelled && v.index.toLowerCase() === s.index.toLowerCase() && v.amount === a && v.period === f.seconds) { saved.id = last; return NO_HASH }
+          if (!v.cancelled && v.index.toLowerCase() === s.index.toLowerCase() && v.amount === a && v.period === f.seconds) {
+            saved.id = last
+            registerInBackground(last)
+            return NO_HASH
+          }
         }
         const r = await c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'createPlan', args: [s.index, a, f.seconds, buys, s.cap, RELAY!, KEEPER_FEE] }, phase)
         saved.id = planIdFrom(r, c.rb, c.address)
+        registerInBackground(saved.id)
         return r
       },
-    },
-    {
-      id: 'register', title: 'Turn on automatic buys', pending: 'Saving',
-      why: `Asks Inphinity's keeper to run this plan every ${per(s.freq)}, counted from now. No wallet step. If this fails, the plan is saved: turn it on later from Portfolio.`,
-      run: async (phase) => { phase('confirming'); await register({ plan: saved.id.toString() }); return NO_HASH },
     },
     ...(s.firstBuy ? [{
       id: 'first', title: 'First buy now', pending: 'Buying',
@@ -406,6 +422,12 @@ function useRecurringRows() {
         if (res.paused) r.paused = res.paused
         if (res.registered && r.status === 'active' && !res.registered.includes(r.hkey)) r.unregistered = true
       }
+      // Sync from the chain: an open plan the keeper doesn't know yet (its background registration failed, or it was
+      // saved in another tab) is registered here, once per page load. "Turn on" stays as the fallback if this fails.
+      await Promise.all(rows.filter((r) => r.unregistered && r.id !== undefined && !synced.has(r.hkey)).map((r) => {
+        synced.add(r.hkey)
+        return register({ plan: r.id!.toString() }).then(() => { r.unregistered = false }, () => undefined)
+      }))
       return rows
     },
   })
