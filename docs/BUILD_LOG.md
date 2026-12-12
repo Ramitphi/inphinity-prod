@@ -216,6 +216,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~04:40 (23:10, 11 Dec) | **Flow 9: who adds the Builder Code** (asked by Ramit). The Privy plugin appends the code only on Privy's own send path; through wagmi it is skipped; the app can add it itself for plain wallets but not for smart accounts, whose `execute(...)` wrapper buries it. | this PR |
 | ~05:05 (23:35, 11 Dec) | **Flow 10: MetaMask connected through Privy** (asked by Ramit). The request starts from Privy's wallet object, but MetaMask still signs, pays gas and shows the pop-up; Privy's smart accounts and sponsorship cover only its email wallets. | this PR |
 | ~05:05 (23:35, 11 Dec) | **Flow 11: email login as built** (PR #98). One click, Privy sends approvals and the swap with gas sponsored and the Builder Code added; MetaMask unchanged. | this PR |
+| ~19:00 (13:30, 12 Dec) | **Flow 12: recurring buys with the email wallet** (PR #104). Setup and cancel sponsored through Privy, one click; the keeper makes and pays for each buy. | this PR |
 
 ## Open items
 

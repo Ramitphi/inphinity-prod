@@ -197,3 +197,19 @@ Builder Code plugin also adds the code for external wallets; check before adding
 
 **Email: one click, no pop-ups, no gas. Not atomic: approvals land before the swap.** Before launch: a Privy
 sponsorship policy limited to our contracts, with a daily cap per user.
+
+## 12. Recurring buys with the email wallet (staging, PR #104)
+
+![Recurring with email](flows/12-recurring-with-email.svg)
+
+1. You set up a plan, e.g. $20 weekly into an index, with one click.
+2. The app asks Privy to send the USDC approval to RecurringBuy, then `createPlan`, both with gas sponsored by us.
+3. Privy signs both as your wallet, with no pop-up.
+4. The plan is saved under your own address.
+5. Every week the keeper runs the due buy and pays its gas.
+6. RecurringBuy pulls $20 USDC from your wallet under your approval.
+7. The index tokens land in your wallet, or the whole buy reverts.
+8. Cancel: `cancelPlan` and a lower approval, sent by Privy, sponsored.
+
+**Email users never need ETH: we sponsor setup and cancel, the keeper pays for buys.** The sponsorship policy must
+allow USDC `approve` to RecurringBuy and its plan calls, with a daily cap.

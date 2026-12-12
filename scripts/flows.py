@@ -250,6 +250,22 @@ FLOWS = {
    dict(section='MetaMask and other wallets (unchanged)'),
    dict(**{'from': 1, 'to': 0}, label='as today: 1 to 3 pop-ups, you pay gas', popup='tx'),
   ], ['Email: one click, no pop-ups, no gas. Not atomic: approvals land before the swap.', '!Before launch: a Privy sponsorship policy limited to our contracts, with a daily cap per user.']),
+
+ '12-recurring-with-email': diagram(
+  'Recurring buys with the email wallet (staging, PR #104)', 'setup is one click and gasless; the keeper makes and pays for every buy',
+  ['You', 'Inphinity', 'Privy\n(pays gas)', 'Your email\nwallet', 'RecurringBuy', 'Keeper'], [
+   dict(section='Setup, once'),
+   dict(**{'from': 0, 'to': 1}, label='$20 weekly into an index: one click'),
+   dict(**{'from': 1, 'to': 2}, label='approve USDC, then createPlan: sponsored'),
+   dict(**{'from': 2, 'to': 3}, label='signs both as your wallet, no pop-up'),
+   dict(**{'from': 3, 'to': 4}, label='plan saved under your own address'),
+   dict(section='Every week, with nothing from you'),
+   dict(**{'from': 5, 'to': 4}, label='runs the due buy, pays the gas'),
+   dict(**{'from': 4, 'to': 3}, label='pulls $20 USDC under your approval'),
+   dict(**{'from': 4, 'to': 3}, label='index tokens land in your wallet, or it reverts'),
+   dict(section='Cancel'),
+   dict(**{'from': 1, 'to': 2}, label='cancelPlan + approval lowered: sponsored'),
+  ], ['Email users never need ETH: we sponsor setup and cancel, the keeper pays for buys.', '!The sponsorship policy must allow USDC approve to RecurringBuy and its plan calls, with a daily cap.']),
 }
 
 if __name__ == '__main__':
