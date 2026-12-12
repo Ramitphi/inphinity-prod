@@ -13,7 +13,7 @@
  * - captcha off: Cloudflare Turnstile would need a script host our enforced CSP (script-src 'self') doesn't allow.
  */
 import { useEffect, useRef } from 'react'
-import { PrivyProvider, dataSuffix, useLogin, useLogout, usePrivy, useSendTransaction, useWallets } from '@privy-io/react-auth'
+import { PrivyProvider, dataSuffix, useExportWallet, useLogin, useLogout, usePrivy, useSendTransaction, useWallets } from '@privy-io/react-auth'
 import { useAccount, useConfig } from 'wagmi'
 import { reconnect } from 'wagmi/actions'
 import { getAddress, type Address } from 'viem'
@@ -22,7 +22,8 @@ import { BUILDER_SUFFIX } from './tx'
 import { EMAIL_CONNECTOR, PRIVY_APP_ID, emailBridge, updateEmailBridge } from './email-wallet'
 
 function Bridge() {
-  const { ready, authenticated } = usePrivy()
+  const { ready, authenticated, user } = usePrivy()
+  const { exportWallet } = useExportWallet()
   const { wallets, ready: walletsReady } = useWallets()
   const { sendTransaction } = useSendTransaction()
   const { logout } = useLogout()
@@ -56,10 +57,12 @@ function Bridge() {
         return hash
       },
       provider: embedded ? () => embedded.getEthereumProvider() as never : undefined,
+      email: authenticated ? user?.email?.address : undefined,
+      exportWallet: address ? () => exportWallet({ address }) : undefined,
     })
     // The wallet appears after login (Privy creates it then): hand it to the waiting connect.
     if (address && pending.current) { pending.current.resolve(address); pending.current = null }
-  }, [ready, walletsReady, address, embedded, login, logout, sendTransaction])
+  }, [ready, walletsReady, authenticated, address, embedded, login, logout, sendTransaction, user, exportWallet])
 
   // After a reload: wagmi reconnects its own wallets first; if none came back and Privy still has a session, reconnect
   // the email wallet. A connected MetaMask (or any other wallet) is left alone.

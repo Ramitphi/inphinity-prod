@@ -21,11 +21,15 @@ function Wallet() {
         </button>
       )}
       {isConnected ? (
-        <ConnectKitButton.Custom>
-          {({ show, address, ensName }) => (
-            <button className="wallet" onClick={show}>{ensName ?? short(address)} · {units(bal.data, 6)} USDC</button>
-          )}
-        </ConnectKitButton.Custom>
+        <>
+          {/* Profile (DECISIONS §59): add funds, send out, export or log out. */}
+          <Link to="/profile" className="wallet" data-testid="profile-link">Profile</Link>
+          <ConnectKitButton.Custom>
+            {({ show, address, ensName }) => (
+              <button className="wallet" onClick={show}>{ensName ?? short(address)} · {units(bal.data, 6)} USDC</button>
+            )}
+          </ConnectKitButton.Custom>
+        </>
       ) : <LoginButton className="wallet solid" testId="login" />}
     </>
   )

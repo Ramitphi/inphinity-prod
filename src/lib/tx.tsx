@@ -283,6 +283,7 @@ const FLOW_EVENTS = {
   create: { started: 'create_started', completed: 'create_completed', failed: 'create_failed', cancelled: 'create_cancelled' },
   redeem: { started: 'redeem_started', completed: 'redeem_completed', failed: 'redeem_failed', cancelled: undefined },
   fees_claim: { started: 'fees_claim_started', completed: 'fees_claim_completed', failed: 'fees_claim_failed', cancelled: undefined },
+  withdraw: { started: 'withdraw_started', completed: 'withdraw_completed', failed: 'withdraw_failed', cancelled: 'withdraw_cancelled' },
 } as const satisfies Record<string, { started: EventName; completed: EventName; failed: EventName; cancelled: EventName | undefined }>
 
 function trackFailure(t: FlowTrack | undefined, step: string, err: unknown) {

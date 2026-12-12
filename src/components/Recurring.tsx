@@ -147,9 +147,9 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
                 label={`Start ${f.label.toLowerCase()} buys`}
               />
             )}
-            <div className="note">
-              {`Works with any wallet. The recurring-buy contract takes at most one buy per period, only up to this plan's ${buys} buys, and sends the ${d.symbol} straight to your wallet. Cancel any time from Portfolio; lowering or removing the USDC approval in your wallet also stops your plans for good.`}
-              {' '}Buys run when the market's prices are fresh; a buy that can't run waits and retries within its period. Each buy pays the index fee ({bps(d.feeBps)}), like any buy.
+            <div className="note" data-testid="recurring-note">
+              One buy per {per(freq)}, up to {buys}, sent straight to your wallet.<br />
+              Cancel any time in Portfolio. Each buy pays the {bps(d.feeBps)} index fee.
             </div>
           </>
         )}

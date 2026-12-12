@@ -51,6 +51,11 @@ export const APP_PAGES: Record<string, AppPage> = {
     description: 'Your index tokens on Base at their current value, with cost basis and profit or loss from your own trades. Connect a wallet to see it.',
     canonical: `${ORIGIN}/portfolio`, index: false,
   },
+  '/profile': {
+    title: 'Profile | Inphinity',
+    description: 'Your wallet on Inphinity: its address, how to add USDC on Base, and how to send funds out.',
+    canonical: `${ORIGIN}/profile`, index: false,
+  },
   '/analytics': {
     title: 'Analytics | Inphinity',
     description: 'Trades, volume and wallets through Inphinity and across Bankr stock indexes on Base, from onchain data.',

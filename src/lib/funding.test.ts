@@ -17,6 +17,10 @@ const transfer = (token: Address, from: Address, to: Address, value: bigint) => 
 }) as unknown as Log
 
 describe('fundingNeeds', () => {
+  test('a sponsored wallet (email login, DECISIONS §57) with no ETH is not short of ETH', () => {
+    // useFunding passes 0 ETH needed for the email wallet: Privy pays its gas.
+    expect(fundingNeeds({ usdc: 30_000_000n, eth: 0n, ethNeededWei: 0n, usdcNeeded: 25_000_000n, needsUsdc: true })).toEqual({ usdc: false, eth: false })
+  })
   test('zero USDC needs USDC before an amount is typed', () => {
     expect(fundingNeeds({ usdc: 0n, eth: 10n ** 16n, ethNeededWei: 10n ** 12n, needsUsdc: true })).toEqual({ usdc: true, eth: false })
   })

@@ -41,7 +41,7 @@
     { "source": "/feed", "destination": "/feed/index.html" },
     { "source": "/disclosures", "destination": "/disclosures/index.html" },
     { "source": "/stocks", "destination": "/stocks/index.html" },
-    { "source": "/portfolio", "destination": "/portfolio/index.html" },
+    { "source": "/portfolio", "destination": "/portfolio/index.html" }, { "source": "/profile", "destination": "/profile/index.html" },
     { "source": "/analytics", "destination": "/analytics/index.html" },
     { "source": "/((?!api/|ingest/).*)", "destination": "/app.html" }
   ],
