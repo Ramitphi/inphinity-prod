@@ -3,6 +3,11 @@
  * in server/ledger.ts). A position counts only when the ledger adds up to the onchain balance; otherwise a move is
  * missing (a redeem or a transfer the trade feed doesn't list) and its cost can't be trusted.
  *
+ * One mismatch is still exact: the wallet holds *fewer* tokens than its trades add up to (some left without a trade:
+ * sent to another address, e.g. from Profile's Send out, or redeemed). With average cost, the tokens left keep the
+ * average cost, so the position counts with its cost scaled to the balance (`sentOut`). Holding *more* than the
+ * trades explain (tokens that arrived by transfer, at an unknown cost) stays incomplete.
+ *
  * `caughtUp: false` (a fresh database still reading the feed) means the ledger is only a prefix of the wallet's
  * history: then nothing counts, not even a position that happens to match its balance or realised P&L, and every row
  * is `syncing` rather than incomplete.
@@ -14,11 +19,16 @@ export function withPnl<P extends { index: { address: string }; shares: bigint; 
   const byVault = new Map(ledger.map((l) => [l.vault.toLowerCase(), l]))
   const rows = positions.map((p) => {
     const l = byVault.get(p.index.address.toLowerCase())
-    const complete = !!l && BigInt(l.sharesRaw) === p.shares && !l.incomplete
-    const pnlUsd = complete && p.valueUsd !== undefined ? p.valueUsd - l.costUsd : undefined
+    const ledgerShares = l ? BigInt(l.sharesRaw) : 0n
+    const exact = !!l && ledgerShares === p.shares && !l.incomplete
+    // Fewer tokens than the trades explain: the rest left without a trade, at average cost.
+    const sentOut = !!l && !l.incomplete && ledgerShares > p.shares && p.shares > 0n
+    const complete = exact || sentOut
+    const costUsd = !l ? 0 : sentOut ? l.costUsd * (Number(p.shares) / Number(ledgerShares)) : l.costUsd
+    const pnlUsd = complete && p.valueUsd !== undefined ? p.valueUsd - costUsd : undefined
     return {
-      ...p, complete, costUsd: l?.costUsd ?? 0, estimated: !!l?.estimated, pnlUsd,
-      pnlPct: pnlUsd !== undefined && l!.costUsd > 0 ? (pnlUsd / l!.costUsd) * 100 : null,
+      ...p, complete, sentOut, costUsd, estimated: !!l?.estimated, pnlUsd,
+      pnlPct: pnlUsd !== undefined && costUsd > 0 ? (pnlUsd / costUsd) * 100 : null,
     }
   })
   const counted = rows.filter((r) => r.pnlUsd !== undefined)

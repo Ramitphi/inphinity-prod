@@ -141,7 +141,7 @@ export function Portfolio() {
                 {haveApi && (
                   <dl className="icard-meta">
                     <div><dt>P&amp;L</dt><dd data-testid="pnl-cell" title={p.complete ? undefined : why}>{p.complete ? <Pnl usd={p.pnlUsd} pct={p.pnlPct} /> : <span className="muted">{t.syncing ? 'syncing…' : 'history incomplete'}</span>}</dd></div>
-                    <div><dt>Cost</dt><dd data-testid="pnl-cost">{p.complete ? <>{usdN(p.costUsd)}{p.estimated ? '*' : ''}</> : '—'}</dd></div>
+                    <div><dt>Cost</dt><dd data-testid="pnl-cost" title={p.sentOut ? 'Some of these tokens left this wallet without a trade (sent or redeemed); the rest keep their average cost.' : undefined}>{p.complete ? <>{usdN(p.costUsd)}{p.estimated ? '*' : ''}</> : '—'}</dd></div>
                   </dl>
                 )}
               </div>
