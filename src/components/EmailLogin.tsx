@@ -11,7 +11,7 @@ import { useConnect } from 'wagmi'
 import { useModal } from 'connectkit'
 import { toast } from 'sonner'
 import { EMAIL_CONNECTOR, PRIVY_APP_ID, emailBridge, onEmailBridge, updateEmailBridge } from '../lib/email-wallet'
-import { track } from '../lib/analytics'
+import { failureReason, track } from '../lib/analytics'
 
 const Privy = PRIVY_APP_ID ? lazy(() => import('../lib/email-wallet-privy')) : null
 
@@ -61,7 +61,12 @@ export function LoginButton({ className, testId }: { className: string; testId?:
   const { setOpen } = useModal()
   const emailOn = useEmailOn()
   const busy = useUi((u) => u.busy)
-  const click = () => (emailOn ? setUi({ open: true }) : setOpen(true))
+  const click = () => {
+    if (!emailOn) return setOpen(true)
+    // Where the chooser was opened: the header's button, or a box's ("trade-connect" → trade).
+    track('login_chooser_opened', { where: testId === 'login' ? 'header' : testId?.replace(/-(connect|login)$/, '') ?? 'other' })
+    setUi({ open: true })
+  }
   return (
     <button type="button" className={className} data-testid={testId} disabled={busy} onClick={click}>
       {busy ? 'Logging in…' : emailOn ? 'Log in' : 'Connect wallet'}
@@ -75,11 +80,11 @@ function LoginChooser() {
   const { setOpen } = useModal()
   const { connectAsync } = useConnect()
   const first = useRef<HTMLButtonElement>(null)
-  const close = () => setUi({ open: false })
+  const close = (how: 'escape' | 'scrim' | 'cancel') => { track('login_chooser_dismissed', { how }); setUi({ open: false }) }
   useEffect(() => {
     if (!open) return
     const t = window.setTimeout(() => first.current?.focus(), 0)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setUi({ open: false }) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { track('login_chooser_dismissed', { how: 'escape' }); setUi({ open: false }) } }
     window.addEventListener('keydown', onKey)
     return () => { window.clearTimeout(t); window.removeEventListener('keydown', onKey) }
   }, [open])
@@ -93,7 +98,9 @@ function LoginChooser() {
       await connectAsync({ connector: EMAIL_CONNECTOR })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
-      if (!/closed/i.test(msg)) toast.error(msg, { duration: 8000 })
+      const closed = /closed/i.test(msg)
+      track('email_login_failed', { reason: closed ? 'closed' : failureReason(e) })
+      if (!closed) toast.error(msg, { duration: 8000 })
     } finally {
       setUi({ busy: false })
     }
@@ -105,7 +112,7 @@ function LoginChooser() {
   }
 
   return (
-    <div className="anotice" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
+    <div className="anotice" onClick={(e) => { if (e.target === e.currentTarget) close('scrim') }}>
       <div className="mnotice-card login-card" role="dialog" aria-modal="true" aria-labelledby="login-t" data-testid="login-chooser">
         <div className="mnotice-t" id="login-t">Log in<i aria-hidden="true" /></div>
         <div className="login-opts">
@@ -118,7 +125,7 @@ function LoginChooser() {
             <span>MetaMask, Coinbase Wallet, Rabby or any other wallet you already use.</span>
           </button>
         </div>
-        <button type="button" className="btn" data-testid="login-cancel" onClick={close}>Cancel</button>
+        <button type="button" className="btn" data-testid="login-cancel" onClick={() => close('cancel')}>Cancel</button>
       </div>
     </div>
   )

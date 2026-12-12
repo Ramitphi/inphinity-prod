@@ -11,7 +11,8 @@ import {
   DEFAULT_BUYS, KEEPER_FEE, MAX_PLANS_PER_WALLET, MIN_PLAN_USDC, FREQUENCIES, MAX_PLAN_USDC, RECURRING_ABI, RECURRING_BUY, RECURRING_RELAY,
   buildTimeline, defaultMaxCostBps, planKey, type RecurringHistory, frequencyOf, type Frequency,
 } from '../lib/recurring'
-import { useFlow, useTx, type Done, type StepDef } from '../lib/tx'
+import { useFlow, useTx, type Done, type FlowTrack, type StepDef } from '../lib/tx'
+import { failureReason, track, usdBucket } from '../lib/analytics'
 import { Link } from '../lib/router'
 import { AmountInput, ConnectButton, KV, TxButton } from './ui'
 import { Stepper } from './Flow'
@@ -91,7 +92,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
       setAmount('')
       void qc.invalidateQueries({ queryKey: ['recurring'] })
       void open.refetch()
-    })
+    }, {}, { flow: 'recurring', props: planProps(a, fr, d.symbol) })
   }
   const close = () => { setDone(null); flow.reset(); void qc.invalidateQueries({ queryKey: ['recurring'] }) }
   const inFlow = flow.steps.length > 0
@@ -118,7 +119,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
             <RecurringManager symbolOf={() => d.symbol} onlyIndex={d.address} />
             <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }} role="tablist" aria-label="How often">
               {(Object.keys(FREQUENCIES) as Frequency[]).map((k) => (
-                <button key={k} className={freq === k ? 'on' : ''} disabled={inFlow} data-testid={`recurring-${k}`} onClick={() => setFreq(k)}>{FREQUENCIES[k].label}</button>
+                <button key={k} className={freq === k ? 'on' : ''} disabled={inFlow} data-testid={`recurring-${k}`} onClick={() => { if (k !== freq) track('recurring_freq_selected', { freq: k, where: 'setup' }); setFreq(k) }}>{FREQUENCIES[k].label}</button>
               ))}
             </div>
             <div className="lbl"><span>Each buy</span></div>
@@ -164,6 +165,11 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
  * The new plan's id from a createPlan receipt: the PlanCreated event for this wallet (a smart-wallet bundle can carry
  * other people's plans too). No event means the plan was not created, whatever the receipt's status says.
  */
+/** Analytics properties for a plan (src/lib/analytics.ts): the frequency, the amount per buy as a bucket, the ticker. */
+function planProps(amount: bigint, freq: Frequency, symbol: string): NonNullable<FlowTrack['props']> {
+  return { freq, usd: usdBucket(Number(amount) / 1e6), index: symbol }
+}
+
 function planIdFrom(r: Done, rb: Address, owner: Address): bigint {
   for (const log of r.logs) {
     if (log.address.toLowerCase() !== rb.toLowerCase()) continue
@@ -475,12 +481,24 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
   const gone = onlyIndex ? [] : all.filter((r) => r.status === 'cancelled')
   if (onlyIndex && live.length === 0) return null
 
-  const cancel = (r: Row) => void flow.go(() => cancelSteps(c, r, symbolOf(r.index), true), refresh)
+  // Analytics: the index page's box shows one index's plans, Portfolio shows all of them.
+  const where = onlyIndex ? 'index' : 'portfolio'
+  const cancel = (r: Row) => void flow.go(() => cancelSteps(c, r, symbolOf(r.index), true), refresh, {},
+    { flow: 'recurring_cancel', props: { action: r.status === 'ended' ? 'remove' : 'cancel', index: symbolOf(r.index) } })
   // A plan whose registration failed (e.g. the wallet had no USDC yet): register it again, no wallet step.
-  const turnOn = (r: Row) => void register({ plan: r.id!.toString() })
-    .then(() => { toast.success('Automatic buys are on for this plan.'); refresh() })
-    .catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not turn it on. Try again.'))
-  const saveEdit = (r: Row, amount: bigint, freq: Frequency) => { if (gate.ok) void flow.go(() => editSteps(c, r, symbolOf(r.index), amount, freq), refresh) }
+  const turnOn = (r: Row) => {
+    track('recurring_turn_on_clicked', { where })
+    void register({ plan: r.id!.toString() })
+      .then(() => { toast.success('Automatic buys are on for this plan.'); refresh() })
+      .catch((e: unknown) => {
+        track('recurring_turn_on_failed', { reason: failureReason(e) })
+        toast.error(e instanceof Error ? e.message : 'Could not turn it on. Try again.')
+      })
+  }
+  const saveEdit = (r: Row, amount: bigint, freq: Frequency) => {
+    if (gate.ok) void flow.go(() => editSteps(c, r, symbolOf(r.index), amount, freq), refresh, {},
+      { flow: 'recurring_edit', props: planProps(amount, freq, symbolOf(r.index)) })
+  }
   const row = (r: Row) => {
     const f = frequencyOf(r.period)
     const timeline = hist.data ? buildTimeline(r.hkey, r.period, hist.data, nowSec()) : []
@@ -492,7 +510,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     const editBad = !!editing && editing.amount !== '' && (editAmt < MIN_PLAN_USDC || editAmt > MAX_PLAN_USDC)
     const unchanged = !!editing && editAmt === r.amount && FREQUENCIES[editing.freq].seconds === r.period
     const summary = (
-      <button className="link" data-testid="recurring-history-toggle" onClick={() => setOpenKey(opened ? null : r.key)}>
+      <button className="link" data-testid="recurring-history-toggle" onClick={() => { if (!opened) track('recurring_history_opened', { where, buys: bought.length }); setOpenKey(opened ? null : r.key) }}>
         {bought.length} bought{bought.length ? ` · ${units(spent, 6)} USDC in` : ''} · {opened ? 'hide' : 'history'}
       </button>
     )
@@ -508,7 +526,10 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
         {r.unregistered && <button className="btn solid" disabled={flow.busy} data-testid="recurring-turn-on" onClick={() => turnOn(r)}>Turn on</button>}{' '}
         {r.status === 'active' && (
           <button className="btn" disabled={flow.busy} data-testid="recurring-edit"
-            onClick={() => setEdit(editing ? null : { key: r.key, amount: formatUnits(r.amount, 6), freq: frequencyOf(r.period) ?? 'weekly' })}>
+            onClick={() => {
+              if (!editing) track('recurring_edit_opened', { where })
+              setEdit(editing ? null : { key: r.key, amount: formatUnits(r.amount, 6), freq: frequencyOf(r.period) ?? 'weekly' })
+            }}>
             {editing ? 'Close' : 'Edit'}
           </button>
         )}{' '}
@@ -521,7 +542,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
       <div data-testid="recurring-edit-form">
         <div className="seg" style={{ gridTemplateColumns: '1fr 1fr 1fr' }} role="tablist" aria-label="How often">
           {(Object.keys(FREQUENCIES) as Frequency[]).map((k) => (
-            <button key={k} className={editing.freq === k ? 'on' : ''} disabled={flow.busy} onClick={() => setEdit({ ...editing, freq: k })}>{FREQUENCIES[k].label}</button>
+            <button key={k} className={editing.freq === k ? 'on' : ''} disabled={flow.busy} onClick={() => { if (k !== editing.freq) track('recurring_freq_selected', { freq: k, where: 'edit' }); setEdit({ ...editing, freq: k }) }}>{FREQUENCIES[k].label}</button>
           ))}
         </div>
         <AmountInput id={`recurring-edit-${r.key}`} value={editing.amount} onChange={(v) => { if (!flow.busy) setEdit({ ...editing, amount: v }) }} unit="USDC" bad={editBad} />

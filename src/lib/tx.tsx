@@ -311,6 +311,9 @@ const FLOW_EVENTS = {
   redeem: { started: 'redeem_started', completed: 'redeem_completed', failed: 'redeem_failed', cancelled: undefined },
   fees_claim: { started: 'fees_claim_started', completed: 'fees_claim_completed', failed: 'fees_claim_failed', cancelled: undefined },
   withdraw: { started: 'withdraw_started', completed: 'withdraw_completed', failed: 'withdraw_failed', cancelled: 'withdraw_cancelled' },
+  recurring: { started: 'recurring_started', completed: 'recurring_completed', failed: 'recurring_failed', cancelled: 'recurring_cancelled' },
+  recurring_cancel: { started: 'recurring_cancel_started', completed: 'recurring_plan_cancelled', failed: 'recurring_cancel_failed', cancelled: undefined },
+  recurring_edit: { started: 'recurring_edit_started', completed: 'recurring_plan_edited', failed: 'recurring_edit_failed', cancelled: undefined },
 } as const satisfies Record<string, { started: EventName; completed: EventName; failed: EventName; cancelled: EventName | undefined }>
 
 function trackFailure(t: FlowTrack | undefined, step: string, err: unknown) {

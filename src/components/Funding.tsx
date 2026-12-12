@@ -120,12 +120,14 @@ function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
   return <li className={ok ? 'up' : 'down'}>{ok ? '✓' : '✗'} {children}</li>
 }
 
-export function CopyAddress({ address }: { address: Address }) {
+/** The address with a Copy button. `track` (Profile only) names where it sits, for `profile_address_copied`. */
+export function CopyAddress({ address, track: where }: { address: Address; track?: 'account' | 'receive' }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="addr">
       <code title={address}>{address}</code>
       <button className="btn sm" data-testid="copy-address" onClick={() => {
+        if (where) track('profile_address_copied', { where })
         navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) },
           () => toast.error('Could not copy. Select the address and copy it by hand.'))
       }}>{copied ? 'Copied ✓' : 'Copy address'}</button>
