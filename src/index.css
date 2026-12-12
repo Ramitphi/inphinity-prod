@@ -591,8 +591,8 @@ button.link { border: 0; background: none; padding: 0; text-decoration: underlin
   .wallet.solid { background: var(--paper); color: var(--ink); }
   .wallet.solid:hover:not(:disabled) { background: var(--wash); }
   .status { order: 3; flex: 1 1 100%; font: 400 12px var(--sans); text-transform: none; letter-spacing: 0; }
-  .status .hide-sm { display: none; }
-  .status .show-sm { display: inline; }
+  .status .hide-sm, .wallet .hide-sm { display: none; }
+  .status .show-sm, .wallet .show-sm { display: inline; }
   /* All five tabs fit a phone: no index numbers, tighter type. */
   .nav a { justify-content: center; height: 48px; padding: 0 2px; gap: 0; font-size: 11px; letter-spacing: .02em; }
   .nav a .idx { display: none; }

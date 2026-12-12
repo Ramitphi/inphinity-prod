@@ -2735,3 +2735,63 @@ The app at `/indexes` is English only, so it shows no bar.
 5. **`/portfolio`** (wallet-specific) and **`/analytics`** (internal numbers) are `noindex`.
 6. The sitemap lists only the indexable routes that are their own canonical: `/indexes`, `/create`, `/feed`, `/disclosures`.
 
+## 57. Email login with gas paid by us, beside the unchanged wallets (11 Dec 2026; asked by Ramit)
+
+**Asked:** MetaMask users face up to three pop-ups and pay gas, and MetaMask can't batch with our Builder Code
+(§56). Ramit: let people choose email or MetaMask; email users should get one-click, gasless trades through Privy;
+MetaMask keeps today's plain route. Build it as a preview on its own branch.
+
+**Options weighed:**
+| Option | For | Against |
+|---|---|---|
+| **Privy embedded wallet, Privy's native gas sponsorship (`sponsor: true`)** (chosen) | Address = the wallet that holds the funds; nothing to deploy; Privy's `dataSuffix` plugin passes the Builder Code to sponsored sends (`experimental_data_suffix`); no confirmation screen with `showWalletUIs: false` | No batching: approvals are separate (silent) transactions; the Builder Code on sponsored sends is marked experimental |
+| Privy smart wallets (Coinbase Smart Wallet type) + paymaster | Approve + swap in one atomic user operation; the plugin puts the code in the user operation | Needs a bundler and paymaster URL per chain in the dashboard and `permissionless`; funds live at a second (smart) address |
+| CDP Embedded Wallets (Coinbase) | Coinbase-native, Builder Codes documented | Ramit asked for Privy; would replace more of the connect flow |
+| Privy for every wallet (its modal replaces ConnectKit) | One login window | Changes MetaMask's path, which works today; bigger change |
+
+**Decision:** Privy, email only, as an extra choice next to "Connect wallet". MetaMask, Rainbow, Coinbase Wallet and
+WalletConnect stay on ConnectKit and the plain route, unchanged.
+
+**How it works:**
+1. `VITE_PRIVY_APP_ID` unset: nothing changes and Privy's code is not in the bundle (checked: same chunk sizes as
+   `main`). Set: "Log in with email" appears in the header ("Email" on phones) and under every "Connect wallet" button.
+2. Privy's SDK loads lazily, beside the app rather than around it (`EmailLoginHost`), so wallet users don't wait for it,
+   and an error boundary turns email login off for the visit if Privy fails (a wrong app id crashed the whole page
+   before the boundary).
+3. The email wallet is a wagmi connector (`src/lib/email-wallet.ts`) that is not in wagmi's list, so ConnectKit doesn't
+   show it; reads (balances, allowances, NAV) work as for any wallet. After a reload it reconnects when Privy still has
+   a session and no other wallet came back.
+4. `useTx` (`src/lib/tx.tsx`) sends email-wallet transactions through Privy: simulated first as always, then
+   `sendTransaction(..., { sponsor: true, uiOptions: { showWalletUIs: false } })`. No suffix or gas limit from us (Privy
+   adds the code; its relayer sets gas). The Buy/Sell click is the only confirmation; steps show in the app.
+5. After each email-wallet transaction the app checks the code is at the end of the calldata and counts misses as
+   `email_suffix_missing`.
+6. CSP: `auth.privy.io` (API and wallet iframe), `base-mainnet.rpc.privy.systems`, `explorer-api.walletconnect.com`
+   (Privy's wallet list). Captcha stays off: Turnstile needs a script host our `script-src 'self'` doesn't allow.
+
+**Recurring buys (§50) with the email wallet (staging, 12 Dec):** no code change. Setup (approve USDC to RecurringBuy,
+save the plan), edit and cancel are ordinary `useTx` writes, so the email wallet sends them through Privy, sponsored
+and without a pop-up; `createPlan`'s `PlanCreated` event still names the user's own address. The buys themselves are
+the keeper's transactions, paid by the keeper as for every wallet, pulling USDC under the user's approval. So an email
+user sets up a plan in one click and never needs ETH. The sponsorship policy must also allow USDC `approve` to
+RecurringBuy and RecurringBuy's `createPlan`, `cancelPlan` and `closeUnderApproved`.
+
+**Gas-sponsorship policy (12 Dec, from every write in the app):** sponsor only these, value 0, chain Base (8453).
+| Contract | Address | Functions (selector) | Used for |
+|---|---|---|---|
+| USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | `approve` (`0x095ea7b3`) | buys, create, recurring |
+| Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | `approve` (`0x87517c45`) | buys, sells, create |
+| Universal Router | `0x6fF5693b99212Da76ad316178A184AB56D299b43` | `execute` (`0x3593564c`) | buys, sells |
+| Bankr IndexFactory | `0x49a3A6D33110425099A9f070d22f576f592b46eB` | `createIndex` (`0x0051b3e7`) | create |
+| Bankr fee splitter | `0x9a926c8435074B18D14EC8c11C3912681a112d99` | `claim` (`0x1e83409a`), `claimMany` (`0x80302060`) | creator fees |
+| RecurringBuy | `0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b` | `createPlan` (`0x19e33573`), `cancelPlan` (`0x80d6664c`), `closeUnderApproved` (`0x8ca6db63`) | recurring |
+| Each index token | 17 on 12 Dec (Bankr's list) | `approve` (`0x095ea7b3`), `redeem` (`0x8f69a5f9`) | sells, redeem |
+
+A new index needs adding before its sells and redeems are sponsored. Not on the list: the keeper's buys (it pays its own
+gas) and Bankr's hook and lens (never called directly).
+
+**Before it goes beyond the preview:** a Privy gas-sponsorship policy limited to our contracts (USDC, Permit2, the
+Universal Router, Bankr's factory, fee splitter and index tokens) with a per-user daily cap, so free gas can't be
+farmed; check `email_suffix_missing` stays at zero; decide how email users fund (send USDC to the shown address, or
+an onramp).
+
