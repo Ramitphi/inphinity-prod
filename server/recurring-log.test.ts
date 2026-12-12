@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import postgres from 'postgres'
 import { encodeAbiParameters, encodeEventTopics, parseAbi, type Address, type Hex, type PublicClient } from 'viem'
 import { migrate } from './db'
-import { history, parseBought, pausedAccounts, pausedUntil, recordAttempts, recordRevert, recordTx } from './recurring-log'
+import { blockTime, history, parseBought, pausedAccounts, pausedUntil, recordAttempts, recordRevert, recordTx } from './recurring-log'
 
 const RB = '0x00000000000000000000000000000000000c0de1' as Address
 const WALLET = '0x00000000000000000000000000000000000a11ce' as Address
@@ -17,6 +17,18 @@ function boughtLog(planId: bigint, from: Address = RB, logIndex = 3) {
     data: encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [25_000_000n, 12_690_000_000_000_000_000n, 0n]),
   }
 }
+
+describe('blockTime', () => {
+  const noWait = () => Promise.resolve()
+  test('reads the block again while the RPC node lags, then falls back to now', async () => {
+    let calls = 0
+    const lagging = { getBlock: () => (++calls < 3 ? Promise.reject(new Error('Block at number "1" could not be found.')) : Promise.resolve({ timestamp: 1_797_000_000n })) } as unknown as PublicClient
+    expect(await blockTime(lagging, 1n, noWait)).toBe(1_797_000_000)
+    expect(calls).toBe(3)
+    const missing = { getBlock: () => Promise.reject(new Error('not found')) } as unknown as PublicClient
+    expect(await blockTime(missing, 1n, noWait, () => 42)).toBe(42)
+  })
+})
 
 describe('parseBought', () => {
   test('reads plan buys, only from RecurringBuy', () => {
