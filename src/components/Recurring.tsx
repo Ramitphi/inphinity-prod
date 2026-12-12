@@ -132,7 +132,9 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
                 <KV k="Starts">now: Inphinity makes the first buy, usually within 15 minutes, then every {per(freq)} from this moment</KV>
                 <KV k="For">{buys} buys (about a year), or until you cancel</KV>
                 <KV k="Price guard">at most {bps(cap)} above NAV per buy</KV>
-                <KV k="How">Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</KV>
+                <KV k="How">{flow.quiet
+                  ? <>One click: approves {units(amt * BigInt(buys), 6)} USDC for its {buys} buys and saves the plan</>
+                  : <>Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</>}</KV>
               </>
             )}
             <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={close} />

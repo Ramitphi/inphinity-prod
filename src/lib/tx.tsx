@@ -13,6 +13,7 @@ import { failureReason, track, type EventName, type Props } from './analytics'
 import { activityKind, reportActivity } from './activity'
 import { createRelayWake, relayerOf } from './relay-wake'
 import { isEmailConnector, sendEmailTx } from './email-wallet'
+import { carriesBuilderCode } from './attribution'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
 export type Raw = { to: Address; data: Hex; value?: bigint }
@@ -93,11 +94,14 @@ export function useTx() {
     return { hash, logs: receipt.logs }
   }
 
-  /** Privy's sponsored sends pass the Builder Code to Privy's server (experimental): count any that land without it. */
+  /**
+   * Privy's sponsored sends pass the Builder Code to Privy's server (experimental): count any that land without it.
+   * They land as an ERC-4337 bundle, so the code is checked in our user operation (`carriesBuilderCode`).
+   */
   async function checkSuffix(hash: Hex) {
     try {
       const t = await client!.getTransaction({ hash })
-      if (!t.input.toLowerCase().endsWith(BUILDER_SUFFIX!.slice(2).toLowerCase())) track('email_suffix_missing')
+      if (!carriesBuilderCode(t, address!, BUILDER_SUFFIX!)) track('email_suffix_missing')
     } catch { /* a read failure says nothing about the code */ }
   }
 
@@ -187,7 +191,16 @@ export type Step = Omit<StepDef, 'run' | 'pending'> & { status: StepStatus; erro
  * through the allowance reads or Bankr's build call that work the steps out, and through every step, until the action
  * is confirmed, rejected or failed. `phase` drives `<TxButton>` (step text, progress line, aria).
  */
+/** Setup steps around the main action; one-click mode names the action by the step that isn't one of these. */
+const SETUP_STEPS = new Set(['check', 'approve', 'permit2', 'close-stopped', 'lower-approval'])
+/** Flows whose caller already shows its own success toast (no second one in one-click mode). */
+const OWN_TOAST = new Set(['redeem', 'withdraw'])
+
 export function useFlow() {
+  // One-click mode (DECISIONS §60): the email wallet has no pop-ups to step through, so no step list; the button says
+  // what is happening ("Buying…"), a toast says when it's done, and a failure is a toast with the button back.
+  const { connector } = useAccount()
+  const quiet = isEmailConnector(connector)
   const [steps, setSteps] = useState<Step[]>([])
   const [phase, setPhase] = useState<TxPhase>(IDLE)
   // One lock per component, created once (setPhase is stable). Anything a flow throws is shown as a toast.
@@ -205,28 +218,40 @@ export function useFlow() {
   async function runFrom(start: number, count: (n: number) => void): Promise<boolean> {
     const run = ref.current
     count(run.defs.length)
+    const main = [...run.defs].reverse().find((d) => !SETUP_STEPS.has(d.id)) ?? run.defs[run.defs.length - 1]
     // Already-done steps count towards "(2 of 3)" on a retry.
     for (let i = 0; i < start; i++) lock.next()
     for (let i = start; i < run.defs.length; i++) {
       const def = run.defs[i]
       try {
         patch(i, { status: 'wallet', error: undefined, hash: undefined })
-        lock.next()
+        if (quiet) lock.say(`${main.pending}…`)
+        else lock.next()
         run.results[i] = await def.run((p, hash) => {
-          if (p === 'switching') { lock.switching(); return }
-          if (p === 'wallet') lock.confirm()
-          else lock.pending(def.pending)
+          if (p === 'switching') { if (!quiet) lock.switching(); return }
+          if (!quiet) {
+            if (p === 'wallet') lock.confirm()
+            else lock.pending(def.pending)
+          }
           patch(i, { status: p, ...(hash ? { hash } : {}) })
         })
         patch(i, { status: 'done', hash: run.results[i].hash })
       } catch (e) {
         console.error(e)
-        patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
         trackFailure(run.track, def.id, e)
+        if (quiet) {
+          // No step list to retry from: say what went wrong and give the button back. A new click plans again, and
+          // finished approvals are read onchain and skipped.
+          toast.error(friendlyError(e, run.ctx), { duration: 10000 })
+          setSteps([])
+          return false
+        }
+        patch(i, { status: 'failed', error: friendlyError(e, run.ctx) })
         return false
       }
     }
     await run.finish(run.results)
+    if (quiet && !(run.track && OWN_TOAST.has(run.track.flow))) toast.success(`${main.title} · done`)
     if (run.track) {
       track(FLOW_EVENTS[run.track.flow].completed, { ...run.track.props, ...run.track.completed?.(run.results) })
       // Creates, redeems and fee claims also go to our own database for the public analytics (DECISIONS §44).
@@ -249,7 +274,7 @@ export function useFlow() {
       if (!list || list.length === 0) return false
       if (flowTrack) track(FLOW_EVENTS[flowTrack.flow].started, flowTrack.props)
       ref.current = { defs: list, results: [], finish: onDone, ctx: errCtx, track: flowTrack }
-      setSteps(list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
+      setSteps(quiet ? [] : list.map(({ run: _run, pending: _pending, ...s }) => ({ ...s, status: 'todo' })))
       return runFrom(0, count)
     })
 
@@ -264,6 +289,8 @@ export function useFlow() {
 
   return {
     steps, failed, phase, go, retry, reset,
+    /** One-click mode (email wallet): no step list, a toast at the end. */
+    quiet,
     /** True from the first click until the action has ended (and its short success flash is over). */
     busy: phase.state !== 'idle',
     /** Shows an in-between step on the button, e.g. "Getting a fresh quote…". */
