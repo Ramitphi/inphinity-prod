@@ -217,6 +217,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~05:05 (23:35, 11 Dec) | **Flow 10: MetaMask connected through Privy** (asked by Ramit). The request starts from Privy's wallet object, but MetaMask still signs, pays gas and shows the pop-up; Privy's smart accounts and sponsorship cover only its email wallets. | this PR |
 | ~05:05 (23:35, 11 Dec) | **Flow 11: email login as built** (PR #98). One click, Privy sends approvals and the swap with gas sponsored and the Builder Code added; MetaMask unchanged. | this PR |
 | ~19:00 (13:30, 12 Dec) | **Flow 12: recurring buys with the email wallet** (PR #104). Setup and cancel sponsored through Privy, one click; the keeper makes and pays for each buy. | this PR |
+| ~20:54 (15:24, 12 Dec) | **Flow 13: how someone could make us pay their gas** (asked by Ramit). Anyone can sign up by email and call Privy's send API directly with sponsorship on, for any contract; only a Privy policy (our contracts only, per-user cap, small prepaid balance) stops it. | this PR |
 
 ## Open items
 

@@ -213,3 +213,19 @@ sponsorship policy limited to our contracts, with a daily cap per user.
 
 **Email users never need ETH: we sponsor setup and cancel, the keeper pays for buys.** The sponsorship policy must
 allow USDC `approve` to RecurringBuy and its plan calls, with a daily cap.
+
+## 13. How someone could make us pay their gas
+
+![Sponsored gas abuse](flows/13-sponsored-gas-abuse.svg)
+
+1. An attacker signs up with a throwaway email.
+2. Privy creates a wallet for them, as for anyone.
+3. They skip our app and call Privy's send API directly, from the browser console or a script, with sponsorship on.
+4. The call can go to any contract: their own trades, mints, airdrop farming, spam.
+5. Privy pays the gas and charges it to our sponsorship balance.
+6. They repeat it with many emails; with captcha off (our CSP), sign-ups are easy to script.
+7. With a policy in Privy, calls outside our contracts are refused.
+8. A cap per user per day and a small prepaid balance limit the damage.
+
+**Our code limits what the app asks for; only a rule inside Privy limits what Privy pays for.** Worst case: our gas
+balance is used up and real users lose free gas. No one's funds are at risk.

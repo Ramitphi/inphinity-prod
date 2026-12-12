@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="996" viewBox="0 0 1140 996">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a0a0a"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c1121f"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="12" y="12" width="1116" height="972" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+<text x="40" y="64" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#0a0a0a">How someone could make us pay their gas</text>
+<text x="40" y="98" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#5f5f5f">the app only asks Privy to pay for our own contracts, but the app can be skipped</text>
+<rect x="165.0" y="150" width="160" height="54" fill="#c1121f" stroke="#c1121f" stroke-width="2"/>
+<text x="245.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Attacker</text>
+<text x="245.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(script)</text>
+<line x1="245.0" y1="204" x2="245.0" y2="874" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="355.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="435.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Privy</text>
+<text x="435.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(pays gas)</text>
+<line x1="435.0" y1="204" x2="435.0" y2="874" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="625.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Attacker&#x27;s</text>
+<text x="625.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">email wallet</text>
+<line x1="625.0" y1="204" x2="625.0" y2="874" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="735.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="815.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Any</text>
+<text x="815.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">contract</text>
+<line x1="815.0" y1="204" x2="815.0" y2="874" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="925.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1005.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Our gas</text>
+<text x="1005.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">balance</text>
+<line x1="1005.0" y1="204" x2="1005.0" y2="874" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="40" y="182" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#5f5f5f">POP-UP</text>
+<rect x="30" y="224" width="1080" height="30" fill="#f2f2f2"/>
+<text x="44" y="244" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#c1121f">WITHOUT A POLICY IN PRIVY</text>
+<line x1="245.0" y1="308" x2="425.0" y2="308" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="261.0" y="291" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">signs up with a throwaway email</text>
+<circle cx="245.0" cy="308" r="11" fill="#c1121f"/>
+<text x="245.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+<line x1="435.0" y1="372" x2="615.0" y2="372" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="451.0" y="355" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">creates a wallet, as for anyone</text>
+<circle cx="435.0" cy="372" r="11" fill="#c1121f"/>
+<text x="435.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">2</text>
+<line x1="245.0" y1="436" x2="425.0" y2="436" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="261.0" y="419" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">calls the send API itself: sponsor on</text>
+<circle cx="245.0" cy="436" r="11" fill="#c1121f"/>
+<text x="245.0" y="440" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">3</text>
+<line x1="625.0" y1="500" x2="805.0" y2="500" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="641.0" y="483" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">any call: their own trades, mints, spam</text>
+<circle cx="625.0" cy="500" r="11" fill="#c1121f"/>
+<text x="625.0" y="504" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">4</text>
+<line x1="435.0" y1="564" x2="995.0" y2="564" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="451.0" y="547" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">the gas is charged to us</text>
+<circle cx="435.0" cy="564" r="11" fill="#c1121f"/>
+<text x="435.0" y="568" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">5</text>
+<text x="265.0" y="633" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">repeats with many emails, no captcha</text>
+<circle cx="245.0" cy="628" r="11" fill="#c1121f"/>
+<text x="245.0" y="632" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">6</text>
+<rect x="30" y="672" width="1080" height="30" fill="#f2f2f2"/>
+<text x="44" y="692" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">WITH A POLICY IN PRIVY</text>
+<text x="455.0" y="761" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">refuses calls outside our contracts</text>
+<circle cx="435.0" cy="756" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="760" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">7</text>
+<text x="455.0" y="825" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">cap per user per day, small prepaid balance</text>
+<circle cx="435.0" cy="820" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="824" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">8</text>
+<text x="40" y="914" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0a0a0a">Our code limits what the app asks for; only a rule inside Privy limits what Privy pays for.</text>
+<text x="40" y="940" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="400" fill="#c1121f">Worst case: our gas balance is used up and real users lose free gas. No one&#x27;s funds are at risk.</text>
+</svg>

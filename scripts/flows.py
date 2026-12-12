@@ -266,6 +266,21 @@ FLOWS = {
    dict(section='Cancel'),
    dict(**{'from': 1, 'to': 2}, label='cancelPlan + approval lowered: sponsored'),
   ], ['Email users never need ETH: we sponsor setup and cancel, the keeper pays for buys.', '!The sponsorship policy must allow USDC approve to RecurringBuy and its plan calls, with a daily cap.']),
+
+ '13-sponsored-gas-abuse': diagram(
+  'How someone could make us pay their gas', 'the app only asks Privy to pay for our own contracts, but the app can be skipped',
+  ['!Attacker\n(script)', 'Privy\n(pays gas)', 'Attacker\'s\nemail wallet', 'Any\ncontract', 'Our gas\nbalance'], [
+   dict(section='Without a policy in Privy', red=True),
+   dict(**{'from': 0, 'to': 1}, label='signs up with a throwaway email', red=True),
+   dict(**{'from': 1, 'to': 2}, label='creates a wallet, as for anyone', red=True),
+   dict(**{'from': 0, 'to': 1}, label='calls the send API itself: sponsor on', red=True),
+   dict(**{'from': 2, 'to': 3}, label='any call: their own trades, mints, spam', red=True),
+   dict(**{'from': 1, 'to': 4}, label='the gas is charged to us', red=True),
+   dict(**{'from': 0, 'to': 0}, label='repeats with many emails, no captcha', red=True),
+   dict(section='With a policy in Privy'),
+   dict(**{'from': 1, 'to': 1}, label='refuses calls outside our contracts'),
+   dict(**{'from': 1, 'to': 1}, label='cap per user per day, small prepaid balance'),
+  ], ['Our code limits what the app asks for; only a rule inside Privy limits what Privy pays for.', '!Worst case: our gas balance is used up and real users lose free gas. No one\'s funds are at risk.']),
 }
 
 if __name__ == '__main__':
