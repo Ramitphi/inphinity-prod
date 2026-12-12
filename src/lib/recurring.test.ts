@@ -90,6 +90,8 @@ describe('registerPlan', () => {
     expect(await go({}, { plan: () => view({ owner: ZERO }) })).toMatchObject({ status: 404 })
     expect(await go({}, { plan: () => view({ cancelled: true }) })).toMatchObject({ error: 'This plan has ended.' })
     expect(await go({}, { plan: () => view({ executor: KEEPER }) })).toMatchObject({ status: 400 })
+    // a keeper fee means it wasn't made in the app (security review, 12 Dec)
+    expect(await go({}, { plan: () => view({ keeperFee: 100_000 }) })).toMatchObject({ status: 400, error: 'Only plans set up in the Inphinity app can be turned on.' })
     expect(await go({}, { plan: () => view({ index: TOKENS }) })).toMatchObject({ error: 'Recurring buys are for stock indexes only.' })
     // spam: a plan in a wallet that can't pay its first buy costs nothing to create, so it isn't registered
     expect(await go({}, { balance: () => 24_999_999n })).toMatchObject({ status: 400, error: "Add the first buy's USDC to your wallet, then try again." })
@@ -197,7 +199,7 @@ describe('runRecurring', () => {
     const r = await run(client({ planCount: 1n, plan: () => view({ index: TOKENS }) }), { registrations: [reg('plan:1')], allowedIndex: (i) => i.toLowerCase() === MAG7 })
     expect(r.due).toBe(0)
   })
-  test('a price refusal measures today\'s cost: other plans on that index with a lower cap are skipped and told why', async () => {
+  test('a price refusal is told to that plan only: every other plan on the index is still simulated', async () => {
     const refusal = Object.assign(new Error('x'), { data: { errorName: 'V4TooLittleReceived', args: [1_000n, 994n] } })
     expect(impliedCostBps(refusal, 0)).toBe(60)
     const sims: bigint[] = []
@@ -205,13 +207,41 @@ describe('runRecurring', () => {
       simulateContract: ({ args }: Call) => { sims.push(args[0] as bigint); return Promise.reject(Object.assign(new Error('x'), { cause: refusal })) },
     })
     const r = await run(c, { registrations: regs(3), now: NOW - (NOW % 900) + 10 })
-    expect(sims).toHaveLength(2) // the first 0.5% plan, and the 3% one; the second 0.5% plan is skipped
+    expect(sims.sort()).toEqual([1n, 2n, 3n]) // no shortcut: each plan's own simulation (security review, 12 Dec)
     // 994 of a 1,000-share floor at a 0.5% cap means a cost of about 1.10% against NAV.
     expect(r.attempts.map((a) => friendlyReason(a.reason))).toEqual([
       "today's cost (about 1.10%) is above your 0.50% cost cap",
       "today's cost (about 1.10%) is above your 0.50% cost cap",
       "today's cost (about 3.58%) is above your 3.00% cost cap",
     ])
+  })
+  test('a plan built to be refused can\'t stall the other plans on its index (security review, 12 Dec, finding 2)', async () => {
+    // The attacker's plan 1 (e.g. a much larger amount) is refused at an implied cost of about 2.5% (980 of a 1,000-share
+    // floor at a 0.5% cap); the victims' plans 2 and 3 on the same index, with a 2% cap, fill. Before the fix the keeper
+    // skipped them without simulating.
+    const refusal = Object.assign(new Error('x'), { data: { errorName: 'V4TooLittleReceived', args: [1_000n, 980n] } })
+    expect(impliedCostBps(refusal, 50)).toBe(249)
+    const sims: bigint[] = []
+    const sent: unknown[] = []
+    const c = client({ planCount: 3n, plan: (id) => view({ maxCostBps: id === 1n ? 50 : 200, amount: id === 1n ? 10_000_000_000n : 25_000_000n }) }, {
+      simulateContract: ({ args }: Call) => {
+        sims.push(args[0] as bigint)
+        return args[0] === 1n ? Promise.reject(Object.assign(new Error('x'), { cause: refusal })) : Promise.resolve({ request: {} })
+      },
+    })
+    const r = await run(c, { registrations: regs(3), wallet: fakeWallet(sent) as never, now: NOW - (NOW % 900) + 10 })
+    expect(sims.sort()).toEqual([1n, 2n, 3n])
+    expect(r.sent.map((x) => x.id).sort()).toEqual(['2', '3'])
+    expect(r.attempts.map((a) => a.key)).toEqual(['plan:1']) // only the refused plan gets a try
+  })
+  test('a plan with a keeper fee (not made in the app) is never run, and its registration is dropped', async () => {
+    const sims: bigint[] = []
+    const c = client({ planCount: 2n, plan: (id) => view({ keeperFee: id === 1n ? 100_000 : 0 }) }, {
+      simulateContract: ({ args }: Call) => { sims.push(args[0] as bigint); return Promise.resolve({ request: {} }) },
+    })
+    const r = await run(c, { registrations: regs(2) })
+    expect(sims).toEqual([2n])
+    expect(r.closed).toEqual(['plan:1'])
   })
   test('skips a paused wallet', async () => {
     const r = await run(client({ planCount: 1n }), { registrations: [reg('plan:1')], paused: new Set([WALLET.toLowerCase()]) })

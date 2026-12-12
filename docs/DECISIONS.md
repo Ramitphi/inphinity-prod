@@ -2499,6 +2499,20 @@ simulates fine. Its retry asked for the same real swap again.
 - Vercel runs scheduled jobs only on Production. To test on staging, Ramit calls staging's `/api/cron/recurring` by
   hand, with `CRON_SECRET` and `RECURRING_KEEPER_KEY` scoped to the `staging` branch for the test.
 
+**Update, 12 Dec (Ramit): the keeper's price shortcut is removed; plans with a keeper fee are refused.** The security
+review (finding 2) showed one plan built to be refused could stall every plan on its index: after one refusal, the
+keeper estimated the index's cost and skipped other plans with a lower cap without simulating them.
+- **How the refusal is forced:** a keeper fee (taken before the swap while the floor is on the full amount), or a
+  much larger amount (more price impact).
+- **Options weighed:**
+  - Only reject fee plans. Not enough: the larger-amount variant needs no fee.
+  - Use the shortcut only from fee-free plans no larger than the victim's. Complex, and still couples plans.
+  - **Chosen:** remove the shortcut. Every due plan gets its own free simulation, still bounded by the per-run
+    limits; plans not reached are checked on the next run.
+- **Also:** registration and the keeper refuse plans whose keeper fee isn't the app's (0). Such plans come only
+  from calling the contract directly and can never fill, so they would only use simulation slots. A registered one is
+  dropped.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
