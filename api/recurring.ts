@@ -9,9 +9,10 @@
  * Only registered plans are run by Inphinity's keeper (DECISIONS §50, v2). Needs Postgres (POSTGRES_URL),
  * RECURRING_ADDRESS and RECURRING_RELAY (or the deployed addresses in src/lib/recurring.ts).
  */
-import { createPublicClient, http, isAddress, type Address, type Hex } from 'viem'
+import { createPublicClient, isAddress, type Address, type Hex } from 'viem'
 import { base } from 'viem/chains'
 import { db, migrate } from '../server/db.js'
+import { serverTransport } from '../server/rpc.js'
 import { boughtIn, history, pausedUntil, storeBought } from '../server/recurring-log.js'
 import { pgRegistrationStore } from '../server/recurring-registrations.js'
 import { bankrApi, isStockOnly } from '../src/lib/bankr.js'
@@ -72,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
   if (text.length > 30_000) return json({ error: 'Too large.' }, 413)
   let body: unknown
   try { body = JSON.parse(text) } catch { return json({ error: 'Send JSON.' }, 400) }
-  const client = createPublicClient({ chain: base, transport: http(process.env.RPC_URL || undefined) })
+  const client = createPublicClient({ chain: base, transport: serverTransport() })
   const b = body as { buyTx?: unknown; plan?: unknown } | null
   if (b?.buyTx !== undefined) {
     const buyTx = b.buyTx

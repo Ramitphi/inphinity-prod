@@ -12,10 +12,11 @@
  * the newest plans that name the relay, straight from the chain; without Bankr's API, fees and the stock-only filter
  * come from registration.
  */
-import { createPublicClient, createWalletClient, http, nonceManager, type Address } from 'viem'
+import { createPublicClient, createWalletClient, nonceManager, type Address } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { base } from 'viem/chains'
 import { db, migrate } from '../../server/db.js'
+import { serverTransport } from '../../server/rpc.js'
 import { pausedAccounts, recordAttempts, recordRevert, recordTx, scanEvents } from '../../server/recurring-log.js'
 import { pgRegistrationStore, releaseRunLease, takeRunLease } from '../../server/recurring-registrations.js'
 import { authorized, unauthorized } from '../../src/lib/cron-auth.js'
@@ -41,7 +42,7 @@ export async function GET(request: Request): Promise<Response> {
   const spender = recurringAddress(process.env)
   const relay = relayAddress(process.env)
   if (!spender || !relay) return json({ ok: true, skipped: 'RecurringBuy and its KeeperRelay are not deployed yet' })
-  const transport = http(process.env.RPC_URL || undefined)
+  const transport = serverTransport()
   const client = createPublicClient({ chain: base, transport })
   const { key, problem } = parseKeeperKey(process.env.RECURRING_KEEPER_KEY)
   if (problem) { console.error(`recurring: ${problem}`); return json({ ok: false, error: problem }, 500) }
