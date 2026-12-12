@@ -13,7 +13,7 @@ import {
 } from '../lib/recurring'
 import { useFlow, useTx, type Done, type StepDef } from '../lib/tx'
 import { Link } from '../lib/router'
-import { AmountInput, KV, TxButton } from './ui'
+import { AmountInput, ConnectButton, KV, TxButton } from './ui'
 import { Stepper } from './Flow'
 
 /**
@@ -136,14 +136,15 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
               </>
             )}
             <Stepper steps={flow.steps} busy={flow.busy} onRetry={() => void flow.retry()} onCancel={close} />
-            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !flow.failed && (
+            {/* Not connected: the real wallet picker (and "Log in with email", DECISIONS §57), not a dead button. */}
+            {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : !address ? <ConnectButton className="block solid" testId="recurring-connect" /> : !flow.failed && (
               <TxButton
                 phase={flow.phase}
                 className="block solid"
                 testId="recurring-submit"
-                disabled={!address || amt === 0n || tooSmall || tooBig || full}
+                disabled={amt === 0n || tooSmall || tooBig || full}
                 onClick={submit}
-                label={!address ? 'Connect wallet' : `Start ${f.label.toLowerCase()} buys`}
+                label={`Start ${f.label.toLowerCase()} buys`}
               />
             )}
             <div className="note">
