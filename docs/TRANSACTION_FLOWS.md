@@ -229,3 +229,22 @@ allow USDC `approve` to RecurringBuy and its plan calls, with a daily cap.
 
 **Our code limits what the app asks for; only a rule inside Privy limits what Privy pays for.** Worst case: our gas
 balance is used up and real users lose free gas. No one's funds are at risk.
+
+## 14. Your first email-wallet trade, onchain
+
+![Email trade onchain](flows/14-email-trade-onchain.svg)
+
+[`0xf902…2b7d`](https://basescan.org/tx/0xf90215e9a10fb3c61f535f66313149213b8dc9eab69c1ba469b8ea744a482b7d), a sell of
+COMPUTE for 2.97 USDC on staging, 12 Dec.
+
+1. The app asks Privy to send the sell, sponsored, with no pop-up.
+2. Privy (gas sponsorship powered by Alchemy) wraps it as an ERC-4337 user operation, with `bc_c8vbycik` at the end.
+3. It hands the user operation to a bundler.
+4. The bundler calls `EntryPoint.handleOps` and pays the gas (0.0000143 ETH).
+5. The EntryPoint runs it as your wallet, an address delegated with EIP-7702, so it stays your own address.
+6. 2.35 COMPUTE go into the swap.
+7. 2.97 USDC come back to your wallet.
+8. The user operation succeeds; your gas cost is 0.
+
+**Gasless and one click; the Builder Code is at the end of the user operation, where Base reads it.** The app's first
+check looked at the bundle's calldata and would have called it missing; fixed in PR #111.

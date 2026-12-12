@@ -218,6 +218,7 @@ inside the Quest Period), on Arc Testnet with Base Sepolia stock issuance. That 
 | ~05:05 (23:35, 11 Dec) | **Flow 11: email login as built** (PR #98). One click, Privy sends approvals and the swap with gas sponsored and the Builder Code added; MetaMask unchanged. | this PR |
 | ~19:00 (13:30, 12 Dec) | **Flow 12: recurring buys with the email wallet** (PR #104). Setup and cancel sponsored through Privy, one click; the keeper makes and pays for each buy. | this PR |
 | ~20:54 (15:24, 12 Dec) | **Flow 13: how someone could make us pay their gas** (asked by Ramit). Anyone can sign up by email and call Privy's send API directly with sponsorship on, for any contract; only a Privy policy (our contracts only, per-user cap, small prepaid balance) stops it. | this PR |
+| ~00:13 (18:43, 12 Dec) | **Flow 14: the first email-wallet trade, onchain** (Ramit's `0xf902…2b7d`): user operation through EntryPoint v0.7, bundler paid the gas, 7702-delegated wallet, Builder Code at the end of the user operation. | this PR |
 
 ## Open items
 

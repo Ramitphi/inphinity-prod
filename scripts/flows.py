@@ -281,6 +281,19 @@ FLOWS = {
    dict(**{'from': 1, 'to': 1}, label='refuses calls outside our contracts'),
    dict(**{'from': 1, 'to': 1}, label='cap per user per day, small prepaid balance'),
   ], ['Our code limits what the app asks for; only a rule inside Privy limits what Privy pays for.', '!Worst case: our gas balance is used up and real users lose free gas. No one\'s funds are at risk.']),
+
+ '14-email-trade-onchain': diagram(
+  'Your first email-wallet trade, onchain (0xf902…2b7d)', 'a sell of COMPUTE for 2.97 USDC: how Privy actually sent it',
+  ['Inphinity', 'Privy +\nAlchemy', 'Bundler\n(pays gas)', 'EntryPoint\nv0.7', 'Your email\nwallet', 'Router +\npool'], [
+   dict(**{'from': 0, 'to': 1}, label='send(sell), sponsor on, no pop-up'),
+   dict(**{'from': 1, 'to': 1}, label='wraps it as a user operation + bc_c8vbycik'),
+   dict(**{'from': 1, 'to': 2}, label='hands the user operation to a bundler'),
+   dict(**{'from': 2, 'to': 3}, label='handleOps: bundler pays 0.0000143 ETH'),
+   dict(**{'from': 3, 'to': 4}, label='runs it as your wallet (7702-delegated)'),
+   dict(**{'from': 4, 'to': 5}, label='2.35 COMPUTE in, swap'),
+   dict(**{'from': 5, 'to': 4}, label='2.97 USDC back to your wallet'),
+   dict(**{'from': 3, 'to': 3}, label='user op: success, your gas cost 0'),
+  ], ['Gasless and one click, and the Builder Code sits at the end of the user operation, where Base reads it.', '!Our first check looked at the bundle\'s calldata and would have called it missing; fixed in PR #111.']),
 }
 
 if __name__ == '__main__':
