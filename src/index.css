@@ -747,6 +747,14 @@ main.body:focus, main.body:focus-visible { outline: none; }
 .anotice .mnotice-card { max-width: 460px; }
 .anotice #anotice-d { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 760px) { .anotice { align-items: flex-end; padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
+/* The Log in chooser (components/EmailLogin.tsx, DECISIONS §58): email or wallet, side by side; stacked on phones. */
+.login-card { max-width: 520px; }
+.login-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.login-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 120px; padding: 16px; text-align: left; background: var(--paper); color: var(--ink); border: var(--rule); cursor: pointer; font: inherit; }
+.login-opt b { font: 700 16px/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.login-opt span { font: 400 14px/1.4 var(--sans); color: var(--body2, #2b2b2b); }
+.login-opt:hover, .login-opt:focus-visible { background: var(--wash); outline: 2px solid var(--ink); outline-offset: -2px; }
+@media (max-width: 760px) { .login-opts { grid-template-columns: 1fr; } .login-opt { min-height: 0; } }
 
 
 /* Public analytics (src/pages/Analytics.tsx, DECISIONS §44) */

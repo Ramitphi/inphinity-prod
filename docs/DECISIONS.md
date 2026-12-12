@@ -2795,3 +2795,28 @@ Universal Router, Bankr's factory, fee splitter and index tokens) with a per-use
 farmed; check `email_suffix_missing` stays at zero; decide how email users fund (send USDC to the shown address, or
 an onramp).
 
+## 58. One "Log in" button with a choice of email or wallet (12 Dec 2026; asked by Ramit)
+
+**Asked:** instead of two buttons ("Log in with email" and "Connect wallet") side by side, one button that opens a
+window where people choose email (Privy) or their own wallet (the existing picker).
+
+**Options weighed:**
+| Option | For | Against |
+|---|---|---|
+| **Our own small chooser, then Privy or ConnectKit** (chosen) | One button; both flows stay as tested; MetaMask's path unchanged | Two windows for wallet users (chooser, then picker) |
+| Privy's window for everything (email and wallets) | One window | Privy would also connect MetaMask, which then needs a second send path; Privy can't sponsor gas for external wallets anyway, so MetaMask gains nothing; rewires the working wallet path |
+| Two buttons (as on staging before this) | No extra click | Two equal-looking buttons, no explanation of the difference |
+
+**How it works:** `LoginButton` (src/components/EmailLogin.tsx) replaces both buttons in the header and in every box
+that needs a wallet (trade, recurring, redeem, create, portfolio). With email login on it says **Log in** and opens
+the chooser: **Email** ("No wallet app needed. We create your wallet and pay the network fee.") starts Privy's flow;
+**Wallet** ("MetaMask, Coinbase Wallet, Rabby or any other wallet you already use.") opens ConnectKit's picker. Side
+by side on desktop, stacked on phones; Escape, the scrim and Cancel close it. With email login off or Privy failed,
+the button says **Connect wallet** and opens ConnectKit directly, as before. Event: `login_option_chosen` (email |
+wallet).
+
+**MetaMask and sponsored gas (asked the same day):** not possible through Privy. MetaMask signs and broadcasts from the
+user's own account, so the gas comes from that account; Privy refuses `sponsor` for external wallets ("Cannot sponsor
+transactions for externally connected wallet", in its SDK). Gasless needs a wallet a relayer can act for: Privy's
+email wallet, or a smart wallet with a paymaster (Base app / Coinbase Smart Wallet).
+

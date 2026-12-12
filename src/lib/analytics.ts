@@ -20,6 +20,7 @@ export const EVENTS = {
   // Wallet and eligibility
   wallet_connected: ['connector', 'kind'], // kind: smart (contract wallet) | plain
   wallet_disconnected: [],
+  login_option_chosen: ['option'], // the Log in chooser (DECISIONS §58): option email | wallet
   email_login_started: [], // "Log in with email" clicked (DECISIONS §57); success is wallet_connected with connector Email
   email_suffix_missing: [], // an email-wallet transaction landed without the Builder Code at the end (DECISIONS §57)
   wallet_wait_hint_shown: ['wallet'], // a WalletConnect step waited 20 s with no answer (DECISIONS §41)
