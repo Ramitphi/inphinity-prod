@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Address, PublicClient } from 'viem'
 import { DEFAULT_BUYS, RECURRING_KEEPER, buildTimeline, defaultMaxCostBps, friendlyReason, planEnd, type RecurringHistory } from './recurring'
 import {
-  INDEX_CLONE_CODE, MAX_PER_ACCOUNT, configuredKeeper, impliedCostBps, memoryRegistrationStore, noPauseList, parseKeeperKey, registerPlan, runRecurring,
+  INDEX_CLONE_CODE, MAX_PER_ACCOUNT, configuredKeeper, impliedCostBps, memoryRegistrationStore, noPauseList, parseKeeperKey, REGISTER_READS, registerPlan, runRecurring,
   type PlanView, type Registration,
 } from './recurring-server'
 
@@ -76,7 +76,7 @@ describe('plan terms', () => {
 
 describe('registerPlan', () => {
   const go = (over: Partial<Parameters<typeof registerPlan>[0]> = {}, chain: Chain = {}) =>
-    registerPlan({ store: memoryRegistrationStore(), client: client(chain), spender: RB, relay: RELAY, id: '7', allowedIndex: stockOnly, now: NOW, ...over })
+    registerPlan({ store: memoryRegistrationStore(), client: client(chain), spender: RB, relay: RELAY, id: '7', allowedIndex: stockOnly, now: NOW, wait: () => Promise.resolve(), ...over })
   test('registers an open, funded plan that names the relay and buys a stock index (any wallet: an EOA or a smart wallet)', async () => {
     const store = memoryRegistrationStore()
     expect(await go({ store })).toEqual({ ok: true })
@@ -97,6 +97,17 @@ describe('registerPlan', () => {
     expect(await go({}, { code: () => '0x6001' })).toMatchObject({ status: 400 })
     // Bankr's API down: "try again", not "stock indexes only" (audit, 12 Dec)
     expect(await go({ allowedIndex: () => Promise.reject(new Error('502')) })).toMatchObject({ status: 503 })
+  })
+  test('a plan the server\'s node hasn\'t seen yet is read again; a failed read is "try again", not "no such plan"', async () => {
+    let reads = 0
+    const lagging = () => (++reads < 3 ? view({ owner: ZERO }) : view())
+    expect(await go({}, { plan: lagging })).toEqual({ ok: true })
+    expect(reads).toBe(3)
+    reads = 0
+    expect(await go({}, { plan: () => { reads++; return view({ owner: ZERO }) } })).toMatchObject({ status: 404 })
+    expect(reads).toBe(1 + REGISTER_READS)
+    const failing = client({}, { readContract: () => Promise.reject(new Error('rpc down')) })
+    expect(await go({ client: failing })).toMatchObject({ status: 503 })
   })
   test('caps plans per wallet, but an edit at the limit clears the wallet\'s closed plans first', async () => {
     const store = memoryRegistrationStore(Array.from({ length: MAX_PER_ACCOUNT }, (_, i) => reg(`plan:${i + 1}`)))
