@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="804" viewBox="0 0 1140 804">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a0a0a"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c1121f"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="12" y="12" width="1116" height="780" fill="none" stroke="#0a0a0a" stroke-width="3"/>
+<text x="40" y="64" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="30" font-weight="700" fill="#0a0a0a">One-pop-up batch: who keeps the Builder Code</text>
+<text x="40" y="98" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="15" fill="#5f5f5f">wallet_sendCalls with dataSuffix required (tested 11 Dec)</text>
+<rect x="165.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="245.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Inphinity</text>
+<line x1="245.0" y1="204" x2="245.0" y2="682" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="355.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="435.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">You</text>
+<text x="435.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(MetaMask)</text>
+<line x1="435.0" y1="204" x2="435.0" y2="682" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="545.0" y="150" width="160" height="54" fill="#c1121f" stroke="#c1121f" stroke-width="2"/>
+<text x="625.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">MetaMask</text>
+<text x="625.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">refuses</text>
+<line x1="625.0" y1="204" x2="625.0" y2="682" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="735.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="815.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Base app /</text>
+<text x="815.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Smart Wallet</text>
+<line x1="815.0" y1="204" x2="815.0" y2="682" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<rect x="925.0" y="150" width="160" height="54" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="2"/>
+<text x="1005.0" y="173" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">Base</text>
+<text x="1005.0" y="191" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#ffffff">(attribution)</text>
+<line x1="1005.0" y1="204" x2="1005.0" y2="682" stroke="#0a0a0a" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="40" y="182" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#5f5f5f">POP-UP</text>
+<rect x="30" y="224" width="1080" height="30" fill="#f2f2f2"/>
+<text x="44" y="244" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">METAMASK</text>
+<line x1="245.0" y1="308" x2="425.0" y2="308" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="291" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">wallet_sendCalls(approve, swap) + dataSuffix required</text>
+<circle cx="245.0" cy="308" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+<line x1="435.0" y1="372" x2="615.0" y2="372" stroke="#c1121f" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="451.0" y="355" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#c1121f" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">error 5700: unsupported capability, nothing sent</text>
+<circle cx="435.0" cy="372" r="11" fill="#c1121f"/>
+<text x="435.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">2</text>
+<text x="455.0" y="441" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">so MetaMask stays on plain transactions (code kept)</text>
+<circle cx="435.0" cy="436" r="11" fill="#0a0a0a"/>
+<text x="435.0" y="440" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">3</text>
+<rect x="30" y="480" width="1080" height="30" fill="#f2f2f2"/>
+<text x="44" y="500" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="13" font-weight="700" fill="#0a0a0a">COINBASE SMART WALLET / BASE APP (TO TEST)</text>
+<rect x="26" y="550" width="124" height="28" rx="0" fill="#0a0a0a"/>
+<text x="88" y="569" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">#1 tx</text>
+<line x1="245.0" y1="564" x2="805.0" y2="564" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="261.0" y="547" text-anchor="start" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">wallet_sendCalls(...) + dataSuffix required</text>
+<circle cx="245.0" cy="564" r="11" fill="#0a0a0a"/>
+<text x="245.0" y="568" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">4</text>
+<line x1="815.0" y1="628" x2="995.0" y2="628" stroke="#0a0a0a" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="1104" y="611" text-anchor="end" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#0a0a0a" stroke="#ffffff" stroke-width="6" paint-order="stroke" stroke-linejoin="round">code inside the user operation: counted</text>
+<circle cx="815.0" cy="628" r="11" fill="#0a0a0a"/>
+<text x="815.0" y="632" text-anchor="middle" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">5</text>
+<text x="40" y="722" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0a0a0a">MetaMask only accepts auxiliaryFunds as a required capability (MetaMask/core source).</text>
+<text x="40" y="748" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="400" fill="#c1121f">With dataSuffix optional, MetaMask silently dropped the code (28 Nov).</text>
+</svg>
