@@ -163,7 +163,7 @@ Severity: **High** = users can lose money or the service can be stopped cheaply;
 
 ### 12. Smaller items (Low / Info)
 - **Shared RPC key:** the keeper shares the RPC key with the public `/api/rpc` (no Origin needed, limited per IP per instance), which can use up its quota. Use a separate keeper RPC key, plus a Vercel WAF rule.
-- **One failing read skips the run's bookkeeping:** fixed for the block-time case in #101 (open). `getTransaction` for reverted sends is still inside the same try. Use `allSettled` per send and record attempts first.
+- **One failing read skips the run's bookkeeping:** fixed in #101 (merged): each send is now recorded on its own, and the block time is read again on a lagging node. Use `allSettled` per send and record attempts first.
 - **Preview builds share production's database** (if `POSTGRES_URL` is scoped to Preview). Dry runs write attempts and remove registrations. Fix: a DB role without DDL rights, and dry runs that write nothing.
 - **Schema setup on cold starts:** `migrate()` runs on every cold start and can queue behind long transactions. Set a `lock_timeout`, or migrate at deploy.
 - **Edit text doesn't match the wallet:** Edit shows one approval amount in the app (e.g. 7,500) while the wallet asks for less (2,600). That trains users to ignore mismatches. Fix the text.

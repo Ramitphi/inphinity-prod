@@ -121,7 +121,10 @@ export async function GET(request: Request): Promise<Response> {
         // Receipts first (buys done, and sends that reverted), then the run's tries, so history is written even when
         // the run is long (audit, 12 Dec).
         const failedSends: typeof report.attempts = []
-        await Promise.all(report.sent.map(async (s) => {
+        // Each send is recorded on its own, so one RPC hiccup never skips the others, the run's tries or the scan
+        // (staging, 12 Dec); a buy missed here is caught by the event scan below or the next run's.
+        const recordErrors: string[] = []
+        await Promise.all(report.sent.map(async (s) => { try {
           const r = await client.waitForTransactionReceipt({ hash: s.hash, timeout: 20_000 }).catch(() => null)
           if (!r) return
           if (r.status === 'success') { await recordTx(sql, client as never, spender, s.hash); return }
@@ -133,10 +136,11 @@ export async function GET(request: Request): Promise<Response> {
             account: s.account, txHash: s.hash, gasUsed: r.gasUsed, gasLimit: tx.gas, at: Math.floor(Date.now() / 1000), exempt: noPause.has(s.account.toLowerCase()),
           })
           console.warn(`recurring revert ${s.account} ${s.hash}${pausedNow ? ': wallet paused for 7 days' : ''}`)
-        }))
+        } catch (e) { recordErrors.push(`${s.id}: ${short(e).slice(0, 80)}`) } }))
         await recordAttempts(sql, spender, [...report.attempts, ...failedSends], Math.floor(Date.now() / 1000))
         if (registrations && report.closed.length) await pgRegistrationStore(sql, spender).remove([...new Set(report.closed)])
         if (!(await scanEvents(sql, client as never, spender))) history = 'logged (no event scan)'
+        if (recordErrors.length) history = `${history}; not recorded from receipts: ${recordErrors.join('; ')}`
       } catch (e) {
         history = `failed: ${short(e).slice(0, 120)}`
       }

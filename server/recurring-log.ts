@@ -36,10 +36,24 @@ export function parseBought(logs: readonly Pick<Log, 'address' | 'topics' | 'dat
   return rows
 }
 
+/**
+ * A block's time. The RPC sits behind a load balancer, so right after a buy one node can return its receipt while the
+ * next doesn't have the block yet ("Block at number … could not be found", staging, 12 Dec): read it again a few times,
+ * then fall back to now (a buy is recorded seconds after it lands, so the time is off by seconds at most).
+ */
+export async function blockTime(client: PublicClient, block: bigint, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now = () => Math.floor(Date.now() / 1000)): Promise<number> {
+  for (let i = 0; i < 4; i++) {
+    const b = await client.getBlock({ blockNumber: block }).catch(() => null)
+    if (b) return Number(b.timestamp)
+    if (i < 3) await wait(1_000)
+  }
+  return now()
+}
+
 async function insertBought(sql: Sql, client: PublicClient, rows: BoughtRow[]) {
   if (!rows.length) return 0
   const blocks = [...new Set(rows.map((r) => r.block))]
-  const times = new Map(await Promise.all(blocks.map(async (b) => [b, Number((await client.getBlock({ blockNumber: b })).timestamp)] as const)))
+  const times = new Map(await Promise.all(blocks.map(async (b) => [b, await blockTime(client, b)] as const)))
   for (const r of rows) {
     await sql`insert into rec_buys (contract, tx_hash, log_index, plan_key, account, index_addr, usdc_raw, shares_raw, block, ts)
       values (${r.contract}, ${r.txHash}, ${r.logIndex}, ${r.key}, ${r.account}, ${r.index}, ${r.usdcRaw.toString()}, ${r.sharesRaw.toString()},
