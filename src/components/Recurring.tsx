@@ -16,20 +16,25 @@ import { Link } from '../lib/router'
 import { AmountInput, KV, TxButton } from './ui'
 import { Stepper } from './Flow'
 
-/** The RecurringBuy deployment: VITE_RECURRING_ADDRESS (staging) or the address in src/lib/recurring.ts. */
+/**
+ * The RecurringBuy deployment: the address in src/lib/recurring.ts. VITE_RECURRING_ADDRESS is used only while that is
+ * null, so a Vercel variable can never change the contract users approve (security review, 12 Dec, finding 6).
+ */
 export const RECURRING_ADDRESS: Address | null = (() => {
+  if (RECURRING_BUY) return RECURRING_BUY
   const v = import.meta.env.VITE_RECURRING_ADDRESS?.trim()
-  return v && isAddress(v) ? v : RECURRING_BUY
+  return v && isAddress(v) ? v : null
 })()
 
 /**
- * The KeeperRelay every new plan names as executor: VITE_RECURRING_RELAY (staging) or RECURRING_RELAY in
- * src/lib/recurring.ts. Only it (Inphinity's keeper keys) or the owner may trigger a buy, except in the last two hours
+ * The KeeperRelay every new plan names as executor: RECURRING_RELAY in src/lib/recurring.ts (VITE_RECURRING_RELAY only
+ * while that is null). Only it (Inphinity's keeper keys) or the owner may trigger a buy, except in the last two hours
  * of each period. Recurring buys stay hidden until it is set.
  */
 export const RELAY: Address | null = (() => {
+  if (RECURRING_RELAY) return RECURRING_RELAY
   const v = import.meta.env.VITE_RECURRING_RELAY?.trim()
-  return v && isAddress(v) ? v : RECURRING_RELAY
+  return v && isAddress(v) ? v : null
 })()
 
 /** An approval this large is "unlimited": the app never lowers or raises it. */
@@ -450,6 +455,10 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
   const { address } = useAccount()
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ key: string; amount: string; freq: Frequency } | null>(null)
+  // Edit starts a new plan, so it has the same location and eligibility gate as setting one up (security review,
+  // 12 Dec, finding 9). Cancel and Remove stay open everywhere.
+  const elig = useEligibility()
+  const gate = gateFor(elig, 'buy')
   if (!RECURRING_ADDRESS || !address) return null
   const rb = RECURRING_ADDRESS
   const c: Ctx = { tx, rb, address }
@@ -468,7 +477,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
   const turnOn = (r: Row) => void register({ plan: r.id!.toString() })
     .then(() => { toast.success('Automatic buys are on for this plan.'); refresh() })
     .catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not turn it on. Try again.'))
-  const saveEdit = (r: Row, amount: bigint, freq: Frequency) => void flow.go(() => editSteps(c, r, symbolOf(r.index), amount, freq), refresh)
+  const saveEdit = (r: Row, amount: bigint, freq: Frequency) => { if (gate.ok) void flow.go(() => editSteps(c, r, symbolOf(r.index), amount, freq), refresh) }
   const row = (r: Row) => {
     const f = frequencyOf(r.period)
     const timeline = hist.data ? buildTimeline(r.hkey, r.period, hist.data, nowSec()) : []
@@ -518,10 +527,12 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
           Saving stops this plan and sets up the new one (cancel, approve, then save), same index and price guard.
           The new plan starts when you save it: {editing.freq === frequencyOf(r.period) ? '' : 'a new schedule, '}{DEFAULT_BUYS[editing.freq]} buys, approving {units((editAmt > 0n ? editAmt : r.amount) * BigInt(DEFAULT_BUYS[editing.freq]), 6)} USDC for them. Its first buy runs in its first period{r.next === 'now' ? '' : ', even though this plan already bought this period'}. {KEPT}
         </div>
-        <button className="btn solid" data-testid="recurring-edit-save" disabled={flow.busy || editBad || editAmt === 0n || unchanged}
-          onClick={() => saveEdit(r, editAmt, editing.freq)}>
-          Save: {editAmt > 0n ? `${units(editAmt, 6)} USDC ` : ''}{FREQUENCIES[editing.freq].label.toLowerCase()}
-        </button>
+        {!gate.ok ? <EligibilityBox gate={gate} onConfirm={elig.confirm} /> : (
+          <button className="btn solid" data-testid="recurring-edit-save" disabled={flow.busy || editBad || editAmt === 0n || unchanged}
+            onClick={() => saveEdit(r, editAmt, editing.freq)}>
+            Save: {editAmt > 0n ? `${units(editAmt, 6)} USDC ` : ''}{FREQUENCIES[editing.freq].label.toLowerCase()}
+          </button>
+        )}
       </div>
     )
     const history = opened && (

@@ -116,8 +116,13 @@ const envAddress = (v: string | undefined, fallback: Address | null): Address | 
   const t = v?.trim()
   return t && isAddress(t) ? getAddress(t) : fallback
 }
-export const recurringAddress = (env: Record<string, string | undefined>) => envAddress(env.RECURRING_ADDRESS, RECURRING_BUY)
-export const relayAddress = (env: Record<string, string | undefined>) => envAddress(env.RECURRING_RELAY, RECURRING_RELAY)
+/**
+ * The deployed addresses in src/lib/recurring.ts win; RECURRING_ADDRESS / RECURRING_RELAY are read only while those are
+ * null (a new deployment being tried on staging), so a Vercel variable can't redirect the keeper or the API (security
+ * review, 12 Dec, finding 6).
+ */
+export const recurringAddress = (env: Record<string, string | undefined>) => RECURRING_BUY ?? envAddress(env.RECURRING_ADDRESS, null)
+export const relayAddress = (env: Record<string, string | undefined>) => RECURRING_RELAY ?? envAddress(env.RECURRING_RELAY, null)
 
 /** Wallets the keeper never pauses (RECURRING_NO_PAUSE, comma-separated): the team's own test wallets (Ramit, 11 Dec). */
 export function noPauseList(env: Record<string, string | undefined>): Set<string> {

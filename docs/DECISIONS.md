@@ -2175,8 +2175,9 @@ The hosted QuillShield scan was not run.
 **If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: the relay owner calls
 `KeeperRelay.setOperator(<keeper>, false)`, which works from the next block (corrected 12 Dec: unsetting
 `RECURRING_KEEPER_KEY` in Vercel only affects new deployments, so running ones keep sending), then remove the key
-from Vercel and redeploy; (2) hide the feature: unset
-`VITE_RECURRING_ADDRESS` / clear `RECURRING_BUY` and redeploy the app; (3) tell users, with steps: approval plans,
+from Vercel and redeploy; (2) hide the feature: set
+`RECURRING_BUY` and `RECURRING_RELAY` to `null` in `src/lib/recurring.ts` (a PR; the Vercel variables no longer
+override them, 12 Dec) and redeploy; (3) tell users, with steps: approval plans,
 cancel in Portfolio or set the USDC approval to the contract to 0 (any revoke tool); spend permissions, revoke in the
 wallet's settings or with Portfolio's Cancel; (4) after the executor window anyone can still trigger due
 buys, which stay bounded by each plan's amount, period and cost cap, so step 3 is what stops them; (5) fix, redeploy
@@ -2530,6 +2531,18 @@ keeper estimated the index's cost and skipped other plans with a lower cap witho
 - **Also:** registration and the keeper refuse plans whose keeper fee isn't the app's (0). Such plans come only
   from calling the contract directly and can never fill, so they would only use simulation slots. A registered one is
   dropped.
+
+**Update, 12 Dec (Ramit): ready for production: addresses in code, keeper dry-runs without the database, Edit gated.**
+The three fixes the security review marked as needed before production (findings 6, 4, 9).
+- **Addresses in code:** `RECURRING_BUY` = `0xBbdE…fb1b` and `RECURRING_RELAY` = `0xf2EC…C4E4` in
+  `src/lib/recurring.ts`. The `RECURRING_ADDRESS` / `RECURRING_RELAY` / `VITE_` variables are read only while the
+  constants are null, so changing the contract users approve takes a reviewed PR, not a Vercel setting. This also turns
+  the feature on wherever the build is deployed.
+- **Database down:** the keeper only reports what it would do. Without the database there is no run lease, no
+  registrations (every plan naming the relay would run, skipping the location and stock checks), no pauses and no
+  back-off. Options weighed: run from the chain only (the old behaviour: buys keep going, checks don't) or dry-run
+  (chosen: a missed run is retried 15 minutes later).
+- **Edit:** has the same location and eligibility gate as setting up a plan. Cancel and Remove stay open everywhere.
 
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 

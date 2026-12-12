@@ -3,13 +3,13 @@
  * Cron every 15 minutes (vercel.json). Protected by CRON_SECRET like the ingest job.
  *
  * Needs, server-only: CRON_SECRET; RECURRING_KEEPER_KEY (a key that only pays gas, an operator of the KeeperRelay, kept
- * as a Sensitive variable, with a little ETH on Base); RECURRING_ADDRESS and RECURRING_RELAY until the deployed addresses
- * are in src/lib/recurring.ts; POSTGRES_URL for registrations, history and the run lease; RPC_URL (optional);
- * RECURRING_NO_PAUSE (optional: wallets never paused). Without the key it does a dry run. VITE_BUILDER_CODE, when set,
+ * as a Sensitive variable, with a little ETH on Base); POSTGRES_URL for registrations, history and the run lease;
+ * RPC_URL (optional); RECURRING_NO_PAUSE (optional: wallets never paused). The contract addresses are in
+ * src/lib/recurring.ts. Without the key, or without the database, it does a dry run. VITE_BUILDER_CODE, when set,
  * attributes the buys to Inphinity onchain.
  *
- * Every outside dependency is optional for the run itself (business-logic audit, 11 Dec): without the database it runs
- * the newest plans that name the relay, straight from the chain; without Bankr's API, fees and the stock-only filter
+ * Bankr's API is optional for the run itself (business-logic audit, 11 Dec); the database is not: without it the run
+ * only reports what it would do (security review, 12 Dec); without Bankr's API, fees and the stock-only filter
  * come from registration.
  */
 import { createPublicClient, createWalletClient, nonceManager, type Address } from 'viem'
@@ -47,8 +47,8 @@ export async function GET(request: Request): Promise<Response> {
   const { key, problem } = parseKeeperKey(process.env.RECURRING_KEEPER_KEY)
   if (problem) { console.error(`recurring: ${problem}`); return json({ ok: false, error: problem }, 500) }
   // One nonce counter for the run's sends, so back-to-back buys never reuse a nonce on a lagging RPC node (audit, 12 Dec).
-  const wallet = key ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key, { nonceManager }) }) : null
-  const keeper = wallet?.account?.address
+  const signer = key ? createWalletClient({ chain: base, transport, account: privateKeyToAccount(key, { nonceManager }) }) : null
+  const keeper = signer?.account?.address
   const warnings: string[] = []
   // The key must be an operator of the relay, or every buy waits for the last two hours of its period.
   if (keeper) {
@@ -70,7 +70,7 @@ export async function GET(request: Request): Promise<Response> {
     try {
       await migrate(sql)
       // Only a run that can send takes the lease: a dry run (no key: staging, a preview) never blocks the real one.
-      if (wallet) {
+      if (signer) {
         const l = await takeRunLease(sql, spender, now, now + LEASE_SECONDS)
         if (!l.ok) {
           const stuck = l.heldUntil > now + LEASE_SECONDS
@@ -86,11 +86,15 @@ export async function GET(request: Request): Promise<Response> {
         where contract = ${spender.toLowerCase()} and last_at > now() - interval '31 days'`
       tries = new Map(rows.map((r) => [r.k, r.tries]))
     } catch (e) {
-      warnings.push(`database unavailable, running from the chain only: ${short(e)}`)
+      warnings.push(`database unavailable: dry run only, nothing sent: ${short(e)}`)
       sql = null
       registrations = null
     }
-  } else warnings.push('no database: running plans that name the relay, from the chain only')
+  } else warnings.push('no database: dry run only, nothing sent')
+  // Without the database there is no run lease (two runs could send at once), no registrations (every plan naming
+  // the relay would run, skipping the location and stock checks), no pauses and no back-off: never send then, only
+  // report what would run (security review, 12 Dec, finding 4). The next run with the database sends as usual.
+  const wallet = sql ? signer : null
 
   // Bankr's API: index fees (to skip buys that can never fill) and which indexes are stock-only. Optional.
   const list = await withTimeout(bankrApi.listIndexes(), BANKR_TIMEOUT_MS).catch(() => [])
