@@ -21,7 +21,7 @@ import { erc20Abi, getAddress, isAddress, parseAbi, type Address, type Hex, type
 import { BANKR, lensAbi } from './bankr.js'
 import { restriction } from './geo.js'
 import { withGasBuffer } from './funding.js'
-import { RECURRING_ABI, RECURRING_BUY, RECURRING_KEEPER, RECURRING_RELAY, RELAY_ABI, planKey } from './recurring.js'
+import { KEEPER_FEE, RECURRING_ABI, RECURRING_BUY, RECURRING_KEEPER, RECURRING_RELAY, RELAY_ABI, planKey } from './recurring.js'
 
 /** Most registered plans per wallet (the contract allows 5 open plans per wallet). */
 export const MAX_PER_ACCOUNT = 5
@@ -181,6 +181,9 @@ export async function registerPlan(args: {
   if (/^0x0+$/.test(plan.owner)) return { ok: false, status: 404, error: 'No such plan yet. If you just saved it, try again in a few seconds.' }
   if (plan.cancelled || plan.end <= args.now) return { ok: false, status: 400, error: 'This plan has ended.' }
   if (args.relay && !same(plan.executor, args.relay)) return { ok: false, status: 400, error: 'This plan does not name Inphinity\'s keeper.' }
+  // The app always saves plans with KEEPER_FEE; a fee plan only comes from calling the contract directly. It can never
+  // fill at a fee-free cost, so it would only use the keeper's simulations every run (security review, 12 Dec).
+  if (plan.keeperFee !== KEEPER_FEE) return { ok: false, status: 400, error: 'Only plans set up in the Inphinity app can be turned on.' }
   const code = await args.client.getCode({ address: plan.index }).catch(() => null)
   if (code === null) return { ok: false, status: 503, error: 'Could not check this index right now. Try again in a minute.' }
   if ((code ?? '0x').toLowerCase() !== INDEX_CLONE_CODE) return { ok: false, status: 400, error: 'Recurring buys are for standard Bankr stock indexes only.' }
@@ -340,6 +343,8 @@ export async function runRecurring(args: {
       if (!plan || /^0x0+$/.test(plan.owner)) return
       if (plan.cancelled || args.now >= plan.end) { if (registered.has(key)) report.closed.push(key); return }
       if (!same(plan.executor, relay) || !allowed(plan.index)) return // not a plan Inphinity's keeper runs
+      // Not made in the app (a keeper fee): never run, and its registration is dropped (security review, 12 Dec).
+      if (plan.keeperFee !== KEEPER_FEE) { if (registered.has(key)) report.closed.push(key); return }
       if (args.now < plan.start) return
       const window = Math.floor((args.now - plan.start) / plan.period)
       const periodStart = plan.start + window * plan.period
@@ -415,17 +420,13 @@ export async function runRecurring(args: {
   // Simulate at the real gas price, not 0, so the simulation matches the real send.
   const fees = wallet ? await Promise.resolve().then(() => client.estimateFeesPerGas()).catch(() => undefined) : undefined
   const feeArgs = fees?.maxFeePerGas ? { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas } : {}
-  /** The lowest cost seen this run per index from a refused buy: a plan whose cap is below it is not simulated. */
-  const seenCost = new Map<string, number>()
+  // Every due plan gets its own simulation, against its own amount and cap. There is deliberately no shortcut that
+  // skips other plans on an index after one refusal: a plan built to be refused (a keeper fee, or a much larger
+  // amount) could otherwise stall every plan on that index (security review, 12 Dec, finding 2).
   let simulated = 0
   for (const job of queue) {
     if (report.sent.length >= MAX_SENDS_PER_RUN || simulated >= MAX_SIMULATIONS_PER_RUN || clock() > deadline) {
       report.skipped.push({ id: job.id, why: 'run limit; next run' }); continue
-    }
-    const cost = seenCost.get(job.index.toLowerCase())
-    if (job.functionName === 'buyPlan' && cost !== undefined && job.capBps < cost) {
-      const reason = `price: cost about ${(cost / 100).toFixed(2)}% is above your cap ${(job.capBps / 100).toFixed(2)}%`
-      report.skipped.push({ id: job.id, why: reason }); report.attempts.push({ ...job.log, reason }); continue
     }
     if (!keeper) { report.skipped.push({ id: job.id, why: 'dry run: would simulate' }); continue }
     simulated++
@@ -453,8 +454,6 @@ export async function runRecurring(args: {
       const implied = impliedCostBps(e, job.capBps)
       let reason = why(e)
       if (implied !== null) {
-        const k = job.index.toLowerCase()
-        seenCost.set(k, Math.min(seenCost.get(k) ?? Infinity, implied))
         reason = `price: cost about ${(implied / 100).toFixed(2)}% is above your cap ${(job.capBps / 100).toFixed(2)}%`
       }
       report.skipped.push({ id: job.id, why: reason })

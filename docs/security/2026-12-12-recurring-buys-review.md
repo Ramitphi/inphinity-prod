@@ -56,7 +56,7 @@ Severity: **High** = users can lose money or the service can be stopped cheaply;
 | # | Finding | Severity | Status |
 |---|---|---|---|
 | 1 | Kill switch doesn't work; keeper key + leaked cron secret live in staging deployments | High (ops) | confirmed (Vercel behaviour, code) |
-| 2 | One fee plan stalls the keeper for every plan on an index | Medium | PoC |
+| 2 | One fee plan stalls the keeper for every plan on an index | Medium | PoC; **fixed in #103** |
 | 3 | Approval for a new plan can fall below what other plans need, so anyone can close them | Medium | PoC (eth_call on live code) |
 | 4 | Keeper fails open when the database is down | Medium | PoC |
 | 5 | Registration spam: cheap permanent entries, total cap not serialised | Medium | PoC |
@@ -76,7 +76,7 @@ Severity: **High** = users can lose money or the service can be stopped cheaply;
 - **Impact:** anyone holding the secret can trigger the keeper from those deployments at a moment of their choice. Only due buys, within each cap, so no theft. It does let them choose the timing for a sandwich (see #10).
 - **Fix:** under "Do now". The kill switch is `KeeperRelay.setOperator(keeper, false)`. Keep `RECURRING_KEEPER_KEY` and `CRON_SECRET` on Production only, and use a separate `KEEPER_CRON_SECRET` (the other cron endpoints share `CRON_SECRET` today).
 
-### 2. One fee plan stalls the keeper for every plan on an index (Medium)
+### 2. One fee plan stalls the keeper for every plan on an index (Medium; fixed in #103)
 - **How:**
   - An attacker creates their own plan: 5 USDC on a popular index, `keeperFee` 0.10 USDC (the contract's maximum), cap equal to Bankr's fee. Then they register it; registration doesn't check the fee.
   - The fee comes out before the swap, but the floor is on the full amount, so this plan always reverts with `V4TooLittleReceived`.
