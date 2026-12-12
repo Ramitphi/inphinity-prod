@@ -51,7 +51,8 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
   const qc = useQueryClient()
   const [amount, setAmount] = useState('')
   const [freq, setFreq] = useState<Frequency>('weekly')
-  const [done, setDone] = useState<{ firstBuy?: Hex } | null>(null)
+  // The amount of the plan just saved, for the confirmation (null while not done).
+  const [done, setDone] = useState<bigint | null>(null)
   // The contract caps open approval plans per wallet (MAX_PLANS_PER_OWNER); say so before the wallet opens.
   const open = useReadContract({
     address: rb ?? undefined, abi: RECURRING_ABI, functionName: 'openPlans', args: address ? [address] : undefined,
@@ -73,28 +74,20 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
 
   const plan = (a: bigint, fr: Frequency) => setupSteps(
     { tx, rb, address: address! },
-    { index: d.address, symbol: d.symbol, amount: a, freq: fr, cap, firstBuy: true },
+    { index: d.address, symbol: d.symbol, amount: a, freq: fr, cap },
   )
 
   const submit = () => {
     if (!address || amt === 0n || !gate.ok || tooSmall || tooBig || full) return
     const a = amt, fr = freq
     setDone(null)
-    void flow.go(() => plan(a, fr), (r) => {
-      const firstBuy = r[r.length - 1]?.hash || undefined
-      setDone({ firstBuy })
-      // File the first buy in the history (the server reads it from the receipt; the keeper logs the rest).
-      if (firstBuy) void fetch('/api/recurring', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buyTx: firstBuy }) })
-        .then(() => qc.invalidateQueries({ queryKey: ['recurring-history'] })).catch(() => {})
+    void flow.go(() => plan(a, fr), () => {
+      setDone(a)
       setAmount('')
       void qc.invalidateQueries({ queryKey: ['recurring'] })
       void open.refetch()
     })
   }
-  // A failed first buy still leaves a working plan: show it as set up (with the plan listed above), so nobody is led
-  // to set up a second, duplicate plan to "retry" (audit, 11 Dec).
-  const setupDone = flow.steps.length > 0 && flow.steps.slice(0, -1).every((s) => s.status === 'done')
-  const firstFailed = setupDone && flow.steps[flow.steps.length - 1].id === 'first' && flow.steps[flow.steps.length - 1].status === 'failed'
   const close = () => { setDone(null); flow.reset(); void qc.invalidateQueries({ queryKey: ['recurring'] }) }
   const inFlow = flow.steps.length > 0
 
@@ -102,16 +95,14 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
     <div className="box" data-testid="recurring">
       <h3>Recurring buy</h3>
       <div className="in">
-        {done || firstFailed ? (
+        {done !== null ? (
           <div className="success" data-testid="recurring-done" role="status">
             <h4>Recurring buy set up</h4>
             <div className="kv"><span>Plan</span><b>{f.label}, {d.symbol}</b></div>
-            {done?.firstBuy && <div className="kv"><span>First buy</span><b><a href={`${EXPLORER}/tx/${done.firstBuy}`} target="_blank" rel="noopener noreferrer">Basescan ↗</a></b></div>}
-            {firstFailed && (
-              <div className="info" data-testid="recurring-first-failed">
-                The first buy couldn't run from here just now; Inphinity runs it later in this period, once prices are fresh. No need to set it up again.
-              </div>
-            )}
+            <div className="kv"><span>First buy</span><b>by Inphinity, usually within 15 minutes</b></div>
+            <div className="info" data-testid="recurring-first-pending">
+              Nothing else to sign. Inphinity's keeper makes the first buy once prices are fresh and sends the {d.symbol} to your wallet; it shows in Portfolio. Keep at least {units(done, 6)} USDC in your wallet until then.
+            </div>
             <div className="row-actions">
               <Link className="btn" to="/portfolio">Manage in Portfolio</Link>
               <button className="btn" onClick={close}>Done</button>
@@ -133,7 +124,7 @@ export function RecurringBox({ detail: d }: { detail: IndexDetail }) {
             {amt > 0n && !tooSmall && !tooBig && (
               <>
                 <KV k="You buy">{units(amt, 6)} USDC of {d.symbol}, {f.label.toLowerCase()}</KV>
-                <KV k="Starts">now: the first buy right away, then every {per(freq)} from this moment</KV>
+                <KV k="Starts">now: Inphinity makes the first buy, usually within 15 minutes, then every {per(freq)} from this moment</KV>
                 <KV k="For">{buys} buys (about a year), or until you cancel</KV>
                 <KV k="Price guard">at most {bps(cap)} above NAV per buy</KV>
                 <KV k="How">Approve {units(amt * BigInt(buys), 6)} USDC for its {buys} buys, then save the plan</KV>
@@ -181,8 +172,6 @@ function planIdFrom(r: Done, rb: Address, owner: Address): bigint {
 type Ctx = { tx: ReturnType<typeof useTx>; rb: Address; address: Address }
 type Setup = {
   index: Address; symbol: string; amount: bigint; freq: Frequency; cap: number
-  /** Add a "First buy now" step from the user's own wallet. */
-  firstBuy: boolean
 }
 
 const per = (fr: Frequency) => (fr === 'daily' ? 'day' : fr === 'weekly' ? 'week' : '30 days')
@@ -246,7 +235,7 @@ async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
   return [
     {
       id: 'check', title: 'Check your wallet', pending: 'Checking',
-      why: `The first buy runs right away, so your wallet needs at least ${units(a, 6)} USDC now. No wallet step.`,
+      why: `Inphinity's keeper makes the first buy, usually within 15 minutes of saving, so your wallet needs at least ${units(a, 6)} USDC now. No wallet step.`,
       run: async (phase) => {
         phase('confirming')
         const balance = await client.readContract({ address: BANKR.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [c.address] })
@@ -278,7 +267,7 @@ async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
     },
     {
       id: 'create', title: `Set up ${units(a, 6)} USDC ${f.label.toLowerCase()}`, pending: 'Saving the plan',
-      why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${s.symbol} ${f.label.toLowerCase()}, ${buys} buys, at most ${bps(s.cap)} above NAV per buy. Inphinity's keeper then runs it every ${per(s.freq)}, counted from now. Cancel any time.`,
+      why: `Saves the plan in the recurring-buy contract: ${units(a, 6)} USDC of ${s.symbol} ${f.label.toLowerCase()}, ${buys} buys, at most ${bps(s.cap)} above NAV per buy. Inphinity's keeper makes the first buy, usually within 15 minutes, then one every ${per(s.freq)}. Cancel any time.`,
       run: async (phase) => {
         // A retry after a create that was mined but looked failed (a lost reply, a timeout) must not save a second
         // plan: reuse the one this flow already created.
@@ -298,11 +287,6 @@ async function setupSteps(c: Ctx, s: Setup): Promise<StepDef[]> {
         return r
       },
     },
-    ...(s.firstBuy ? [{
-      id: 'first', title: 'First buy now', pending: 'Buying',
-      why: `Runs the first buy from your wallet right away. If it can't run now (for example while prices refresh), Inphinity runs it later in this period, once prices are fresh.`,
-      run: (phase) => c.tx.write({ address: c.rb, abi: RECURRING_ABI, functionName: 'buyPlan', args: [saved.id, 0n] }, phase),
-    } satisfies StepDef] : []),
   ]
 }
 
@@ -345,7 +329,7 @@ async function cancelSteps(c: Ctx, r: Row, symbol: string, lowerApproval: boolea
  */
 async function editSteps(c: Ctx, r: Row, symbol: string, amount: bigint, freq: Frequency): Promise<StepDef[]> {
   const stop = await cancelSteps(c, r, symbol, false, `Stop the current ${symbol} plan`)
-  const start = await setupSteps(c, { index: r.index, symbol, amount, freq, cap: r.maxCostBps, firstBuy: false })
+  const start = await setupSteps(c, { index: r.index, symbol, amount, freq, cap: r.maxCostBps })
   return [...stop, ...start.filter((x) => x.id !== 'check')]
 }
 
@@ -360,6 +344,8 @@ type Row = {
   status: 'active' | 'ended' | 'cancelled'
   /** Closed after its last buy (shown as completed, not cancelled). */
   completed?: boolean
+  /** Hasn't bought yet: the keeper makes the first buy, usually within 15 minutes of saving. */
+  firstPending?: boolean
   /** Open but not registered with the keeper (its registration failed): shown with "Turn on". */
   unregistered?: boolean
   /** Why a plan stopped although nobody cancelled it (the USDC approval was lowered below what it needed). */
@@ -408,7 +394,7 @@ function useRecurringRows() {
         const open = !v.cancelled && now < v.end && nextAt < v.end
         rows.push({
           hkey: planKey(ids[i]), key: `plan-${ids[i]}`, kind: 'plan', id: ids[i], index: v.index, amount: v.amount, period: v.period, maxCostBps: v.maxCostBps,
-          next: nextAt <= now ? 'now' : nextAt, buysLeft, remaining: v.remaining,
+          next: nextAt <= now ? 'now' : nextAt, buysLeft, remaining: v.remaining, firstPending: v.nextWindow === 0,
           status: v.cancelled || (open && underApproved) ? 'cancelled' : open ? 'active' : 'ended',
           completed: v.cancelled && v.remaining === 0n,
           stopped: open && underApproved ? 'stopped: the USDC approval was lowered' : undefined,
@@ -499,7 +485,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
       </button>
     )
     const next = r.stopped ?? (r.completed ? 'completed' : r.status === 'cancelled' ? 'cancelled' : r.status === 'ended' ? 'ended'
-      : r.unregistered ? 'not turned on' : r.paused ? `paused until ${when(r.paused.until)}` : r.next === 'now' ? 'due now' : when(r.next))
+      : r.unregistered ? 'not turned on' : r.paused ? `paused until ${when(r.paused.until)}` : r.next === 'now' ? (r.firstPending ? 'first buy within ~15 min' : 'due now') : when(r.next))
     const pausedNote = r.status === 'active' && r.paused && (
       <div className="hint bad" data-testid="recurring-paused">
         Inphinity paused buys from this wallet until {when(r.paused.until)}: {r.paused.reason}.
@@ -556,7 +542,7 @@ export function RecurringManager({ symbolOf, onlyIndex }: { symbolOf: (index: Ad
     // The index page's box is narrow: one card per plan instead of the table.
     if (onlyIndex) return (
       <div key={r.key} className={`rec-card ${r.status === 'active' ? '' : 'muted'}`} data-testid={`recurring-row-${r.kind}`}>
-        <div className="rec-line"><b>{units(r.amount, 6)} USDC {f ? FREQUENCIES[f].label.toLowerCase() : `every ${Math.round(r.period / 86_400)} days`}</b><span>{next === 'due now' || next === 'ended' || next.startsWith('paused') ? next : `next ${next}`}</span></div>
+        <div className="rec-line"><b>{units(r.amount, 6)} USDC {f ? FREQUENCIES[f].label.toLowerCase() : `every ${Math.round(r.period / 86_400)} days`}</b><span>{next === 'due now' || next.startsWith('first buy') || next === 'ended' || next.startsWith('paused') ? next : `next ${next}`}</span></div>
         <div className="rec-line"><span className="rec-sum">{summary}</span><span className="rec-actions">{actions}</span></div>
         {pausedNote}
         {editor}

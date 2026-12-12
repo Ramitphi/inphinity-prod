@@ -2481,6 +2481,24 @@ on the server; the plan can be synced from the chain later.
   before the background registration, and it already paid real USDC, so the spam guard doesn't apply.
 - The location check stays on registration. The app already turns buying off in blocked regions.
 
+**Update, 12 Dec (Ramit): the keeper makes the first buy; setup is check → approve → save.** On staging, the first
+"First buy now" (plan 2) failed onchain and moved no USDC. Ramit's wallet is a MetaMask smart account (EIP-7702):
+MetaMask sent the buy through its DelegationManager with its own gas limit (3.58M) instead of the app's (estimate
++35%, about 4.47M). A buy needs about 3.3M plus MetaMask's overhead, so it most likely ran out of gas. The same buy
+simulates fine. Its retry asked for the same real swap again.
+- Options weighed:
+  - Keep the step, worded as a real swap. MetaMask smart accounts can hit the same gas limit.
+  - First buy as a normal app swap (Ramit's idea), with the keeper starting from the second period. It needs a
+    keeper rule to skip the first period (or it buys twice), Permit2 prompts for new wallets, and the swap isn't in
+    the plan's history.
+  - **Chosen (Ramit):** no first-buy transaction. The user signs only approve and save, and the keeper makes the
+    first buy on its next run (every 15 min, once Bankr's prices are fresh), with its own gas limit. Nothing changes
+    in the contract or the keeper: a plan's first period is open the moment it's saved.
+- The app says "first buy usually within 15 minutes" and asks the user to keep the USDC until then. Portfolio shows
+  "first buy within ~15 min" until it happens.
+- Vercel runs scheduled jobs only on Production. To test on staging, Ramit calls staging's `/api/cron/recurring` by
+  hand, with `CRON_SECRET` and `RECURRING_KEEPER_KEY` scoped to the `staging` branch for the test.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains
