@@ -2069,6 +2069,481 @@ As built:
   - A rule can still set `countsFrom` for a later campaign; a later `since` in a URL still wins.
   - The "not yet" message names the time when a start isn't midnight.
 
+## 50. Recurring buys: one approval flow for every wallet, run by Inphinity's keeper through a relay (26 Nov 2026, v2 12 Dec; decided by Ramit)
+
+**Prompt (Ramit):** recurring buys of an index (daily, weekly, monthly), like a SIP, working with any browser wallet;
+for Coinbase Smart Wallet use what that wallet offers (spend permissions), and show that flow in the launch video.
+
+**Options weighed:**
+
+| Option | For | Against |
+|---|---|---|
+| A. Spend permissions only (Coinbase's Spend Permission Manager) | The wallet itself enforces "this much per period, until I revoke" and shows it clearly; Base's own docs build scheduled charges on it; no transaction to set up | Only Coinbase Smart Wallet / Base Account: the manager works by being an owner of the smart wallet, so MetaMask, Rabby and other wallets can't use it |
+| B. A capped USDC approval to our contract plus a plan saved in it | Works with every wallet, including Coinbase Smart Wallet | The wallet only shows "approve up to N USDC"; the per-period rule lives in our contract, so users trust our code |
+| **C. Both, one contract** | Every wallet works (B); Coinbase Smart Wallet gets the wallet-enforced flow (A) for the video | Two setup flows to test |
+| D. Validity Transactions alone | New Base feature (Cobalt, live 30 Sep) | Each one lives at most 60 seconds and needs a raw signed transaction, so it can't hold a weekly schedule or come from a browser wallet; useful later as a guard in the scheduler only |
+| E. Our server pulls USDC and buys | Simplest | Custody of user funds; a leaked key drains everyone |
+
+**Chosen (Ramit): C.** As built:
+1. `contracts/RecurringBuy.sol`, no owner, admin, fee or upgrade. Anyone may trigger a due buy; it can only buy what
+   the user set up, for the amount they set, into their own wallet. Price floor: the index's onchain NAV (IndexLens)
+   less the plan's cost cap (default: the index fee plus 1.5%, as on Buy). It never keeps funds between calls.
+2. **Approval plans (any wallet):** approve USDC for the next 30 daily, 12 weekly or 6 monthly buys, then
+   `createPlan`. The contract allows one buy per period; missed periods are skipped, never doubled; cancel any time.
+3. **Spend permissions (Coinbase Smart Wallet, detected as the Coinbase connector plus EIP-5792 batching):** the
+   user signs one permission (no transaction) whose `extraData` carries the index and the cost cap, so neither can be
+   changed by whoever triggers the buy. `/api/recurring` checks location, terms, smart wallet and signature and stores
+   it; the wallet's manager enforces the amount, the period, the end and a revoke.
+4. **Scheduler:** `/api/cron/recurring` every 15 minutes simulates each due buy for free and sends the ones that pass
+   from a key that only pays gas, with the Builder Code. A paused stock or a stale price makes the simulation fail, so
+   nothing is sent and the next run retries.
+5. Both flows offer "first buy now" from the user's wallet, so the setup ends with a real buy.
+
+**Limits and follow-ups:** the stored permissions are one Blob document (fine at this size; per-item keys if it
+grows). Validity Transactions as a last guard in the scheduler (Base predicates on the B20 pause flag) are a
+follow-up. The first-time signature from a real Coinbase Smart Wallet, especially one not deployed yet (ERC-6492), is
+tested with a real wallet on staging before production. Deploy needs Ramit's go and signature.
+
+**Update, 9 Dec (asked by Ramit): brought up to date with `main` to merge.** Renumbered from §26 (taken on `main` by
+"Indexes as cards") to §50. Two changes so it follows `main`'s rules: (1) Coinbase Smart Wallet is now detected from
+the wallet itself (`wallet_getCapabilities` reports atomic batching on Base), because `useTx().batching` is always off
+since §40 and would have hidden the spend-permission flow; (2) the scheduler sends each buy with our own gas limit,
+the estimate with the Builder Code + 35% (§40), not the library's default. Every user-side step already goes through
+`useTx().write`, so it gets plain transactions, simulation first, the Builder Code and the gas buffer. Nothing shows in
+the app and the cron does nothing until `RecurringBuy` is deployed and its address set.
+
+**Update, 9 Dec (asked by Ramit): the buy proves delivery to the buyer's wallet.** Each buy is one atomic transaction
+that now checks, end to end, before it can succeed: (1) the router took exactly the buy's USDC (`UsdcMismatch`);
+(2) at least the price floor in index tokens arrived (`TooLittleOut`, as before); (3) the buyer's own wallet balance
+went up by at least the floor, measured on the wallet after the transfer (`NotDelivered`); (4) nothing stays in the
+contract and the USDC approval is reset to zero (`Leftover`). Any miss reverts the whole transaction, so the user's
+USDC never leaves. Options weighed: trust the router's `amountOutMinimum` alone (doesn't see where tokens end up) vs
+also measure the recipient (chosen; ~2 extra balance reads per buy).
+
+**Update, 10 Dec (asked by Ramit, from the security review): three hardening changes.** (1) **Cancel removes the
+approval:** cancelling the wallet's last approval plan adds a step that sets its USDC approval to the contract back to
+0 (with other approval plans open, they share it, so it stays). (2) **$5 minimum** per buy (`MIN_AMOUNT` = 5 USDC in
+the contract, `MIN_PLAN_USDC` in the app, the same for spend permissions), so tiny plans can't be used to make the
+keeper pay gas for $1 buys. (3) **At most 5 open approval plans per wallet**, enforced in the contract
+(`MAX_PLANS_PER_OWNER`, `openPlans`, `TooManyPlans`; cancelling frees a slot, cancelling twice is refused); stored
+spend permissions are capped at 5 per wallet too, and the scheduler keeps its 25-sends-per-run limit. A third-party
+review with QuillShield runs in a separate session.
+
+**Update, 10 Dec (asked by Ramit): fixes from the QuillShield review.** Ramit chose QuillAudits' free, open-source
+QuillShield skills (github.com/quillai-network/quillshield_skills) over the paid hosted scan (~$50). The 11 methods
+were applied by five reviewers to commit 8928bcc, then 91d0d27; every finding was checked against the code.
+No critical or high findings. What we measured and changed:
+
+1. **Sandwich by whoever triggers the buy (review #1): measured, then closed.** `scripts/recurring-sandwich.ts` runs,
+   in one eth_call on live Base, a large buy of the index, the victim's `buyPlan`, then a sell back
+   (`contracts/test/SandwichProbe.sol`, never deployed). Results (10 Dec, victim $100 and $1,000, cap 10%):
+
+   | Index | Push $1k | Push $10k | Push $50k | Attacker, $10k push |
+   |---|---|---|---|---|
+   | MAG7 (stocks) | −0.03% | −0.04% | −0.09% | −$105 |
+   | CHIP (tokens) | −0.02% | −0.01% | −0.28% | −$204 |
+   | AI12 (mixed) | −0.01% | −0.33% | −1.89% | −$153 |
+   | HEAT / BBULL / BNKRMAX / 3LON (tokens, mixed) | ≈ −0.2% | −1.6 to −2.2% | reverts | −$164 to −$401 |
+
+   The hook fills stock indexes at about NAV whatever the size, so there is nothing to take. On thin token indexes a
+   $10k push costs the victim about 2% but costs the attacker 1.6–4% in fees, so one sandwich loses money; it could
+   pay only by batching many large due buys behind one push. BASE7 reverted even untouched (the hook refused AERO's
+   price, 2.8% off its reference) and was not measured. **Options weighed:** (a) leave it (the cap bounds it);
+   (b) lower the default cap (rejected: token indexes cost 1.7–2.0% untouched, so fee + 0.5% would make their buys
+   fail); (c) **chosen: an executor window.** A plan names an `executor` (the app's keeper; `createPlan`'s new last
+   argument, and the third field of a spend permission's `extraData`). For the first `EXECUTOR_WINDOW` (2 h) of each
+   period only the executor or the owner may trigger (`ExecutorOnly`), so a third party can't choose the moment of a
+   buy the keeper runs on time; after that anyone may, so buys still run if the keeper is down. Zero = anyone, any
+   time. This also covers back-to-back buys at a period boundary (review #5): the new period opens in the window.
+2. **Keeper starvation by free spam plans (#2).** `isDue` now also needs the owner's USDC balance and approval to
+   cover the buy, so empty plans are never simulated. The scheduler reads `isDue` in multicalls of 500, starts at a
+   different job each run, and stops after 120 simulations or 90 s (the function may run 120 s).
+3. **Free fill-up of stored permissions (#3).** An undeployed wallet is accepted only with an ERC-6492 signature from
+   Coinbase's Smart Wallet factory (v1.1 `0xBA5E…5842`, v1 `0x0BA5…428a`); the wallet must hold the first buy's USDC
+   when saving; a permission whose wallet is still undeployed 7 days later is dropped (a real first buy deploys it);
+   permissions whose wallet can't cover the buy are not simulated. To check with a real Base Account on staging:
+   that its undeployed signature uses one of these factories.
+4. **Locked out after plans end (found in 91d0d27).** Ended plans hold a slot until cancelled but were hidden;
+   Portfolio now lists them as "ended" with **Remove** (`cancelPlan`, which accepts an ended plan).
+5. **Small:** the event's `permissionHash` is now the manager's own `getHash`, so a buy can be matched to the wallet's
+   approve and revoke.
+
+**Not changed, on purpose:** no minimum gap between buys (the window covers it without changing the plan's storage);
+a cap below the index fee is still accepted (the app always sets fee + 1.5%); no pause (by design, runbook below).
+The hosted QuillShield scan was not run.
+
+**If something goes wrong (runbook).** The contract has no pause, so: (1) stop the keeper: the relay owner calls
+`KeeperRelay.setOperator(<keeper>, false)`, which works from the next block (corrected 12 Dec: unsetting
+`RECURRING_KEEPER_KEY` in Vercel only affects new deployments, so running ones keep sending), then remove the key
+from Vercel and redeploy; (2) hide the feature: set
+`RECURRING_BUY` and `RECURRING_RELAY` to `null` in `src/lib/recurring.ts` (a PR; the Vercel variables no longer
+override them, 12 Dec) and redeploy; (3) tell users, with steps: approval plans,
+cancel in Portfolio or set the USDC approval to the contract to 0 (any revoke tool); spend permissions, revoke in the
+wallet's settings or with Portfolio's Cancel; (4) after the executor window anyone can still trigger due
+buys, which stay bounded by each plan's amount, period and cost cap, so step 3 is what stops them; (5) fix, redeploy
+at a new address, set it, and have users set up again. Log each step in BUILD_LOG.
+
+**Update, 10 Dec (asked by Ramit): recurring-buy history in Portfolio.** Each recurring buy in Portfolio now shows
+"N bought · X USDC in" and a **history** list: each buy (amount, tokens, tx link, and how many tries failed before
+it), the current period while it is retrying (with the reason in plain words), and past periods that ended without a
+buy (**skipped**, with the last reason). A period is a full day, week or month and the keeper tries every 15 minutes,
+so "skipped" means every try in that period failed (for example prices stale all day).
+**Options weighed:** (a) read `RecurringBought` events from the chain in the browser: no reasons for skips, and the
+public RPC refuses or rate-limits `eth_getLogs`; (b) the Blob store: one shared document, already the weak spot for
+lost updates; (c) **chosen: the existing Postgres** (`server/db.ts`), two tables in `server/recurring-log.ts`:
+`rec_buys` (one row per `RecurringBought` event, read from a transaction **receipt** so a row can't be invented: the
+keeper's own sends, the app's "first buy now", posted as `{ buyTx }` to `/api/recurring`, and an `eth_getLogs` scan
+from a cursor when the RPC allows it, which also catches buys triggered by anyone else) and `rec_attempts` (one row per
+plan per period with a failed try: count and last reason). History keys are `plan:<id>` and `perm:<hash>`, the hash
+being the Spend Permission Manager's `getHash` (equal to the EIP-712 digest computed off-chain, checked onchain on
+10 Dec). The keeper's simulation budget drops to 80 s to leave 20 s for receipts. Without `POSTGRES_URL` everything
+still runs; history is just empty.
+
+**Update, 10 Dec (asked by Ramit): managing recurring buys.** (1) **Cancel on the index page too:** the Recurring buy
+box lists the wallet's plans for that index (compact cards) with Cancel, Edit, Top up, Remove and history, above "Add
+another". (2) **Cancelled plans stay visible** in Portfolio under a folded "Cancelled (n)", with their history.
+(3) **Cancel says what stays:** "The tokens it already bought stay in your wallet." (4) **Edit:** amount and frequency
+in place. Options weighed: a contract `updatePlan` (rejected: a contract change for a UI convenience, and spend
+permissions can't be edited anyway, only revoked and re-signed) vs **stop + set up again in one flow** (chosen).
+Edit cancels first, so the 5-plan limit never blocks it, then sets up the new plan with the same index and price
+guard, starting at the old plan's next buy time, so a period that already bought isn't bought twice. Pause/skip was
+not built (it needs a contract change; decide before deploy).
+
+**Update, 10 Dec (asked by Ramit): keeper gas-griefing fix (QuillShield re-run, H-1).** A spend-permission buy runs
+the wallet's own code (the Spend Permission Manager calls the wallet's `execute` to move the USDC). A look-alike
+contract "wallet" could act normally in the keeper's free simulation and fail in the real transaction, so the keeper
+would pay gas every run for nothing and run dry. Approval plans (MetaMask, Rabby…) are not affected: their USDC moves
+through USDC's own `transferFrom`, never the user's code. **Options weighed:** "only signed-in users" or a private route
+(rejected: the browser calls the API, so it is public by nature, and a contract wallet can produce a valid signature,
+so sign-in can't tell a fake from a real one); **checking the wallet onchain (chosen)**, plus a quarantine as backstop:
+1. **Gate at save and before each buy:** a deployed account must have the Coinbase Smart Wallet proxy code and point at
+   one of Coinbase's two wallet implementations (`implementation()` of the v1.1 and v1 factories, read on Base); an
+   undeployed one must come with an ERC-6492 signature whose `createAccount(owners, nonce)` on a Coinbase factory gives
+   exactly this address. Not required: the manager as an owner, because real Coinbase wallets on Base today don't have
+   it until their first buy adds it (checked on 5 wallets created that day). The keeper re-checks before each buy, since
+   an owner can upgrade the wallet. Checked live: a real Coinbase wallet is accepted; USDC, Bankr's hook and an empty
+   address are refused.
+2. **Quarantine:** when a buy the keeper sent reverts although its simulation passed, the wallet is paused for 7 days,
+   at once if the buy used ≥ 90% of its gas, or on a second such revert within a day (one ordinary revert, e.g. the price
+   moving past the cap in the seconds before the block, is forgiven). Table `rec_quarantine`; Portfolio says "paused
+   until …" with the reason.
+3. **Simulate at the real gas price** (not 0), and **skip any buy estimated above 12M gas.** Real buys measured on Base
+   (100 USDC, every index): 1.0M (CHIP) to 7.1M (LPRX).
+4. **API:** rate limits on `/api/recurring` (writes 20/min, reads 120/min per IP and instance); "record this buy" does
+   one receipt lookup (and one retry after 3 s) instead of waiting 20 s, and opens the database only for a receipt with
+   a `RecurringBought` event.
+
+**Update, 10 Dec (asked by Ramit): keeper hardening (QuillShield re-run M-1, M-2, M-3).**
+1. **Plans that can never fill are not simulated.** A cost cap below the index fee (e.g. 0%) fails every time; the
+   cron reads each index's fee from Bankr and skips such plans and permissions. A buy that has failed 4 times in its
+   period is then tried hourly instead of every 15 minutes (`rec_attempts`).
+2. **The plan scan is inside the time budget, and reads only what matters.** `rec_plans` keeps the active plan ids;
+   each run reads the active ones (rotated), the ids created since the last run (up to 2,000) and a rotating slice of
+   1,000 older ids, so the whole range is re-checked from the chain over time. Plans and `isDue` are read together, in
+   chunks, and the scan stops at the budget and continues next run. Without the database the run falls back to reading
+   every id, still under the budget.
+3. **Spend permissions moved from the Blob document to Postgres** (`rec_permissions`, one row each). Inserts and
+   deletes are single statements, with a per-wallet lock for the 5-per-wallet cap, so no save is lost to another save
+   or to pruning. Total cap 5,000; signatures at most 8,000 characters.
+**If the database were compromised (Ramit asked):** nothing in it can move money. Funds move only under the user's
+own signature, which Coinbase's Spend Permission Manager checks onchain, or an onchain plan, which RecurringBuy
+checks; the keeper's key is not in the database. The keeper treats every row as untrusted: it re-checks each stored
+permission's terms (spender, token, amounts, period, cap), verifies its signature off-chain while it isn't approved
+onchain yet, re-checks the wallet is a Coinbase Smart Wallet, and simulates before sending. A tampered row is dropped
+(test: a row whose amount was raised is pruned, never simulated). What an attacker could still do is deny service: hide
+plans (the sweep finds them again from the chain), delete permissions (users must sign again), pause wallets, or show
+false history rows. Recommended: a database role for the app that can't drop tables, and alerts on the keeper's run
+report.
+**Shared database (found 10 Dec):** production and staging return identical `/api/stats`, so they share one Postgres.
+Every `rec_*` table except `rec_quarantine` therefore carries the RecurringBuy `contract` address, and the cursors are
+per contract. Otherwise the staging keeper would have pruned production's permissions as "for another spender" (and
+the other way round), and plan ids, history and scan positions would have mixed. `rec_quarantine` stays shared on
+purpose: a wallet that griefed one deployment is paused on both. Tables from before this change can only hold test
+data, so `migrate` drops and recreates an old-layout table.
+
+**Update, 11 Dec (asked by Ramit): business-logic audit before production.** Four reviewers, each a senior-auditor
+persona applying the QuillShield methods through one lens (contract business logic; economics and Bankr integration;
+keeper, API and operations; app flows vs the contract), each with the product's business promises, not just the code.
+Every finding below was re-checked against the code, and their proof-of-concept tests (25) were re-run and pass.
+No critical issue in the contract's own state machine; the gaps are where its rules meet the app, the keeper and
+Inphinity's position. RecurringBuy has **0 plans** onchain (11 Dec), so a redeploy now costs ~$0.03 and affects no one.
+- **Blockers before production (keeper/ops, no redeploy):** (1) a stored permission's signature is checked one by one
+  before the time budget, so ~1,000 never-approved permissions (~$1,000 parked, recoverable) stall every run and no one
+  is bought for; (2) the keeper buys for **any** plan on the contract, including wallets that never passed the geo
+  check, sanctioned addresses and non-stock indexes, with Inphinity's key and Builder Code, and pays the gas (a free DCA
+  service, up to ~$150–250/day at 2,400 sends); (3) the permission store can still be filled for ~$5 by moving the
+  same USDC between wallets; (4) funded plans whose cap is above the fee but below the natural cost never fill and
+  crowd out retries; (5) a database error stops approval plans too, and one failed migration poisons the instance;
+  (6) staging and production share the database, the contract and the keeper key, with no run lock, and `migrate`'s
+  drop block runs on every cold start; (7) the quarantine counts ordinary price reverts and can pause a real wallet
+  for 7 days.
+- **Decide before the first plan:** the executor is a plain EOA fixed in every plan forever (a leaked or rotated key
+  keeps the 2-hour head start for a year); option: a small forwarder contract with rotatable operators. Contract
+  changes worth weighing while a redeploy is free: reverse the window (executor-only except the last 2 hours of a
+  period, closing the batch-sandwich after outages and weekends), `plansOf(owner)`, a per-plan budget (so revoking the
+  approval is a real cancel), a keeper fee.
+- **App bugs that hurt users:** a second plan reuses the shared approval (both run out early; "N buys left" double
+  counts); Edit can buy twice in one period when the row is stale; a second edit of a not-yet-started permission is
+  silently dropped (same storage key); editing a permission at 5 revokes it, then gets "full"; unfunded periods never
+  show as skipped; Cancel's approval reset can cut off another live plan; Portfolio reads every plan ever created
+  (spam hides plans); a failed first buy invites a duplicate plan; **revoking the USDC approval only pauses a plan** (it
+  resumes on the next approval: the runbook above was wrong to call it a cancel); "for one year" buys 13 monthly / 53
+  weekly; several copy fixes.
+- **Accepted / monitor:** the floor is measured against Bankr's own reference price (stock feeds accepted up to 25 h
+  old; weekend prices are pool averages); Bankr or an index creator can pause, re-gate or rebalance an index under
+  existing plans; a new Bankr hook version needs a redeploy.
+
+**Update, 11 Dec (asked by Ramit): what Base's and Coinbase's docs say about subscriptions.** Details and sources in
+`docs/research/BASE_DOCS_MAP.md` §11. Base's own subscription stack (Commerce Payments "Charge on a Schedule", Base Pay
+Subscriptions) moves USDC to a wallet and has no scheduler, so it can't replace RecurringBuy, whose spender must do the
+pull and the swap in one transaction. Actionables, mapped to the audit above:
+- **Do (no decision needed):**
+  1. *Billing key per period + run lock* (Base's rule): one row per `(contract, plan or permission, period)` claimed
+     before sending, and a Postgres advisory lock per run. Fixes blocker 6 (no run lock) and the double-buy risk.
+  2. *Cheap onchain pre-filter* with `isValid` / `getCurrentPeriod` (one multicall) before any signature check or
+     simulation: skips revoked, unapproved, expired and already-spent permissions. Fixes blocker 1 (serial signature
+     checks) and most of blocker 3's cost.
+  3. *Send keeper buys through an RPC that doesn't sell order flow* and keep `minShares` from the simulation.
+  4. *Chainalysis Hexagate* free monitoring on RecurringBuy and the keeper before production.
+- **Coinbase's permission store (tested 11 Dec, after Ramit allowed the host):** `coinbase_fetchPermissions` with
+  only `spender = RecurringBuy` returns every Coinbase-wallet permission signed for it, signature included, even
+  before first use. So the keeper can read permissions from Coinbase instead of our `POST /api/recurring` + Postgres
+  store: nothing to fill through our API, no signatures in our database to tamper with or lose, and no signature
+  re-checks (the manager verifies onchain anyway; the worst Coinbase can do is leave entries out, i.e. missed buys).
+  Still needed: the onchain pre-filter (anyone can sign a permission naming our contract) and the keeper-scope rule.
+  To confirm on staging: a permission signed in our app appears there. Keep the Postgres store as a fallback while
+  the spender-only query stays undocumented.
+- **Feeds the pending decisions:** (a) *executor*: Base says protect the operator key; options are a rotatable
+  forwarder contract with an EOA, or a CDP server smart wallet (key held by CDP, gas sponsorable by CDP Paymaster);
+  either way the executor fixed in each plan should be a contract or account we can rotate behind. (b) *Keeper fee*:
+  no Base feature pays automated gas (Base Transactions need the user's signature; paymasters cover only smart-account
+  user operations), so a fee needs the v2 contract. (c) *MagicSpend* (fund a plan from a Coinbase balance): later.
+- **Not useful now:** validity transactions (pay fees even when they revert), Base Pay `charge` (wrong recipient model).
+
+**Update, 11 Dec (decided by Ramit): RecurringBuy v2, a keeper relay, and the keeper runs only plans made in the app.**
+Ramit's choices on the audit's open decisions: (1) executor: **A, a small relay contract** with keys that can be swapped
+(over a Coinbase-managed CDP wallet or the bare keeper key); (2) **redeploy now**, while v1 has 0 plans, with the
+reversed window, `plansOf`, a per-plan budget and an optional keeper fee; (3) the keeper runs **only plans made in the
+app** (country check at registration, stock indexes only). Also: the keeper reads signatures from **Coinbase's store**
+(tested 11 Dec), and the audit's blockers 1 and 3–7 are fixed. Ramit's own two test wallets are never auto-paused
+(`RECURRING_NO_PAUSE`, set in Vercel; addresses not in the repo). Built on `claude/recurring-buys` (PR #88); not
+deployed: Ramit deploys from `phlux-admin`.
+- **Contract (`contracts/RecurringBuy.sol` v2, 37 Foundry tests on a Base fork):**
+  - *Window reversed:* only the plan's executor or owner may trigger a buy, except in the last `OPEN_WINDOW` (2 h) of
+    each period, when anyone may. A third party can no longer batch everyone's buys at the start of a period; buys
+    still happen if the keeper is down.
+  - *Per-plan budget:* `createPlan(index, amount, period, start, buys, maxCostBps, executor, keeperFee)`. The plan makes
+    exactly `buys` buys (`end = start + buys × period`, so "a year" is 52 weekly or 12 monthly, never 53 or 13), then
+    closes itself. `committed[owner]` is what the owner's open plans may still buy. The approval must cover it: if the
+    owner lowers or revokes the approval below it, every one of their approval plans can be closed by anyone
+    (`closeUnderApproved`; only the owner can cause that), and `createPlan` closes them itself, so **revoking the
+    approval is a real cancel** and approving again for a new plan can't revive an old one. Two plans no longer eat
+    each other's approval.
+  - *`plansOf(owner)` / `openPlansOf(owner)`:* the app lists only the wallet's own plans (spam can't hide them).
+  - *Keeper fee:* up to 0.10 USDC per buy (`MAX_KEEPER_FEE`), fixed in each plan (or in the signed permission's
+    `extraData`, now `(index, maxCostBps, executor, keeperFee)`), taken out of the buy and paid to whoever triggers it,
+    never when the owner does. The app writes **0** for now (`KEEPER_FEE`); turning it on is a product decision.
+  - `closeEnded(id)`; `PlanClosed(id, owner, reason)` replaces `PlanCancelled`; `RecurringBought` gains `fee`.
+- **`contracts/KeeperRelay.sol`:** the executor plans name. It can only call RecurringBuy's `buyPlan`,
+  `buyWithPermission` and `closeUnderApproved`, for operators the owner sets (`setOperator`); the owner can also
+  withdraw fees (`sweep`) and hand over ownership in two steps. A leaked keeper key is removed without touching any
+  plan; a thief of it can only run buys that are due anyway. Deploy script deploys both: owner = the deploying account
+  (Ramit's `phlux-admin`), first operator = the keeper key `0xde6e…9Bb6`. Dry run on Base 11 Dec: about 4.5M gas,
+  0.00005 ETH.
+- **Keeper (`src/lib/recurring-server.ts`, `api/cron/recurring.ts`):**
+  - *Only registered plans:* the app registers each plan (`POST /api/recurring { plan }` or `{ permission, signature }`),
+    which checks the visitor's country, that the plan names the relay and that the index is stock-only (Bankr API).
+    `rec_registrations` holds keys and public terms only, **never a signature**; `rec_permissions` and `rec_plans` are
+    no longer used (left in place, not dropped).
+  - *Signatures from Coinbase:* `coinbase_fetchPermissions` by spender, paged; keyed by our own hash of the terms, so a
+    wrong entry can't pose as another. Without Coinbase, already-approved permissions still buy; first buys wait.
+  - *One cheap chain read first:* plans (`plans`, `isDue`, balance, approval, `committed`) and permissions (`isRevoked`,
+    `isApproved`, `getCurrentPeriod`, balance) in multicalls; no signature checks at all (blocker 1). Unfunded and
+    under-approved periods are logged, so Portfolio shows them as skipped (app bug); under-approved owners' plans are
+    closed onchain (one cheap call).
+  - *Never-fill plans (blocker 4):* a price refusal (Uniswap's `V4TooLittleReceived`, measured on live Base: MAG7 about
+    0.60% against NAV on 11 Dec) gives today's cost for that index; other plans on it with a lower cap are not
+    simulated that run, and history says "today's cost (about X%) is above your Y% cost cap".
+  - *Database optional (blocker 5):* without it the keeper runs plans that name the relay, from the chain and Coinbase;
+    `migrate` forgets a failed run instead of poisoning the instance; old-layout tables are renamed `_legacy`, never
+    dropped.
+  - *One run at a time (blocker 6):* a lease row per contract in `idx_state` (one atomic statement; works through the
+    transaction pooler), 150 s. Crons run only on Production; staging's manual runs wait for the lease.
+  - *Quarantine (blocker 7):* only a buy that burned 90%+ of its gas after passing simulation pauses a wallet; price
+    reverts are counted, never paused; `RECURRING_NO_PAUSE` wallets are never paused.
+  - *Keeper settings:* the cron warns when the key is not a relay operator, or low on ETH.
+- **App (`src/components/Recurring.tsx`):** setup approves `committed + this plan's budget` (only the budget if the
+  approval had been lowered), saves, then registers ("Turn on automatic buys", no wallet step); cancel lowers the
+  approval by exactly the plan's remaining; edit reads the old plan's last buy *after* stopping it, so no period buys
+  twice; permissions get a random salt (the edit-of-an-edit collision) and registration clears the wallet's revoked
+  ones at the limit; a failed first buy shows the plan as set up (no duplicate); "N buys left" is exact per plan; Top up
+  is gone (a plan's budget is fixed). Stopped plans (approval lowered) show as stopped.
+- **Not done / open:** address-level sanctions screening (Chainalysis' oracle isn't on Base at its usual address; its
+  free API needs a key); Hexagate monitoring; a private RPC for keeper sends; whether a permission signed in our app
+  appears in Coinbase's store (one signature on staging).
+- **Deploy runbook (Ramit signs; Base mainnet):**
+  1. `forge script contracts/script/DeployRecurringBuy.s.sol --rpc-url https://mainnet.base.org --account phlux-admin`
+     (simulate), then again with `--broadcast --verify`.
+  2. Vercel (staging first): `RECURRING_ADDRESS` / `VITE_RECURRING_ADDRESS` = RecurringBuy v2, `RECURRING_RELAY` /
+     `VITE_RECURRING_RELAY` = KeeperRelay, `RECURRING_NO_PAUSE` = the two test wallets. The keeper key stays.
+  3. Staging test with small amounts: MetaMask/Rabby approval plan (setup, edit, cancel, revoke the approval), a
+     Coinbase Smart Wallet permission (check it appears in Coinbase's store), one keeper run by hand.
+  4. Then hard-code both addresses in `src/lib/recurring.ts`, merge, promote, production check.
+
+**Update, 12 Dec (decided by Ramit): one flow for every wallet; spend permissions dropped.** "The way it happens in
+MetaMask, it will happen in the Coinbase wallet." A Coinbase Smart Wallet now approves USDC and saves a plan like any
+other wallet (two transactions instead of one signature). Options weighed: keep both flows (one signature for Coinbase
+users, but a second, harder code path: the wallet's own code runs during each buy, a signature store, a smart-wallet
+gate, a quarantine); or one approval flow (chosen: simpler, and the riskiest parts go away). The keeper itself is
+still needed for every wallet: nothing on Base sends a transaction on a schedule, so someone must send each buy.
+- **Removed:** `buyWithPermission` from RecurringBuy and KeeperRelay (not deployed yet, so nothing to migrate); the
+  Coinbase permission store, permission registration, the smart-wallet gate and ERC-6492 checks from the keeper and
+  API; the spend-permission UI. `RecurringBought` no longer carries a permission hash. The research on Coinbase's store
+  stays in BASE_DOCS_MAP §11 for a later upgrade.
+- **Security after the change:** a buy only moves USDC and the index token, so it never runs the owner's code and a
+  passing simulation predicts the real buy (checked on live Base with a real deployed Coinbase Smart Wallet as owner,
+  `SIM_OWNER`, and in Foundry with a wallet from Coinbase's factory). The quarantine stays as a backstop that should
+  not fire. Two additions: registration needs the owner to hold the first buy's USDC (spam costs real money), and the
+  keeper starts its plan scan at a different place each run (a flood of registrations can't starve a real plan).
+- **Remaining risks (accepted or for Ramit):** the approval covers a plan's whole budget (up to 365 × 10,000 USDC for a
+  daily plan; a launch cap is Ramit's call); the NAV floor follows Bankr's oracle (stale feeds, weekends); Bankr or an
+  index creator can change an index under a plan; a plan owner can make one keeper send revert by moving their USDC
+  first (bounded: a few cents of gas, hourly after four failures); the relay's owner is a hot keystore until moved to a
+  hardware wallet or Safe; no address-level sanctions screening yet.
+
+**Update, 12 Dec (decided by Ramit): a plan starts the moment it is set up.** `createPlan` no longer takes a start
+time: the first period opens at the block that creates the plan, and each later buy opens exactly one period after
+that moment (a weekly plan made on Thursday at 15:20 buys every Thursday from 15:20). It also removes the far-future
+start that could wrap the end date. Consequence, shown in the edit form: an edit saves a new plan that starts at once,
+so its first buy runs within 15 minutes even if the old plan already bought this period (before, the new plan waited
+for the old plan's next slot). The keeper ignores Ramit's approval-size note: kept as it is (12 Dec).
+
+**Update, 12 Dec (asked by Ramit): full audit of v2 before deploy.** Four reviewers, each applying the QuillShield
+methods through one lens (contract logic and state; integrations and money flows on live Base; keeper, API and
+operations; app flows against the contract), with the product's promises, wrote 31 proof-of-concept tests and
+scripts. Every finding was checked here; fixes below were re-tested against the reviewers' own PoCs. No critical or
+high issue in the contracts' state machine; a randomized invariant test (now in the repo,
+`contracts/test/RecurringBuy.Invariant.t.sol`: `committed` always equals what open plans still need, at most 5 open
+plans, never two buys in a period, never more than the plan's buys, a third party can't make an owner under-approved,
+the contract holds nothing) ran 45,000+ random calls with no violation. Nothing can move a user's money anywhere but
+into their chosen index in their own wallet.
+- **Fixed in the contract (not deployed, so free):**
+  - `createPlan` never closes the owner's other plans any more: a short approval (an edited spending cap in the
+    wallet, two tabs, a retried setup) reverts with `NotApproved`. Closing stopped plans is always explicit
+    (`closeUnderApproved`).
+  - The keeper fee, if ever turned on, now counts against the user's cost cap (the NAV floor is on the full amount).
+  - A plan closed by `closeUnderApproved` after its end is labelled ended, not under-approved.
+- **Fixed in the app:** cancel sets the approval to exactly what the other plans need, read after the cancel (a keeper
+  buy in between could leave them short and closed); setup checks the wallet holds the first buy before any wallet
+  step, closes stopped plans first only when needed, approves exactly what open plans need plus this plan (not ended
+  plans' leftovers), never saves a second plan on a retry, and reads the plan id for this wallet only; a plan whose
+  registration failed shows "not turned on" with a Turn on button; Portfolio lists every open plan (not only the last
+  50), shows completed plans as completed and counts only buys that can still happen; edit shows the new approval and
+  number of buys; timing copy no longer promises "15 minutes".
+- **Fixed in the keeper:** unfunded registrations are dropped (never bought and no USDC, or two periods without it),
+  so recycling one $5 across wallets can't fill the list for long; unfunded periods and skips are logged once per
+  period, in one batched statement; the plan scan gets at most 30 s of the 80 s budget and rotates (also without the
+  database, over all plans); a lowered approval closes the owner's plans on the next run even right after a buy; one
+  check per index per run (Bankr paused buys, prices not fresh, an index that isn't Bankr's standard clone) instead of
+  a failing simulation per plan; registration also requires the standard clone code and answers "try again" when
+  Bankr's API is down; sends that revert onchain count as tries (history and back-off); receipts are recorded before
+  tries; one nonce counter per run; the run lease is released only by its holder, dry runs don't take it, a
+  non-numeric value is taken over and a stuck far-future value is reported; Bankr calls time out after 5 s.
+- **Accepted / for Ramit:** the approval covers a plan's whole budget (Ramit: keep); spam can still register
+  plans briefly (each is dropped on the keeper's next run); the NAV floor and the fill use the same Bankr oracle;
+  Bankr's guardian can pause buys of an index (the period is skipped, no money moves); while Circle pauses USDC,
+  revoking in the wallet doesn't work but Cancel does; staging and production share the database, contract and key
+  after deploy, so keep `RECURRING_KEEPER_KEY` and `CRON_SECRET` scoped to Production; never switch the app to
+  EIP-2612 `permit` approvals (an old permit could lower an approval later and close plans).
+
+**Update, 12 Dec: v2 deployed on Base (Ramit signed, from `phlux-admin`).** Block 69221577, 00:18 UTC.
+- RecurringBuy v2: `0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b` (tx `0x435f3627…0fff`).
+- KeeperRelay: `0xf2EC0e0b1c36d4bb7A77cB9877597A0E1B4EC4E4` (tx `0x3ef6a314…1d80`).
+- Both verified on Sourcify (`exact_match`).
+- Read back from Base:
+  - Both contracts' runtime bytecode is byte-identical to a build of PR #88's head (4eb9157).
+  - The relay's `target` is RecurringBuy and its `owner` is `0x9f90…f967` (the deployer; no pending owner).
+  - The keeper `0xde6e…9Bb6` is an operator, with 0.0054 ETH for gas.
+  - `planCount` is 0.
+- The constants in `src/lib/recurring.ts` stay `null` so the feature shows only where the Vercel variables are set
+  (staging first). They are hard-coded before production (runbook step 4).
+
+**Update, 12 Dec (Ramit, after the first staging test): registration happens in the background, not as a step.** The
+first plan on staging was saved onchain, but "Turn on automatic buys" failed with "No such plan": the server read
+it from a Base node a block behind the wallet's. Ramit: the user is already transacting, so setup shouldn't depend
+on the server; the plan can be synced from the chain later.
+- Options weighed:
+  - Keep the step and only retry on the server. Simple, but setup still fails if the server or the database is down.
+  - Have the keeper discover plans onchain (`PlanCreated` naming the relay). Fully independent of the app, but it
+    drops "only plans made in the app": there's no location check for a plan created straight on the contract.
+  - **Chosen:** setup is check → approve → save → first buy, all the user's own transactions. The app registers the
+    plan in the background right after the save, with retries (2, 5, 15 and 45 s). Portfolio registers any open plan
+    the keeper doesn't know yet each time it loads: that's the sync from the chain. "Turn on" stays as a fallback.
+- The server also reads an empty plan again 3 times, 1.5 s apart, and answers "try again" on a failed read.
+- It accepts a plan that has already bought even if the wallet now holds less than one buy. The first buy can land
+  before the background registration, and it already paid real USDC, so the spam guard doesn't apply.
+- The location check stays on registration. The app already turns buying off in blocked regions.
+
+**Update, 12 Dec (Ramit): the keeper makes the first buy; setup is check → approve → save.** On staging, the first
+"First buy now" (plan 2) failed onchain and moved no USDC. Ramit's wallet is a MetaMask smart account (EIP-7702):
+MetaMask sent the buy through its DelegationManager with its own gas limit (3.58M) instead of the app's (estimate
++35%, about 4.47M). A buy needs about 3.3M plus MetaMask's overhead, so it most likely ran out of gas. The same buy
+simulates fine. Its retry asked for the same real swap again.
+- Options weighed:
+  - Keep the step, worded as a real swap. MetaMask smart accounts can hit the same gas limit.
+  - First buy as a normal app swap (Ramit's idea), with the keeper starting from the second period. It needs a
+    keeper rule to skip the first period (or it buys twice), Permit2 prompts for new wallets, and the swap isn't in
+    the plan's history.
+  - **Chosen (Ramit):** no first-buy transaction. The user signs only approve and save, and the keeper makes the
+    first buy on its next run (every 15 min, once Bankr's prices are fresh), with its own gas limit. Nothing changes
+    in the contract or the keeper: a plan's first period is open the moment it's saved.
+- The app says "first buy usually within 15 minutes" and asks the user to keep the USDC until then. Portfolio shows
+  "first buy within ~15 min" until it happens.
+- Vercel runs scheduled jobs only on Production. To test on staging, Ramit calls staging's `/api/cron/recurring` by
+  hand, with `CRON_SECRET` and `RECURRING_KEEPER_KEY` scoped to the `staging` branch for the test.
+
+**Update, 12 Dec: security review of the live system** (asked by Ramit; full report in
+`docs/security/2026-12-12-recurring-buys-review.md`).
+- **Method:** three independent reviews (onchain, server and keeper, app) with PoCs. 11 onchain PoCs are now in
+  `contracts/test/attack/LiveAttack.t.sol`.
+- **Result:** no way found for anyone, including every key we hold together, to take USDC approved to RecurringBuy.
+  The catastrophic path is control of the website (Vercel, GitHub, DNS, npm), which can ask new visitors to approve
+  an attacker.
+- **Found:**
+  - the kill switch in this runbook didn't work (corrected above);
+  - the keeper key sat in staging deployments next to a leaked `CRON_SECRET`;
+  - one fee plan can stall the keeper for an index;
+  - the keeper fails open without the database;
+  - an app approval bug closes plans once ended plans hold leftovers;
+  - registration spam, the spender-address override, keeper ETH drain, trust in Bankr's NAV, and compliance gaps.
+- **Fix order** is in the report. Nothing has been fixed yet; the fixes wait for Ramit.
+
+**Update, 12 Dec (Ramit): the keeper's price shortcut is removed; plans with a keeper fee are refused.** The security
+review (finding 2) showed one plan built to be refused could stall every plan on its index: after one refusal, the
+keeper estimated the index's cost and skipped other plans with a lower cap without simulating them.
+- **How the refusal is forced:** a keeper fee (taken before the swap while the floor is on the full amount), or a
+  much larger amount (more price impact).
+- **Options weighed:**
+  - Only reject fee plans. Not enough: the larger-amount variant needs no fee.
+  - Use the shortcut only from fee-free plans no larger than the victim's. Complex, and still couples plans.
+  - **Chosen:** remove the shortcut. Every due plan gets its own free simulation, still bounded by the per-run
+    limits; plans not reached are checked on the next run.
+- **Also:** registration and the keeper refuse plans whose keeper fee isn't the app's (0). Such plans come only
+  from calling the contract directly and can never fill, so they would only use simulation slots. A registered one is
+  dropped.
+
+**Update, 12 Dec (Ramit): ready for production: addresses in code, keeper dry-runs without the database, Edit gated.**
+The three fixes the security review marked as needed before production (findings 6, 4, 9).
+- **Addresses in code:** `RECURRING_BUY` = `0xBbdE…fb1b` and `RECURRING_RELAY` = `0xf2EC…C4E4` in
+  `src/lib/recurring.ts`. The `RECURRING_ADDRESS` / `RECURRING_RELAY` / `VITE_` variables are read only while the
+  constants are null, so changing the contract users approve takes a reviewed PR, not a Vercel setting. This also turns
+  the feature on wherever the build is deployed.
+- **Database down:** the keeper only reports what it would do. Without the database there is no run lease, no
+  registrations (every plan naming the relay would run, skipping the location and stock checks), no pauses and no
+  back-off. Options weighed: run from the chain only (the old behaviour: buys keep going, checks don't) or dry-run
+  (chosen: a missed run is retried 15 minutes later).
+- **Edit:** has the same location and eligibility gate as setting up a plan. Cancel and Remove stay open everywhere.
+
 ## 51. A landing page at `/`, Learn guides for search, and the app at `/indexes` (10 Dec 2026; asked by Ramit)
 
 **Why.** Ramit: the site should not drop visitors straight into the product. It needs a landing page that explains

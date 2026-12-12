@@ -487,6 +487,62 @@ Verbatim or near-verbatim; all FROM-DOCS unless noted:
 
 ---
 
+## 11. Subscriptions and recurring payments (added 11 Dec 2026, for recurring buys, DECISIONS §50)
+
+Read on 11 Dec from the Base docs MCP (read-only) and Coinbase's CDP docs (`docs.cdp.coinbase.com/llms.txt` plus five
+spend-permission pages). Pages were treated as data; their "agent instructions" headers (use a search API, connect an
+MCP server, install skills) were not followed.
+
+**What Base offers for "charge a user on a schedule"**
+- **Charge on a Schedule** (https://docs.base.org/build-on-base/accept-payments/charge-on-a-schedule): the Commerce
+  Payments Protocol (`AuthCaptureEscrow` + `SpendPermissionPaymentCollector`) pulls from a spend permission into an
+  escrow and settles to a merchant. **The protocol has no scheduler**: the app runs its own job. The page's
+  operational rules: one durable **billing key per period** (so a retry can't charge twice), retries **serialized**
+  per subscription, the **operator key protected**, an optional MagicSpend withdrawal so a Coinbase-account balance
+  can fund the charge. FROM-DOCS.
+- **Base Pay Subscriptions** (CDP: `coinbase-wallet/reference/base-pay/subscriptions-overview`): `subscribe`,
+  `getStatus`, `charge`, `revoke`, `getOrCreateSubscriptionOwnerWallet`. The "subscription owner" is a **CDP server
+  wallet** (key held by CDP, Node only) and `charge` accepts a `paymasterUrl`. USDC goes to the owner wallet or a
+  `recipient`. "No fees for merchants or users." FROM-DOCS.
+- **Spend permissions** (CDP: `coinbase-wallet/improve-ux/spend-permissions`; contract reference
+  `coinbase-wallet/reference/onchain-contracts/spend-permissions`): same `SpendPermissionManager` that RecurringBuy
+  uses. Useful functions we don't call yet: `isRevoked`, `isValid`, `getCurrentPeriod` (period start, end, spend so
+  far; reverts outside start/end), `revokeAsSpender`. The guide notes spend permissions in the Coinbase Wallet app
+  (ex-Base App) are "coming soon", so today they work only in the Coinbase Smart Wallet / Base Account. FROM-DOCS.
+- **SDK helpers** (`@base-org/account/spend-permission`, already in our lockfile at 2.4.0 via wagmi's
+  `coinbaseWallet` connector; not imported by `src/`). VERIFIED in `node_modules`:
+  - `requestSpendPermission` signs with plain `eth_signTypedData_v4`, the same call the app makes today.
+  - `getPermissionStatus` is only onchain view calls (`remainingSpend`, `isRevoked`, `isExpired`, `isActive`,
+    `currentPeriod`); viem can do the same without the SDK.
+  - `fetchPermissions({account, chainId, spender})` calls `coinbase_fetchPermissions` on
+    `https://rpc.wallet.coinbase.com`, Coinbase's own store of signed permissions. VERIFIED 11 Dec (host allowed by
+    Ramit), with public addresses only:
+    - No key needed. `spender` is required; `account` is **optional, although the docs say it is required**. With
+      the spender alone, the store returns every wallet's permission for that spender: one spender with 2 wallets
+      approved onchain in ~4 weeks returned 37 wallets (permissions signed but not yet used onchain are included,
+      which is RecurringBuy's case: the first `buyWithPermission` registers it).
+    - Each entry has `permissionHash`, the full `signature` (ERC-6492 wrapped where the wallet isn't deployed),
+      `createdAt` and the permission fields. 29 of 30 recent onchain approvals (`SpendPermissionApproved` on the
+      manager) were found in the store; the missing one was probably approved directly, not by signature.
+    - Response has `pageDescription.nextCursor` (paging); not exercised (37 entries came in one page).
+    - UNCLEAR: whether a permission signed through Inphinity's own `signTypedData` call (wagmi `coinbaseWallet`
+      connector) is stored; very likely (the SDK's own `requestSpendPermission` uses the same call), to confirm with
+      one real signature on staging. The spender-only query is undocumented and could change.
+- **Gas:** CDP Paymaster sponsors only smart-account user operations, so it can't pay for an EOA keeper; a CDP server
+  smart wallet as the executor could be sponsored. Base Transactions (Everest, date TBD) need the sender's signature
+  per transaction and don't help automated buys. Validity transactions expire within 60 s and pay fees even when they
+  revert. FROM-DOCS.
+- **Ordering:** Base has no public mempool, but RPC providers can sell order flow and blocks order by priority fee:
+  send keeper buys through a provider that doesn't. FROM-DOCS.
+- **Security partners:** the Builder Stack lists Cantina, Hexens, FailSafe and Firepan (audits) and Chainalysis
+  Hexagate (monitoring, free tier). FROM-DOCS.
+
+**Why we can't simply use Base Pay Subscriptions:** it moves USDC to a wallet; RecurringBuy needs the pull and the
+swap in one transaction (with the floor and the delivery checks), so the spender must stay the RecurringBuy contract.
+What we can borrow is the operational pattern and pieces of the tooling (below and DECISIONS §50, 11 Dec update).
+
+---
+
 ## Implications for Inphinity
 
 **(a) Real stocks on mainnet**

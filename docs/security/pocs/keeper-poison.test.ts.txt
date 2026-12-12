@@ -1,0 +1,85 @@
+/// <reference types="bun" />
+// PoC: one attacker plan (5 USDC, 0.10 USDC keeper fee, cap = Bankr's fee) makes the keeper skip every other plan on
+// the same index without simulating it, records a false "cost above your cap" try for each, and after four such runs
+// the victims drop to hourly retries. Run: bun test contracts/test/attack/keeper-poison.test.ts
+import { describe, expect, test } from 'bun:test'
+import type { Address, PublicClient } from 'viem'
+import { INDEX_CLONE_CODE, impliedCostBps, runRecurring, type PlanView, type Registration } from '../../../src/lib/recurring-server'
+
+const RB = '0x00000000000000000000000000000000000c0de1' as Address
+const RELAY = '0x000000000000000000000000000000000000e1a7' as Address
+const KEEPER = '0x000000000000000000000000000000000000b0b0' as Address
+const IDX = '0x0bf9b1d2de9215d8777aa87fc4071079f0f87129' as Address
+const VICTIM = '0x02f9be9d8844afe421fe622025956340963e7a22' as Address
+const ATTACKER = '0x00000000000000000000000000000000000a77ac' as Address
+const NOW = 1_800_000_000 - (1_800_000_000 % 3600) + 900 + 10 // a non-hourly run
+
+// The revert the forge PoC measured (LiveAttack.t.sol test_feePlan_fakesHighImpliedCost_forKeeperSeenCost): true cost
+// 0.60%, but the 0.10 USDC fee is taken before the swap while the floor is on the full 5 USDC → implied 2.59%.
+const refusal = Object.assign(new Error('x'), { data: { errorName: 'V4TooLittleReceived', args: [1_000_000n, 979_000n] } })
+
+const plan = (id: bigint, now = NOW): PlanView => id === 3n
+  // attacker: daily, created 20 h ago, so its period ends within 6 h → "urgent", queued ahead of every non-urgent plan
+  ? { owner: ATTACKER, start: now - 20 * 3600, end: now + 300 * 86_400, maxCostBps: 50, index: IDX, period: 86_400, nextWindow: 0, cancelled: false, amount: 5_000_000n, executor: RELAY, keeperFee: 100_000, remaining: 5_000_000n * 365n }
+  // victims: the app's default plans (cap 2%), lower ids than the attacker's
+  : { owner: VICTIM, start: now - 3600, end: now + 300 * 86_400, maxCostBps: 200, index: IDX, period: 604_800, nextWindow: 0, cancelled: false, amount: 6_000_000n, executor: RELAY, keeperFee: 0, remaining: 306_000_000n }
+
+function client(now: number, sims: bigint[]): PublicClient {
+  type Call = { functionName: string; args: unknown[] }
+  const answer = (x: Call) => {
+    switch (x.functionName) {
+      case 'plans': return { status: 'success', result: plan(x.args[0] as bigint) }
+      case 'isDue': return { status: 'success', result: true }
+      case 'balanceOf': return { status: 'success', result: 100_000_000n }
+      case 'allowance': return { status: 'success', result: 10n ** 30n }
+      case 'committed': return { status: 'success', result: 0n }
+      case 'buysPaused': return { status: 'success', result: false }
+      case 'navUsdE18': return { status: 'success', result: [1n, 1n, 10n ** 18n, true] }
+      default: return { status: 'failure' }
+    }
+  }
+  return {
+    readContract: ({ functionName }: Call) => Promise.resolve(functionName === 'planCount' ? 3n : 0n),
+    multicall: ({ contracts }: { contracts: Call[] }) => Promise.resolve(contracts.map(answer)),
+    getCode: () => Promise.resolve(INDEX_CLONE_CODE),
+    simulateContract: ({ args }: Call) => {
+      const id = args[0] as bigint
+      sims.push(id)
+      return id === 3n ? Promise.reject(Object.assign(new Error('sim'), { cause: refusal })) : Promise.resolve({ request: {} })
+    },
+    estimateContractGas: () => Promise.resolve(1_000_000n),
+  } as unknown as PublicClient
+}
+const reg = (id: number, account: Address): Registration => ({ key: `plan:${id}`, account: account.toLowerCase(), index: IDX, createdAt: '' })
+const registrations = [reg(1, VICTIM), reg(2, VICTIM), reg(3, ATTACKER)] // the attacker's id is the highest
+
+describe('keeper seenCost poisoning', () => {
+  test('a fee plan fakes a 2.59% cost (real: 0.60%)', () => {
+    expect(impliedCostBps(refusal, 50)).toBe(259)
+  })
+
+  test('one poison plan: the victims are not simulated, get a false price reason, and it counts as a try', async () => {
+    const sims: bigint[] = []
+    const r = await runRecurring({ client: client(NOW, sims), wallet: null, spender: RB, relay: RELAY, now: NOW, registrations, operator: KEEPER, clock: () => 0, feeBps: () => 50 })
+    expect(sims).toEqual([3n]) // only the attacker's plan was simulated
+    const victimTries = r.attempts.filter((a) => a.account === VICTIM)
+    expect(victimTries.map((a) => a.reason)).toEqual([
+      'price: cost about 2.59% is above your cap 2.00%',
+      'price: cost about 2.59% is above your cap 2.00%',
+    ])
+  })
+
+  test('after four poisoned runs the victims back off to hourly (only the attacker\'s urgent plan needs to win those)', async () => {
+    const sims: bigint[] = []
+    const periodStart = NOW - 3600
+    const tries = new Map([[`plan:1:${periodStart}`, 4], [`plan:2:${periodStart}`, 4], [`plan:3:${NOW - 20 * 3600}`, 4]])
+    const r = await runRecurring({ client: client(NOW, sims), wallet: null, spender: RB, relay: RELAY, now: NOW, registrations, operator: KEEPER, clock: () => 0, feeBps: () => 50, tries })
+    expect(sims).toEqual([]) // non-hourly run: nobody simulated, victims wait for the hourly run…
+    expect(r.skipped.filter((s) => s.id !== '3').map((s) => s.why)).toEqual(['failed repeatedly this period: trying hourly', 'failed repeatedly this period: trying hourly'])
+    const hourlySims: bigint[] = []
+    const hourly = NOW - 910 + 3600 + 10 // next hour + 10 s: run % 4 === 0
+    const r2 = await runRecurring({ client: client(hourly, hourlySims), wallet: null, spender: RB, relay: RELAY, now: hourly, registrations, operator: KEEPER, clock: () => 0, feeBps: () => 50, tries })
+    expect(hourlySims).toEqual([3n]) // …where the attacker's urgent plan goes first and poisons them again
+    expect(r2.attempts.filter((a) => a.account === VICTIM)).toHaveLength(2)
+  })
+})
