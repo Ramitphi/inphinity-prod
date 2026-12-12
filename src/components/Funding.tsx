@@ -11,6 +11,7 @@ import {
 } from '../lib/funding'
 import { FEED_DECIMALS, feedAbi } from '../lib/mag7'
 import { useBaseGasPrice, useEthBalance } from '../hooks/bankr'
+import { isEmailConnector } from '../lib/email-wallet'
 
 /**
  * The app's one funding check and panel (PRs #21 and #22 each had one; unified in the 23 Nov release, DECISIONS §15
@@ -26,7 +27,10 @@ const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
  * `blocks` is true only when a plain wallet clearly can't pay the fee; smart accounts are warned, never blocked.
  */
 export function useFunding(p: { kind: TradeKind; components: number; approvals: number; usdc?: bigint; usdcNeeded: bigint }) {
-  const { address } = useAccount()
+  const { address, connector } = useAccount()
+  // The email wallet's gas is paid by Inphinity through Privy (DECISIONS §57): it never needs ETH, so a fresh one (no
+  // ETH, no code) must not be blocked or told to buy ETH.
+  const sponsored = isEmailConnector(connector)
   const eth = useEthBalance()
   const gasPrice = useBaseGasPrice()
   const price = useReadContract({ chainId, address: ETH_USD_FEED, abi: feedAbi, functionName: 'latestRoundData', query: { staleTime: 5 * 60_000 } })
@@ -34,12 +38,12 @@ export function useFunding(p: { kind: TradeKind; components: number; approvals: 
   const code = useBytecode({ address, chainId, query: { enabled: !!address, staleTime: Infinity } })
   const ethWei = gasPrice.data === undefined ? undefined : ethNeeded(gasUnits(p.kind, p.components, p.approvals), gasPrice.data)
   const needs = fundingNeeds({
-    usdc: p.usdc, eth: eth.data, usdcNeeded: p.usdcNeeded, ethNeededWei: ethWei, needsUsdc: p.kind === 'buy' || p.kind === 'create',
+    usdc: p.usdc, eth: eth.data, usdcNeeded: p.usdcNeeded, ethNeededWei: sponsored ? 0n : ethWei, needsUsdc: p.kind === 'buy' || p.kind === 'create',
   })
   const smart = !!code.data && code.data !== '0x'
   const ethUsd = price.data ? Number(price.data[1]) / 10 ** FEED_DECIMALS : undefined
   return {
-    needs, smart, eth: eth.data, refetchEth: eth.refetch,
+    needs, smart, sponsored, eth: eth.data, refetchEth: eth.refetch,
     blocks: ethBlocks(needs, smart),
     feeText: ethWei === undefined ? undefined : feeUsdText(ethWei, ethUsd),
   }
@@ -54,7 +58,7 @@ export function FundingPanel({ funding, address, purpose, usdc }: {
   funding: ReturnType<typeof useFunding>; address: Address; purpose: 'buy' | 'sell' | 'redeem' | 'create'; usdc?: bigint
 }) {
   const { chainId: walletChain } = useAccount()
-  const { needs, eth, smart, feeText } = funding
+  const { needs, eth, smart, sponsored, feeText } = funding
   const need = needs.usdc && needs.eth ? 'both' : needs.usdc ? 'usdc' : needs.eth ? 'eth' : null
   // Once per panel shown, per kind of need: what stops people at their first trade.
   useEffect(() => { if (need) track('funding_needed', { need, action: purpose }) }, [need, purpose])
@@ -68,7 +72,9 @@ export function FundingPanel({ funding, address, purpose, usdc }: {
       <ul className="checks" data-testid="funding-checklist">
         <Check ok={onBase}>Wallet on Base{onBase ? '' : ' (your wallet will be asked to switch)'}</Check>
         {(purpose === 'buy' || purpose === 'create') && <Check ok={!needs.usdc}>USDC on Base{usdc !== undefined && <> · {units(usdc, 6)}</>}</Check>}
-        <Check ok={!needs.eth}>ETH for network fees{eth !== undefined && <> · {ethText(eth)}</>}</Check>
+        {sponsored
+          ? <Check ok>Network fees · paid by Inphinity</Check>
+          : <Check ok={!needs.eth}>ETH for network fees{eth !== undefined && <> · {ethText(eth)}</>}</Check>}
       </ul>
       {needs.usdc && (
         <div className="need" data-testid="need-usdc">
