@@ -12,6 +12,7 @@ import { createTxLock, IDLE, type TxPhase } from './txlock'
 import { failureReason, track, type EventName, type Props } from './analytics'
 import { activityKind, reportActivity } from './activity'
 import { createRelayWake, relayerOf } from './relay-wake'
+import { isEmailConnector, sendEmailTx } from './email-wallet'
 
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] }
 export type Raw = { to: Address; data: Hex; value?: bigint }
@@ -60,7 +61,10 @@ export function useTx() {
   const { writeContractAsync } = useWriteContract()
   const { sendTransactionAsync } = useSendTransaction()
   const { sendCallsAsync } = useSendCalls()
-  const { address, chainId } = useAccount()
+  const { address, chainId, connector } = useAccount()
+  // Email login (DECISIONS §57): Privy sends from the embedded wallet with gas sponsored and adds the Builder Code
+  // itself (its dataSuffix plugin), so these sends skip our suffix and gas limit, and there is no wallet pop-up.
+  const email = isEmailConnector(connector)
   const { switchChainAsync } = useSwitchChain()
   // Batching (EIP-5792) is off for now (DECISIONS §40): wallets that don't support the `dataSuffix` capability, MetaMask
   // among them, dropped the Builder Code from batches, and size a batch's gas themselves. Every flow sends plain
@@ -79,12 +83,28 @@ export function useTx() {
 
   async function exec(go: () => Promise<Hex>, phase: Phase): Promise<Done> {
     await onBase(phase)
-    phase('wallet')
+    // The email wallet has no confirmation screen: the click on Buy/Sell was the confirmation.
+    phase(email ? 'confirming' : 'wallet')
     const hash = await go()
     phase('confirming', hash)
     const receipt = await client!.waitForTransactionReceipt({ hash })
     if (receipt.status !== 'success') throw new Error('The transaction reverted onchain.')
+    if (email && BUILDER_SUFFIX) void checkSuffix(hash)
     return { hash, logs: receipt.logs }
+  }
+
+  /** Privy's sponsored sends pass the Builder Code to Privy's server (experimental): count any that land without it. */
+  async function checkSuffix(hash: Hex) {
+    try {
+      const t = await client!.getTransaction({ hash })
+      if (!t.input.toLowerCase().endsWith(BUILDER_SUFFIX!.slice(2).toLowerCase())) track('email_suffix_missing')
+    } catch { /* a read failure says nothing about the code */ }
+  }
+
+  /** Simulates at the latest block, then sends from the email wallet (sponsored, Builder Code added by Privy). */
+  async function sendEmail(tx: Raw): Promise<Hex> {
+    await client!.call({ account: address, to: tx.to, data: tx.data, value: tx.value, blockTag: 'latest' })
+    return sendEmailTx(tx)
   }
 
   /**
@@ -92,6 +112,7 @@ export function useTx() {
    * suffix) plus 35% (`withGasBuffer`, DECISIONS §40), so the wallet's own sizing can't leave it short.
    */
   const write = (call: Call, phase: Phase) => exec(async () => {
+    if (email) return sendEmail({ to: call.address, data: encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args }) })
     const { request } = await client!.simulateContract({ ...call, account: address, blockTag: 'latest' } as never)
     const estimate = await client!.estimateContractGas({ ...call, account: address, dataSuffix: BUILDER_SUFFIX })
     return writeContractAsync({ ...(request as object), chainId: appChain.id, dataSuffix: BUILDER_SUFFIX, gas: withGasBuffer(estimate) } as never)
@@ -102,6 +123,7 @@ export function useTx() {
    * sent with our gas estimate plus 35% as its limit (DECISIONS §40).
    */
   const writeRaw = (tx: Raw, phase: Phase) => exec(async () => {
+    if (email) return sendEmail(tx)
     const data = BUILDER_SUFFIX ? concat([tx.data, BUILDER_SUFFIX]) : tx.data
     await client!.call({ account: address, to: tx.to, data, value: tx.value, blockTag: 'latest' })
     const estimate = await client!.estimateGas({ account: address!, to: tx.to, data, value: tx.value })

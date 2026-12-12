@@ -53,6 +53,12 @@ describe('vercel.json security headers', () => {
     expect(connect).toContain(origin(mainnet.rpcUrls.default.http[0]))
   })
 
+  test('email login (Privy, DECISIONS §57) can reach its API, its Base RPC and its wallet iframe', () => {
+    expect(csp['connect-src'] ?? []).toContain('https://auth.privy.io')
+    expect(csp['connect-src'] ?? []).toContain('https://base-mainnet.rpc.privy.systems')
+    expect(csp['frame-src'] ?? []).toContain('https://auth.privy.io')
+  })
+
   test('OneDollarStats can send (image beacon first, then sendBeacon or fetch; DECISIONS §48)', () => {
     expect(csp['connect-src'] ?? []).toContain('https://collector.onedollarstats.com')
     expect(csp['img-src'] ?? []).toContain('https://collector.onedollarstats.com')

@@ -6,6 +6,7 @@ import { marketLine, marketShort, nyseStatus } from '../lib/market'
 import { short, units } from '../lib/format'
 import { useIndexes, useUsdcBalance } from '../hooks/bankr'
 import { useNow } from './ui'
+import { EmailLoginButton } from './EmailLogin'
 
 function Wallet() {
   const { chainId, isConnected } = useAccount()
@@ -19,6 +20,7 @@ function Wallet() {
           {isPending ? 'Switching…' : 'Switch to Base'}
         </button>
       )}
+      <EmailLoginButton testId="email-login" />
       <ConnectKitButton.Custom>
         {({ show, isConnected, address, ensName }) => (
           <button className={`wallet ${isConnected ? '' : 'solid'}`} onClick={show}>
