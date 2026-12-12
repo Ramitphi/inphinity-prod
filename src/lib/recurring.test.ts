@@ -1,9 +1,9 @@
 /// <reference types="bun" />
 import { describe, expect, test } from 'bun:test'
 import type { Address, PublicClient } from 'viem'
-import { DEFAULT_BUYS, RECURRING_KEEPER, buildTimeline, defaultMaxCostBps, friendlyReason, planEnd, type RecurringHistory } from './recurring'
+import { DEFAULT_BUYS, RECURRING_BUY, RECURRING_KEEPER, RECURRING_RELAY, buildTimeline, defaultMaxCostBps, friendlyReason, planEnd, type RecurringHistory } from './recurring'
 import {
-  INDEX_CLONE_CODE, MAX_PER_ACCOUNT, configuredKeeper, impliedCostBps, memoryRegistrationStore, noPauseList, parseKeeperKey, REGISTER_READS, registerPlan, runRecurring,
+  INDEX_CLONE_CODE, MAX_PER_ACCOUNT, configuredKeeper, impliedCostBps, memoryRegistrationStore, noPauseList, parseKeeperKey, REGISTER_READS, recurringAddress, registerPlan, relayAddress, runRecurring,
   type PlanView, type Registration,
 } from './recurring-server'
 
@@ -348,6 +348,13 @@ describe('keeper settings', () => {
     expect(parseKeeperKey(undefined)).toEqual({ key: null, problem: null })
     expect(parseKeeperKey('0x1234').problem).toContain('not a private key')
     expect(parseKeeperKey(`0x${hex}00`).problem).toContain('not a private key')
+  })
+  test('the deployed addresses are in code and a Vercel variable can\'t override them (security review, 12 Dec)', () => {
+    const other = '0x000000000000000000000000000000000000dEaD'
+    expect(recurringAddress({ RECURRING_ADDRESS: other })).toBe(RECURRING_BUY)
+    expect(relayAddress({ RECURRING_RELAY: other })).toBe(RECURRING_RELAY)
+    expect(recurringAddress({})).toBe('0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b')
+    expect(relayAddress({})).toBe('0xf2EC0e0b1c36d4bb7A77cB9877597A0E1B4EC4E4')
   })
   test('the keeper address comes from RECURRING_KEEPER, then VITE_RECURRING_KEEPER', () => {
     expect(configuredKeeper({ RECURRING_KEEPER: ' 0x000000000000000000000000000000000000b0b0 ', VITE_RECURRING_KEEPER: '0x000000000000000000000000000000000000c0c0' })?.toLowerCase())

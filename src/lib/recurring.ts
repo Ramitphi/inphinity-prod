@@ -89,19 +89,19 @@ export const frequencyOf = (seconds: number): Frequency | null =>
   (Object.keys(FREQUENCIES) as Frequency[]).find((f) => FREQUENCIES[f].seconds === seconds) ?? null
 
 /**
- * The RecurringBuy (v2) deployment on Base: 0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b (deployed 12 Dec 2026). Kept
- * null here until production, so it shows only where VITE_RECURRING_ADDRESS (browser) and RECURRING_ADDRESS (server)
- * are set: staging first. v1
+ * The RecurringBuy (v2) deployment on Base (deployed 12 Dec 2026, verified on Sourcify; DECISIONS §50). Set in code
+ * so the contract users approve USDC to can only change through a reviewed PR: once set, the VITE_RECURRING_ADDRESS /
+ * RECURRING_ADDRESS variables are ignored (security review, 12 Dec, finding 6). v1
  * (0x15b790490547247643717a6ACbBeFab8E6F9B3aC, 0 plans) is retired.
  */
-export const RECURRING_BUY: Address | null = null
+export const RECURRING_BUY: Address | null = '0xBbdE50fB1Dc9D8Cd9A00093270359bFff868fb1b'
 
 /**
- * The KeeperRelay deployed with it: the executor every new plan names (DECISIONS §50, v2). Its owner adds and removes
- * the keeper keys allowed to trigger buys through it: 0xf2EC0e0b1c36d4bb7A77cB9877597A0E1B4EC4E4 (12 Dec 2026).
- * Null here until production; VITE_RECURRING_RELAY / RECURRING_RELAY set it on staging.
+ * The KeeperRelay deployed with it (12 Dec 2026): the executor every new plan names (DECISIONS §50, v2). Its owner
+ * adds and removes the keeper keys allowed to trigger buys through it. Like RECURRING_BUY, set in code; the
+ * VITE_RECURRING_RELAY / RECURRING_RELAY variables are ignored while it is set.
  */
-export const RECURRING_RELAY: Address | null = null
+export const RECURRING_RELAY: Address | null = '0xf2EC0e0b1c36d4bb7A77cB9877597A0E1B4EC4E4'
 
 /**
  * The keeper key's address (the wallet of RECURRING_KEEPER_KEY, gas only): the relay's first operator. Plans name the

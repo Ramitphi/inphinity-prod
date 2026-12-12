@@ -58,12 +58,12 @@ Severity: **High** = users can lose money or the service can be stopped cheaply;
 | 1 | Kill switch doesn't work; keeper key + leaked cron secret live in staging deployments | High (ops) | confirmed (Vercel behaviour, code) |
 | 2 | One fee plan stalls the keeper for every plan on an index | Medium | PoC; **fixed in #103** |
 | 3 | Approval for a new plan can fall below what other plans need, so anyone can close them | Medium | PoC (eth_call on live code) |
-| 4 | Keeper fails open when the database is down | Medium | PoC |
+| 4 | Keeper fails open when the database is down | Medium | PoC; **fixed (prod-ready)** |
 | 5 | Registration spam: cheap permanent entries, total cap not serialised | Medium | PoC |
-| 6 | A Vercel variable can change the spender the app asks users to approve | Medium | code |
+| 6 | A Vercel variable can change the spender the app asks users to approve | Medium | code; **fixed (prod-ready)** |
 | 7 | Keeper ETH can be drained by many tiny real plans (fee 0) | Medium | estimate |
 | 8 | A wrong but "complete" Bankr NAV makes the floor useless | Medium (trust) | PoC |
-| 9 | The location check is on whoever registers, not the plan's owner; Edit skips the gate | Medium (compliance) | PoC |
+| 9 | The location check is on whoever registers, not the plan's owner; Edit skips the gate | Medium (compliance) | PoC; **Edit gate fixed (prod-ready)**; registration part open |
 | 10 | Keeper sends `minShares = 0` | Low | code |
 | 11 | Plan scan can skip a plan for about 17 hours at 20,000 registrations | Low | PoC |
 | 12 | Smaller items (see list) | Low/Info | mixed |
