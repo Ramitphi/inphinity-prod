@@ -2820,3 +2820,30 @@ user's own account, so the gas comes from that account; Privy refuses `sponsor` 
 transactions for externally connected wallet", in its SDK). Gasless needs a wallet a relayer can act for: Privy's
 email wallet, or a smart wallet with a paymaster (Base app / Coinbase Smart Wallet).
 
+## 59. A Profile page: add funds, send out, export, log out (12 Dec 2026; asked by Ramit)
+
+**Asked:** email users have no wallet app, so they couldn't see their address to add funds or send funds out. Ramit:
+a Profile button next to the wallet button in the header, opening a Profile page with receive (funding) and withdraw.
+
+**What it has** (`src/pages/Profile.tsx`, route `/profile`, noindex):
+1. **Your wallet:** how they logged in (email, with the address they used, or the wallet's name), who pays network
+   fees (Inphinity for email, the user otherwise), USDC (and ETH for other wallets), a link to Portfolio for index
+   tokens, the address with Copy, and **Export wallet** (email only: Privy's own window shows the private key, on
+   Privy's domain, so the app never sees it) and **Log out** / **Disconnect**.
+2. **Add funds:** the address as a QR code (the `qrcode` library, already in the tree through ConnectKit and Privy,
+   now a direct dependency) and as text, USDC on Base only, with the same three ways as the funding panel (Coinbase
+   Onramp or its guide, an exchange on the Base network, Base's bridges).
+3. **Send out:** USDC or any index token the wallet holds, an amount (Max), and an address on Base. Refused before
+   the wallet opens: an invalid address, the zero address, the wallet itself, and any token contract on the list (funds
+   sent there are lost). One `transfer`, simulated first, through `useTx`: sponsored and without a pop-up for the
+   email wallet, a normal wallet prompt otherwise. Events `withdraw_started/completed/failed/cancelled` (asset: usdc |
+   index, amount bucketed) and `wallet_exported`.
+
+**Header:** once connected, a **Profile** button sits next to the account button.
+
+**Gas-sponsorship policy (§57) needs one more function** for email users to send out: `transfer` (`0xa9059cbb`) on
+USDC and on each index token.
+
+**Also (same day, Ramit):** the recurring box's long note became two lines: "One buy per week, up to 52, sent straight
+to your wallet. / Cancel any time in Portfolio. Each buy pays the 0.50% index fee."
+

@@ -47,6 +47,12 @@ export const EVENTS = {
   redeem_started: ['index'],
   redeem_completed: ['index'],
   redeem_failed: ['reason'],
+  // Profile (DECISIONS §59): sending funds out of the connected wallet. asset: usdc | index
+  withdraw_started: ['asset'],
+  withdraw_completed: ['asset', 'usd'],
+  withdraw_failed: ['asset', 'reason'],
+  withdraw_cancelled: ['asset', 'step'],
+  wallet_exported: [], // the email wallet's Export wallet button
   fees_claim_started: ['usd'],
   fees_claim_completed: ['usd'],
   fees_claim_failed: ['reason'],

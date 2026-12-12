@@ -33,6 +33,10 @@ export type EmailBridge = {
   logout?: () => Promise<void>
   /** Sends one transaction from the embedded wallet, gas sponsored, without Privy's confirmation screen. */
   send?: (tx: EmailTx) => Promise<Hex>
+  /** The email the user logged in with (shown on Profile only; never sent to analytics). */
+  email?: string
+  /** Opens Privy's export window, where the user can copy the wallet's private key (DECISIONS §59). */
+  exportWallet?: () => Promise<void>
   /** The embedded wallet's own provider, for anything that isn't a send (e.g. signing). */
   provider?: () => Promise<EIP1193Provider>
 }
