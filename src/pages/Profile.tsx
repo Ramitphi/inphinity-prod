@@ -62,7 +62,7 @@ function Account({ address, email, wallet }: { address: Address; email: boolean;
         <KV k="USDC on Base">{usdc.data === undefined ? '…' : units(usdc.data, 6)}</KV>
         {!email && <KV k="ETH on Base">{eth.data === undefined ? '…' : units(eth.data, 18)}</KV>}
         <KV k="Index tokens"><Link to="/portfolio">See Portfolio →</Link></KV>
-        <CopyAddress address={address} />
+        <CopyAddress address={address} track="account" />
         {email && (
           <div className="note">
             This wallet was made for you when you logged in with email. Only you can use it: Inphinity can't move your
@@ -76,7 +76,7 @@ function Account({ address, email, wallet }: { address: Address; email: boolean;
               exportWallet().catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not open the export window.'))
             }}>Export wallet</button>
           )}
-          <button type="button" className="btn" data-testid="profile-logout" onClick={() => disconnect()}>{email ? 'Log out' : 'Disconnect'}</button>
+          <button type="button" className="btn" data-testid="profile-logout" onClick={() => { track('profile_logout_clicked', { wallet: email ? 'email' : 'other' }); disconnect() }}>{email ? 'Log out' : 'Disconnect'}</button>
         </div>
       </div>
     </section>
@@ -102,7 +102,7 @@ function Receive({ address }: { address: Address }) {
         </p>
         {/* Generated from the address by the qrcode library: no user input reaches this markup. */}
         {svg && <div className="qr" role="img" aria-label={`QR code of ${address}`} dangerouslySetInnerHTML={{ __html: svg }} />}
-        <CopyAddress address={address} />
+        <CopyAddress address={address} track="receive" />
         <ul className="profile-ways">
           <li>
             <b>With a card or bank account:</b>{' '}
@@ -169,11 +169,11 @@ function Withdraw({ address, email }: { address: Address; email: boolean }) {
       <div className="in">
         <div className="lbl"><label htmlFor="wd-asset">Token</label></div>
         <div className="field">
-          <select id="wd-asset" className="txt" data-testid="withdraw-asset" value={asset.key} onChange={(e) => { setKey(e.target.value); setAmount('') }}>
+          <select id="wd-asset" className="txt" data-testid="withdraw-asset" value={asset.key} onChange={(e) => { setKey(e.target.value); setAmount(''); track('withdraw_asset_selected', { asset: e.target.value === 'usdc' ? 'usdc' : 'index' }) }}>
             {assets.map((a) => <option key={a.key} value={a.key}>{a.symbol} · {units(a.balance, a.decimals)}</option>)}
           </select>
         </div>
-        <div className="lbl"><label htmlFor="wd-amount">Amount</label> <button type="button" className="link" data-testid="withdraw-max" onClick={() => setAmount(units(asset.balance, asset.decimals).replace(/,/g, ''))}>Max</button></div>
+        <div className="lbl"><label htmlFor="wd-amount">Amount</label> <button type="button" className="link" data-testid="withdraw-max" onClick={() => { track('withdraw_max_used', { asset: asset.key === 'usdc' ? 'usdc' : 'index' }); setAmount(units(asset.balance, asset.decimals).replace(/,/g, '')) }}>Max</button></div>
         <AmountInput id="wd-amount" value={amount} onChange={setAmount} unit={asset.symbol} decimals={asset.decimals} bad={tooMuch} />
         {tooMuch && <div className="hint bad">More than this wallet holds.</div>}
         <div className="lbl"><label htmlFor="wd-to">To address on Base</label></div>

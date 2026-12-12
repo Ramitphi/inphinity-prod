@@ -20,8 +20,11 @@ export const EVENTS = {
   // Wallet and eligibility
   wallet_connected: ['connector', 'kind'], // kind: smart (contract wallet) | plain
   wallet_disconnected: [],
+  login_chooser_opened: ['where'], // the Log in chooser (DECISIONS §58) opened; where: header | trade | recurring | create | redeem | profile | other
   login_option_chosen: ['option'], // the Log in chooser (DECISIONS §58): option email | wallet
+  login_chooser_dismissed: ['how'], // closed without choosing; how: escape | scrim | cancel
   email_login_started: [], // "Log in with email" clicked (DECISIONS §57); success is wallet_connected with connector Email
+  email_login_failed: ['reason'], // the email login ended without a wallet; reason: closed (Privy's window closed) | rejected | network | other
   email_suffix_missing: [], // an email-wallet transaction landed without the Builder Code at the end (DECISIONS §57)
   wallet_wait_hint_shown: ['wallet'], // a WalletConnect step waited 20 s with no answer (DECISIONS §41)
   eligibility_confirmed: ['action'], // action: buy | create
@@ -52,10 +55,32 @@ export const EVENTS = {
   withdraw_completed: ['asset', 'usd'],
   withdraw_failed: ['asset', 'reason'],
   withdraw_cancelled: ['asset', 'step'],
+  withdraw_asset_selected: ['asset'], // Send out's token picker
+  withdraw_max_used: ['asset'],
   wallet_exported: [], // the email wallet's Export wallet button
+  profile_address_copied: ['where'], // Copy address on Profile; where: account | receive
+  profile_logout_clicked: ['wallet'], // Log out / Disconnect on Profile; wallet: email | other
   fees_claim_started: ['usd'],
   fees_claim_completed: ['usd'],
   fees_claim_failed: ['reason'],
+
+  // Recurring buys (src/components/Recurring.tsx). freq: daily | weekly | monthly; usd: bucketed amount per buy;
+  // where: index (the index page's box) | portfolio
+  recurring_freq_selected: ['freq', 'where'], // where: setup | edit
+  recurring_started: ['freq', 'usd', 'index'],
+  recurring_completed: ['freq', 'usd', 'index'],
+  recurring_failed: ['reason', 'step', 'freq'],
+  recurring_cancelled: ['step', 'freq'], // the user rejected a setup step in the wallet
+  recurring_cancel_started: ['action', 'index'], // action: cancel | remove (an ended plan)
+  recurring_plan_cancelled: ['action', 'index'],
+  recurring_cancel_failed: ['reason', 'step', 'action'], // reason rejected = the user said no in the wallet
+  recurring_edit_opened: ['where'],
+  recurring_edit_started: ['freq', 'usd', 'index'],
+  recurring_plan_edited: ['freq', 'usd', 'index'],
+  recurring_edit_failed: ['reason', 'step', 'freq'], // reason rejected = the user said no in the wallet
+  recurring_turn_on_clicked: ['where'], // "Turn on" for a plan whose keeper registration failed
+  recurring_turn_on_failed: ['reason'],
+  recurring_history_opened: ['where', 'buys'], // buys: how many buys the plan has made
 
   // Funding and sharing
   funding_needed: ['need', 'action'], // need: usdc | eth | both

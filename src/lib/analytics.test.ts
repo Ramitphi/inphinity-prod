@@ -17,6 +17,13 @@ describe('clean', () => {
     expect(clean('create_started', { stocks: 7, fee: 50 })).toEqual({ stocks: 7, fee: 50 })
     expect(clean('create_started', { stocks: Number.NaN, fee: 50 })).toEqual({ fee: 50 })
   })
+  test('recurring and login events keep their most important properties first', () => {
+    expect(clean('recurring_started', { index: 'MAG7', usd: usdBucket(25), freq: 'weekly' })).toEqual({ freq: 'weekly', usd: '10-50' })
+    expect(clean('recurring_started', { index: 'MAG7', usd: usdBucket(25), freq: 'weekly' }, 8)).toEqual({ freq: 'weekly', usd: '10-50', index: 'MAG7' })
+    expect(clean('recurring_cancel_failed', { action: 'cancel', reason: 'rejected', step: 'cancel' })).toEqual({ reason: 'rejected', step: 'cancel' })
+    expect(clean('login_chooser_dismissed', { how: 'escape' })).toEqual({ how: 'escape' })
+    expect(clean('profile_address_copied', { where: 'receive' })).toEqual({ where: 'receive' })
+  })
   test('every event has at most eight properties and snake_case names', () => {
     for (const [name, keys] of Object.entries(EVENTS)) {
       expect(name).toMatch(/^[a-z]+(_[a-z]+)+$/)
