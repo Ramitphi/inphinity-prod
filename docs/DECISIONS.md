@@ -2873,3 +2873,15 @@ where Base reads it for smart accounts, not at the end of the bundle's calldata,
 (`email_suffix_missing`) would have reported it missing. `carriesBuilderCode` (src/lib/attribution.ts) now checks our
 user operation inside a bundle.
 
+## 61. P&L when tokens left the wallet without a trade (13 Dec 2026; asked by Ramit)
+
+**Seen:** Ramit's Portfolio showed COMPUTE as "history incomplete" with no cost. `scripts/pnl-wallet.ts`: ledger
+27.9704 COMPUTE for $33.65, wallet 27.4704: 0.5 COMPUTE left without a trade (a transfer, e.g. a Send out test; the
+trade feed lists swaps only).
+
+**Decision:** a wallet holding *fewer* tokens than its trades add up to still has an exact P&L under average cost:
+the tokens left keep the average cost, so cost = ledger cost × balance ÷ ledger tokens (`withPnl`, `sentOut`; the Cost
+cell explains it on hover). Holding *more* than the trades explain (tokens arrived by transfer, at an unknown cost),
+or a ledger the indexer marked incomplete, still shows "history incomplete". The server ledger and
+`scripts/pnl-wallet.ts` are unchanged (the script still reports the mismatch; that is its job).
+
