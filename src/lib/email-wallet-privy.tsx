@@ -19,7 +19,7 @@ import { reconnect } from 'wagmi/actions'
 import { getAddress, type Address } from 'viem'
 import { appChain } from '../config'
 import { BUILDER_SUFFIX } from './tx'
-import { EMAIL_CONNECTOR, PRIVY_APP_ID, emailBridge, updateEmailBridge } from './email-wallet'
+import { EMAIL_CONNECTOR, PRIVY_APP_ID, emailBridge, updateEmailBridge, withRateLimitRetry } from './email-wallet'
 
 function Bridge() {
   const { ready, authenticated, user } = usePrivy()
@@ -50,10 +50,10 @@ function Bridge() {
       }),
       logout: () => logout(),
       send: async (tx) => {
-        const { hash } = await sendTransaction(
+        const { hash } = await withRateLimitRetry(() => sendTransaction(
           { to: tx.to, data: tx.data, value: tx.value, chainId: appChain.id },
           { sponsor: true, uiOptions: { showWalletUIs: false } },
-        )
+        ))
         return hash
       },
       provider: embedded ? () => embedded.getEthereumProvider() as never : undefined,

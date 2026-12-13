@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { getAddress, type Address, type Hex } from 'viem'
 import { appChain } from '../config'
-import { EMAIL_CONNECTOR, EMAIL_CONNECTOR_ID, emailBridge, isEmailConnector, sendEmailTx, updateEmailBridge } from './email-wallet'
+import { EMAIL_CONNECTOR, EMAIL_CONNECTOR_ID, emailBridge, isEmailConnector, isRateLimited, sendEmailTx, updateEmailBridge, withRateLimitRetry } from './email-wallet'
 
 const A = getAddress('0x00000000000000000000000000000000e3a11001')
 const B = getAddress('0x00000000000000000000000000000000e3a11002')
@@ -120,3 +120,31 @@ describe('sendEmailTx', () => {
     expect(emailBridge().address).toBe(A)
   })
 })
+
+describe('Privy rate limit (429)', () => {
+  const limited = Object.assign(new Error('Too many requests. Please wait to try again.'), { status: 429 })
+  const noWait = () => Promise.resolve()
+
+  test('recognises Privy\'s 429 by status or message', () => {
+    expect(isRateLimited(limited)).toBe(true)
+    expect(isRateLimited(new Error('Too many requests. Please wait to try again.'))).toBe(true)
+    expect(isRateLimited(new Error('execution reverted'))).toBe(false)
+  })
+
+  test('retries after a 429 and returns the send', async () => {
+    let calls = 0
+    const r = await withRateLimitRetry(() => { calls++; return calls < 3 ? Promise.reject(limited) : Promise.resolve('0xabc') }, [1, 1, 1], noWait)
+    expect(r).toBe('0xabc')
+    expect(calls).toBe(3)
+  })
+
+  test('gives up after the last delay, and never retries other errors', async () => {
+    let calls = 0
+    expect(await withRateLimitRetry(() => { calls++; return Promise.reject(limited) }, [1, 1], noWait).then(() => '', (e: Error) => e.message)).toContain('Too many')
+    expect(calls).toBe(3)
+    calls = 0
+    expect(await withRateLimitRetry(() => { calls++; return Promise.reject(new Error('reverted')) }, [1, 1], noWait).then(() => '', (e: Error) => e.message)).toBe('reverted')
+    expect(calls).toBe(1)
+  })
+})
+

@@ -144,3 +144,27 @@ export const EMAIL_CONNECTOR = emailConnector()
 
 /** True when the given wagmi connector is the email wallet. */
 export const isEmailConnector = (c: { id: string } | undefined) => c?.id === EMAIL_CONNECTOR_ID
+
+/** Privy refused a request for going too fast (HTTP 429, "Too many requests"). Nothing was sent. */
+export function isRateLimited(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false
+  const o = e as { status?: unknown; code?: unknown; message?: unknown }
+  return o.status === 429 || o.code === 'too_many_requests' || (typeof o.message === 'string' && /too many requests|rate limit/i.test(o.message))
+}
+
+/**
+ * Runs a sponsored send, retrying after Privy's rate limit (12 Dec: a first buy sends approve, allow router and swap
+ * back to back, and Privy answered 429). A 429 is refused before anything is signed or sent, so a retry can't send
+ * twice. Any other error is thrown at once.
+ */
+export async function withRateLimitRetry<T>(go: () => Promise<T>, delaysMs = [1500, 3000, 6000], sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await go()
+    } catch (e) {
+      if (!isRateLimited(e) || i >= delaysMs.length) throw e
+      await sleep(delaysMs[i])
+    }
+  }
+}
+
