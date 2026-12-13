@@ -26,6 +26,7 @@ export function friendlyError(err: unknown, ctx: ErrorContext = {}): string {
     if (/insufficient funds|exceeds balance/i.test(err.message)) return 'Not enough ETH on Base for gas.'
     return err.shortMessage || err.message
   }
+  if (err instanceof Error && /too many requests|rate limit/i.test(err.message)) return 'Busy for a moment. Wait a few seconds and try again; nothing was sent.'
   return err instanceof Error ? err.message : String(err)
 }
 
